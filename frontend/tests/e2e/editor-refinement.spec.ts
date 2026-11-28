@@ -13,7 +13,7 @@ for(const display of ['advanced','simple','sync','karaoke'])test(`inline reading
  if(display==='sync'||display==='karaoke')await page.getByRole('button',{name:display==='sync'?'打轴':'卡拉 OK',exact:true}).click();
  const words=page.locator('main [data-word-id]');
  await words.first().click({position:{x:2,y:2}});await words.last().click({position:{x:2,y:2},modifiers:['Shift']});await page.keyboard.press('r');
- const input=page.getByRole('textbox',{name:'请输入新词正文',exact:true});await expect(input).toBeFocused();await expect(words).toHaveCount(0);
+ const input=page.getByRole('textbox',{name:'请输入新词正文',exact:true});await expect(input).toBeFocused();await expect(words).toHaveCount(1);
  for(const theme of ['light','dark']){await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);await page.screenshot({path:info.outputPath(`ruby-wrap-${theme}.png`)});}
  await page.keyboard.press('Escape');await expect(words).toHaveCount(3);
  await page.keyboard.press('r');await expect(input).toBeFocused();await input.fill('忍耐');await input.press('Enter');await expect(words).toHaveCount(1);

@@ -16,26 +16,26 @@ function parseSeconds(value: string): TimeMs {
   return number;
 }
 
-export function DraftInput({ value, label, placeholder, onCommit, onFocus, onSplit, onMove, onNavigate, inputRef, field }: { value: string; label: string; field?: string; placeholder?: string; onCommit: (value: string) => void; onFocus?: () => void; onSplit?: (at: number, draft: string) => void; onMove?: (direction: -1 | 1) => void; onNavigate?: (direction: -1 | 1) => void; inputRef?: (node: HTMLInputElement | null) => void }) {
+export function DraftInput({ value, label, placeholder, onCommit, onFocus, onSplit, onMove, onNavigate, inputRef, field, readOnly, autoFocus, onCancel }: { readOnly?: boolean; autoFocus?: boolean; onCancel?: () => void; value: string; label: string; field?: string; placeholder?: string; onCommit: (value: string) => void; onFocus?: () => void; onSplit?: (at: number, draft: string) => void; onMove?: (direction: -1 | 1) => void; onNavigate?: (direction: -1 | 1) => void; inputRef?: (node: HTMLInputElement | null) => void }) {
   const [draft, setDraft] = useState(value);
   const ref = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const cancelled = useRef(false);
   useEffect(() => setDraft(value), [value]);
-  return <input data-editor-field={field} ref={(node) => { ref.current = node; inputRef?.(node); }} aria-label={label} placeholder={placeholder} value={draft} onChange={(event) => { cancelled.current = false; setDraft(event.target.value); }} onFocus={() => { if (!ref.current?.closest('[data-pointer-focus], [data-selection-focus]')) onFocus?.(); }}
-    onCompositionStart={() => { composing.current = true; }} onCompositionEnd={event => { composing.current = false; if (event.currentTarget !== document.activeElement && event.currentTarget.value !== value) onCommit(event.currentTarget.value); }}
-    onBlur={() => { if (composing.current) return; if (cancelled.current) { cancelled.current = false; return; } if (draft !== value) onCommit(draft); }}
+  return <input readOnly={readOnly} autoFocus={autoFocus} data-editor-field={field} ref={(node) => { ref.current = node; inputRef?.(node); }} aria-label={label} placeholder={placeholder} value={draft} onChange={(event) => { cancelled.current = false; setDraft(event.target.value); }} onFocus={() => { if (!ref.current?.closest('[data-pointer-focus], [data-selection-focus]')) onFocus?.(); }}
+    onCompositionStart={() => { composing.current = true; }} onCompositionEnd={event => { composing.current = false; if (event.currentTarget !== document.activeElement) { if (event.currentTarget.value !== value) onCommit(event.currentTarget.value); else onCancel?.(); } }}
+    onBlur={() => { if (composing.current) return; if (cancelled.current) { cancelled.current = false; return; } if (draft !== value) onCommit(draft); else onCancel?.(); }}
     onKeyDown={(event) => {
-      if (composing.current) return;
+      if (composing.current || event.nativeEvent.isComposing) return;
       if (event.key === 'Enter') ref.current?.blur();
-      if (event.key === 'Escape') { cancelled.current = true; setDraft(value); ref.current?.blur(); }
+      if (event.key === 'Escape') { cancelled.current = true; setDraft(value); if (onCancel) { event.preventDefault(); event.stopPropagation(); } ref.current?.blur(); onCancel?.(); }
       if (event.key === 'F8' && onSplit) { event.preventDefault(); cancelled.current = true; onSplit(ref.current?.selectionStart ?? 0, draft); }
       if (event.altKey && onMove && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) { event.preventDefault(); onMove(event.key === 'ArrowLeft' ? -1 : 1); }
       if (event.altKey && onNavigate && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) { event.preventDefault(); onNavigate(event.key === 'ArrowUp' ? -1 : 1); }
     }} />;
 }
 
-export function TimePair({ begin, end, label, onCommit }: { begin: TimeMs; end: TimeMs; label: string; onCommit: (begin: TimeMs, end: TimeMs) => void }) {
+export function TimePair({ begin, end, label, onCommit, readOnly }: { readOnly?: boolean; begin: TimeMs; end: TimeMs; label: string; onCommit: (begin: TimeMs, end: TimeMs) => void }) {
   const [start, setStart] = useState(seconds(begin));
   const [finish, setFinish] = useState(seconds(end));
   const [error, setError] = useMessageText('');
@@ -48,7 +48,7 @@ export function TimePair({ begin, end, label, onCommit }: { begin: TimeMs; end: 
       if (nextBegin !== begin || nextEnd !== end) onCommit(nextBegin, nextEnd);
     } catch (failure) { setError(errorMessage(failure)); }
   };
-  return <span className={styles.times}><input aria-label={t('field.startSeconds',{label})} inputMode="decimal" aria-invalid={Boolean(error)} value={start} onChange={(event) => setStart(event.target.value)} onBlur={commit} /><span>–</span><input aria-label={t('field.endSeconds',{label})} inputMode="decimal" aria-invalid={Boolean(error)} value={finish} onChange={(event) => setFinish(event.target.value)} onBlur={commit} />{error && <small role="alert">{error}</small>}</span>;
+  return <span className={styles.times}><input readOnly={readOnly} aria-label={t('field.startSeconds',{label})} inputMode="decimal" aria-invalid={Boolean(error)} value={start} onChange={(event) => setStart(event.target.value)} onBlur={commit} /><span>–</span><input readOnly={readOnly} aria-label={t('field.endSeconds',{label})} inputMode="decimal" aria-invalid={Boolean(error)} value={finish} onChange={(event) => setFinish(event.target.value)} onBlur={commit} />{error && <small role="alert">{error}</small>}</span>;
 }
 
 export function EmptyBeatField({ count, commit, whitespace }: { count: number; commit: (count: number) => boolean; whitespace: boolean }) {

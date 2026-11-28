@@ -1,4 +1,4 @@
-import { planRubyWrap } from '../../domain/lyric-commands';
+import { planRubyWrap, timeEnvelope } from '../../domain/lyric-commands';
 import { isBrowserRuntime } from '../../adapters/runtime';
 import { DesktopOnlyNotice } from '../../shared/DesktopOnlyNotice';
 import {quickSplitOptions} from '../../adapters/quick-split';
@@ -680,7 +680,7 @@ function EditorWorkspaceContent(props: Props) {
       if (current.kind !== 'words' || props.alignment?.locked || drag.active()) return;
       rubyWrapCommitted.current = false;
       setRubyWrapDraft({ lineId: current.lineId, wordIds: [...current.ids], selection: current, source: document, serial: ++rubyWrapSerial.current });
-      requestLocate(current.lineId, '[data-ruby-wrap-draft] input');
+      requestLocate(current.lineId, '[data-ruby-wrap-draft] input[data-editor-field="word"]');
     } };
   };
   const renderWrappedWord = (line: LyricLine, word: LyricWord) => {
@@ -688,20 +688,25 @@ function EditorWorkspaceContent(props: Props) {
     if (!draft || draft.source !== document || draft.lineId !== line.id || !draft.wordIds.includes(word.id)) return undefined;
     const plan = planRubyWrap(document, draft.lineId, draft.wordIds);
     if (word.id !== plan.words[0].id) return null;
-    return <div key={`wrap-${draft.serial}`} data-ruby-wrap-draft className={styles.rubyWrapDraft}>
-      <div className={styles.rubyWrapReadings}>{plan.units.map(unit => <span key={unit.id}><span>{unit.reading}</span><small>{unit.beginMs ?? '—'} – {unit.endMs ?? '—'} ms</small></span>)}</div>
-      <InlineDraft label={t('rubyWrap.textRequired')} close={() => {
-        setRubyWrapDraft(null);
-        if (!rubyWrapCommitted.current) { setSelection(draft.selection); rubyWrapFocus.current = draft.selection; }
-      }} commit={text => {
-        if (!text.trim()) return true;
-        const wordId = crypto.randomUUID();
-        if (!dispatch({ type: 'wrap-words-ruby', lineId: draft.lineId, wordIds: draft.wordIds, wordId, text })) return false;
-        rubyWrapCommitted.current = true;
-        const next: EditorSelection = {kind:'words',lineId:line.id,ids:[wordId],anchorId:wordId,activeId:wordId};
-        setSelection(next); rubyWrapFocus.current = next;
-        return true;
-      }}/>
+    const preview: LyricWord = { ...createWord('', `ruby-wrap-${draft.serial}`), rubyUnits: plan.units, ...timeEnvelope(plan.units) };
+    const close = () => {
+      setRubyWrapDraft(null);
+      if (!rubyWrapCommitted.current) { setSelection(draft.selection); rubyWrapFocus.current = draft.selection; }
+    };
+    return <div key={`wrap-${draft.serial}`} data-ruby-wrap-draft onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
+      <LyricWordView id={preview.id} selected onSelect={() => {}}>
+        <RubyWordEditor readOnly lineId={line.id} word={preview} selectedRubyIds={[]} onSelectRuby={() => {}} apply={() => false}/>
+        <div className={styles.wordMain}><DraftInput autoFocus field="word" value="" label={t('rubyWrap.textRequired')} onCancel={close} onCommit={text => {
+          if (!text.trim()) { close(); return; }
+          const wordId = crypto.randomUUID();
+          if (!dispatch({ type: 'wrap-words-ruby', lineId: draft.lineId, wordIds: draft.wordIds, wordId, text })) return;
+          rubyWrapCommitted.current = true;
+          const next: EditorSelection = {kind:'words',lineId:line.id,ids:[wordId],anchorId:wordId,activeId:wordId};
+          setSelection(next); rubyWrapFocus.current = next;
+          close();
+        }}/></div>
+        <TimePair readOnly begin={preview.beginMs} end={preview.endMs} label={t('rubyWrap.textRequired')} onCommit={() => {}}/>
+      </LyricWordView>
     </div>;
   };
   const rubyWrapCommitted = useRef(false);

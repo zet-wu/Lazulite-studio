@@ -168,7 +168,9 @@ it.each(['advanced','simple'])('previews body words as readings in %s view; canc
  const apply=vi.fn();const view=render(<MemoryRouter><EditorWorkspace title="转注音" document={lyric} project={createProjectDocument(lyric)} apply={apply} undo={()=>{}} redo={()=>{}} canUndo={false} canRedo={false} dirty={false} onSave={()=>{}}/></MemoryRouter>);
  const words=()=>view.container.querySelectorAll<HTMLElement>('main [data-word-id]');
  fireEvent.click(words()[0]);fireEvent.click(words()[2],{shiftKey:true});fireEvent.keyDown(words()[0],{code:'KeyR'});
- let input=screen.getByRole('textbox',{name:'请输入新词正文'});expect(input).toHaveFocus();expect(view.container.querySelectorAll('[data-ruby-wrap-draft]')).toHaveLength(1);expect(words()).toHaveLength(0);
+ let input=screen.getByRole('textbox',{name:'请输入新词正文'});expect(input).toHaveFocus();expect(view.container.querySelectorAll('[data-ruby-wrap-draft]')).toHaveLength(1);expect(words()).toHaveLength(1);
+ expect(screen.getByRole('textbox',{name:'读音 my 开始秒数'})).toHaveValue('0');
+ expect(screen.getByRole('textbox',{name:'读音 patient结束秒数'})).toHaveValue('0.28');
  fireEvent.keyDown(input,{key:'Escape'});expect(apply).not.toHaveBeenCalled();expect(words()).toHaveLength(3);
  fireEvent.keyDown(words()[0],{code:'KeyR'});input=screen.getByRole('textbox',{name:'请输入新词正文'});fireEvent.change(input,{target:{value:'忍耐'}});fireEvent.keyDown(input,{key:'Enter'});
  expect(apply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({type:'wrap-words-ruby',wordIds:['wrap-0','wrap-1','wrap-2'],text:'忍耐'}));

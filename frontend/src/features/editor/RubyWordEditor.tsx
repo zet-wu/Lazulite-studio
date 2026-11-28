@@ -9,6 +9,7 @@ import { DraftInput, TimePair } from './EditorFields';
 import styles from './semantic-editor.module.css';
 
 type Props = {
+  readOnly?: boolean;
   lineId: string;
   word: LyricWord;
   selectedRubyIds: string[];
@@ -19,7 +20,7 @@ type Props = {
   requestAfterRubyId?: string | null;
 };
 
-export function RubyWordEditor({ lineId, word, selectedRubyIds, placeholderIds, onSelectRuby, apply, requestAddSerial, requestAfterRubyId }: Props) {
+export function RubyWordEditor({ lineId, word, selectedRubyIds, placeholderIds, onSelectRuby, apply, requestAddSerial, requestAfterRubyId, readOnly }: Props) {
   const [newAfter, setNewAfter] = useState<string | null | undefined>(undefined);
   const [newReading, setNewReading] = useState('');
   const [error, setError] = useMessageText('');
@@ -62,11 +63,11 @@ export function RubyWordEditor({ lineId, word, selectedRubyIds, placeholderIds, 
     {(word.rubyUnits.length > 0 || slot) && <div className={styles.rubyAbove}>{newAfter === null && slot}{word.rubyUnits.map((unit) => <Fragment key={unit.id}><div key={unit.id} data-ruby-id={unit.id} data-drag-placeholder={placeholderIds?.has(unit.id) ? '' : undefined} tabIndex={0} className={`${styles.rubyTile} ${selectedRubyIds.includes(unit.id) ? styles.selectedRuby : ''}`}
       onClick={(event) => { event.stopPropagation(); onSelectRuby(unit.id, event.shiftKey, event.ctrlKey || event.metaKey); }}
       onFocus={(event) => { if (event.target === event.currentTarget && !event.currentTarget.closest('[data-pointer-focus], [data-selection-focus]')) onSelectRuby(unit.id); }}>
-      <DraftInput value={unit.reading} label={t('ruby.readingLabel',{text:word.text})} onFocus={() => onSelectRuby(unit.id)}
+      <DraftInput readOnly={readOnly} value={unit.reading} label={t('ruby.readingLabel',{text:word.text})} onFocus={() => onSelectRuby(unit.id)}
         onCommit={(reading) => apply({ type: 'edit-ruby', lineId, wordId: word.id, rubyId: unit.id, reading })}
-        onSplit={(at, draft) => split(unit, at, draft)}
+        onSplit={readOnly ? undefined : (at, draft) => split(unit, at, draft)}
         inputRef={(node) => { if (node) { inputs.current.set(unit.id, node); if (pendingFocus.current === unit.id) { pendingFocus.current = null; node.focus(); } } else inputs.current.delete(unit.id); }} />
-      <TimePair begin={unit.beginMs} end={unit.endMs} label={t('ruby.readingLabel',{text:unit.reading})} onCommit={(beginMs, endMs) => apply({ type: 'set-ruby-time', lineId, wordId: word.id, rubyId: unit.id, beginMs, endMs })} />
+      <TimePair readOnly={readOnly} begin={unit.beginMs} end={unit.endMs} label={t('ruby.readingLabel',{text:unit.reading})} onCommit={(beginMs, endMs) => apply({ type: 'set-ruby-time', lineId, wordId: word.id, rubyId: unit.id, beginMs, endMs })} />
     </div>{newAfter === unit.id && slot}</Fragment>)}</div>}
     {error && <small role="alert">{error}</small>}
   </div>;

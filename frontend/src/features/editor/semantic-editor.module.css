@@ -434,9 +434,3 @@ textarea.romanPreviewInput { width: 100%; resize: none; overflow: hidden; min-he
 .syncLine:not([data-presentation="sync"]) .syncRubyColumn { grid-row: 1 / 3; }
 .syncLine:not([data-presentation="sync"]) .syncAddWord { grid-template-rows: 24px 34px; }
 .syncLine:not([data-presentation="sync"]) .syncWords { min-height: 58px; }
-
-.rubyWrapDraft { display: grid; gap: 5px; padding: 5px; border: 1px solid var(--blue); border-radius: 4px; background: var(--panel); min-width: 0; }
-.rubyWrapReadings { display: flex; flex-wrap: wrap; gap: 4px; }
-.rubyWrapReadings > span { display: grid; white-space: pre-wrap; overflow-wrap: anywhere; }
-.rubyWrapReadings small { font-size: 11px; color: var(--muted); }
-.rubyWrapDraft input { max-width: 100%; box-sizing: border-box; }
