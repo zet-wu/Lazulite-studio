@@ -147,13 +147,13 @@ it('falls back to manual word splitting when automatic segmentation leaves one p
   const apply=vi.fn();
   const lyric=createLyricDocument('hello');
   const view=render(<MemoryRouter><EditorWorkspace title="测试" document={lyric} project={createProjectDocument(lyric)} apply={apply} undo={()=>{}} redo={()=>{}} canUndo={false} canRedo={false} dirty={false} onSave={()=>{}}/></MemoryRouter>);
-  const word=view.container.querySelector<HTMLElement>('main [data-word-id]')!;fireEvent.click(word);fireEvent.keyDown(word,{key:'k',code:'KeyK'});
+  const word=view.container.querySelector<HTMLElement>('main [data-word-id]')!;fireEvent.click(word);fireEvent.keyDown(word,{key:'g',code:'KeyG'});
   expect(await screen.findByRole('dialog',{name:'拆分词'})).toBeVisible();expect(apply).not.toHaveBeenCalled();
 });
 
 it.each([['きょう','batch'],['abc','split-ruby']])('routes K from the reading %s to %s', (reading,type)=>{
   const lyric=createLyricDocument('字');lyric.lines[0].words[0].rubyUnits=[{id:'reading',reading,beginMs:null,endMs:null}];
   const apply=vi.fn();const view=render(<MemoryRouter><EditorWorkspace title="测试" document={lyric} project={createProjectDocument(lyric)} apply={apply} undo={()=>{}} redo={()=>{}} canUndo={false} canRedo={false} dirty={false} onSave={()=>{}}/></MemoryRouter>);
-  const unit=view.container.querySelector<HTMLElement>('[data-ruby-id="reading"]')!;fireEvent.click(unit);fireEvent.keyDown(unit,{key:'k',code:'KeyK'});
+  const unit=view.container.querySelector<HTMLElement>('[data-ruby-id="reading"]')!;fireEvent.click(unit);fireEvent.keyDown(unit,{key:'g',code:'KeyG'});
   expect(apply).toHaveBeenCalledOnce();expect(apply.mock.calls[0][0].type).toBe(type);
 });

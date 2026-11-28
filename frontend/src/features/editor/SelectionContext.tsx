@@ -7,7 +7,7 @@ function useSelectionState() {
   const area = useRef<SelectionArea>('canvas');
   const [focusRequest, setFocusRequest] = useState<{ selection: EditorSelection | null; area: SelectionArea; serial: number } | null>(null);
   const requestFocus = (selection: EditorSelection | null, destination = area.current) => setFocusRequest(old => ({ selection, area: destination, serial: (old?.serial ?? 0) + 1 }));
-  const commands = useRef<{ openContext: (target: HTMLElement, x: number, y: number) => boolean; copy: () => EditorClipboard | null; cut: () => EditorClipboard | null; remove: (selection?: EditorSelection) => void; paste: (text?: string) => void; canCopy: boolean; canPaste: boolean; clipboardToken: () => string } | null>(null);
+  const commands = useRef<{ openContext: (target: HTMLElement, x: number, y: number) => boolean; copy: () => EditorClipboard | null; cut: () => EditorClipboard | null; merge: () => void; split: () => void; remove: (selection?: EditorSelection) => void; paste: (text?: string) => void; canCopy: boolean; canPaste: boolean; clipboardToken: () => string } | null>(null);
   const [effective, setEffective] = useState<Selection | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
   const selection = effective?.kind === 'segments' || effective?.kind === 'cue' ? null : effective;

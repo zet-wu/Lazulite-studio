@@ -5,7 +5,7 @@ import {segmentText, distributeSegmentTime, loadSyllableDivider} from '../../dom
 import { useSyncStyle } from '../../adapters/sync-style';
 import { hasSyncStop, syncUnits as stopUnits } from '../../domain/sync-editing';
 import { localAlignmentTargets } from '../../domain/alignment';
-import { usePlaybackShortcut, useShortcuts, matchesBinding, shortcutInput } from '../shortcuts';
+import { usePlaybackShortcut, useShortcuts, matchesBinding, shortcutInput, isEditableTextTarget } from '../shortcuts';
 import {usePreference} from '../../adapters/studio-preferences';
 import { message as describeMessage, errorMessage } from '../../domain/messages';
 import { i18n, formatMessage } from '../../i18n';
@@ -120,10 +120,6 @@ type Props = {
   playheadLineId?: string | null;
   transport?: RefObject<TransportHandle | null>;
 };
-
-function isTextInput(target: EventTarget) {
-  return target instanceof Element && Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
-}
 
 export function EditorWorkspace(props: Props) {
   usePlaybackShortcut(() => {
@@ -587,7 +583,7 @@ function EditorWorkspaceContent(props: Props) {
   const copyAllowed = (current: EditorSelection | null) => current?.kind !== 'romanization-unit' || attachmentTracks(document,current).flatMap(track => track.contents.filter(content => content.kind === 'timed' && content.units.some(unit => current.ids.includes(unit.id)))).length <= 1;
   const canCopySelection = copyAllowed(selection);
   useEffect(() => {
-    selectionCommands.current = { copy: () => { try { return copy(); } catch (cause) { setMessage(errorMessage(cause)); return null; } }, cut: () => { try { return cut(); } catch (cause) { setMessage(errorMessage(cause)); return null; } }, remove: target => removeSelection(target), paste: text => paste(text ? null : clipboard, text), canCopy: Boolean(selection?.ids.length) && canCopySelection, canPaste: Boolean(clipboard), clipboardToken: () => clipboardToken.current, openContext };
+    selectionCommands.current = { copy: () => { try { return copy(); } catch (cause) { setMessage(errorMessage(cause)); return null; } }, cut: () => { try { return cut(); } catch (cause) { setMessage(errorMessage(cause)); return null; } }, merge: () => { if (!selection || props.alignment?.locked || drag.active()) return; const action = selectionAction(selection,'merge',t('editor.merge')); if (action.disabled) setMessage(action.reason ?? ''); else action.run(); }, split: () => { if (selection && !props.alignment?.locked && !drag.active()) void quickSplit(selection); }, remove: target => removeSelection(target), paste: text => paste(text ? null : clipboard, text), canCopy: Boolean(selection?.ids.length) && canCopySelection, canPaste: Boolean(clipboard), clipboardToken: () => clipboardToken.current, openContext };
   });
   const selectAll = (invert: boolean) => {
     if (selection?.kind === 'ruby') {
@@ -848,7 +844,7 @@ function EditorWorkspaceContent(props: Props) {
     return true;
   };
   const ownsSelection = (target: EventTarget) => {
-    if ((mode !== 'edit' && mode !== 'sync' && mode !== 'karaoke') || !selection?.ids.length || isTextInput(target)) return false;
+    if ((mode !== 'edit' && mode !== 'sync' && mode !== 'karaoke') || !selection?.ids.length || isEditableTextTarget(target)) return false;
     if (!(target instanceof Element) || target.closest('[role="dialog"], [role="menu"]')) return false;
     return Boolean(outlineRef.current?.contains(target) || mainRef.current?.contains(target));
   };
@@ -954,13 +950,13 @@ function EditorWorkspaceContent(props: Props) {
     onLostPointerCapture={() => { if (drag.active()) drag.cancel(); }}
     onClickCapture={(event) => { if (drag.suppressClick.current) { drag.suppressClick.current = false; event.preventDefault(); event.stopPropagation(); } }}
     onDoubleClick={event => {
-      if (!compact || isTextInput(event.target)) return;
+      if (!compact || isEditableTextTarget(event.target)) return;
       const node = window.document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-ruby-id], [data-word-id]');
       const id = node?.dataset.rubyId ?? node?.dataset.wordId;
       if (id && finishSyncDraft()) setSyncEditingId(id);
     }}
     onContextMenu={(event: ReactMouseEvent<HTMLDivElement>) => {
-    if (isTextInput(event.target)) return;
+    if (isEditableTextTarget(event.target)) return;
     if (openContext(event.target as HTMLElement, event.clientX, event.clientY)) event.preventDefault();
   }} onCopy={(event) => {
     if (!ownsClipboard(event.target)) return;

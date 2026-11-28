@@ -272,3 +272,18 @@ it('updates mounted word/ruby/attached highlights from frame time without React 
   expect(commits).toHaveBeenCalledTimes(mounted);
   view.unmount(); expect(frame.current.update).toBeNull(); vi.unstubAllGlobals();
 });
+
+it('routes merge, split and remove from timeline blocks with overlay and lock isolation',async()=>{
+ const {cleanup,fireEvent}=await import('@testing-library/react');cleanup();
+ vi.stubGlobal('ResizeObserver',class{observe(){}unobserve(){}disconnect(){}});
+ const document=createLyricDocument('歌'),line=document.lines[0];line.beginMs=0;line.endMs=1000;
+ const merge=vi.fn(),split=vi.fn(),remove=vi.fn();
+ function Commands(){const {commands}=useEditorSelection()!;commands.current={merge,split,remove,copy:()=>null,cut:()=>null,paste:()=>{},canCopy:false,canPaste:false,clipboardToken:()=>'',openContext:()=>false};return null;}
+ const props={document,selectedLineId:line.id,startMs:0,endMs:5000,positionMs:0,bpm:0,snap:false,visible:{karaoke:false,line:true,word:false,ruby:false,gap:false,romanization:false},apply:vi.fn(),onPan:vi.fn(),onError:vi.fn()};
+ const show=(locked=false)=><SelectionProvider><InitialSelection id={line.id}><Commands/><TimelineTracks {...props} locked={locked}/></InitialSelection></SelectionProvider>;
+ const view=render(show());const bar=screen.getByRole('button',{name:'时间轴行 L1'});
+ for(const code of ['KeyT','KeyG','Delete'])fireEvent.keyDown(bar,{code});
+ expect(merge).toHaveBeenCalledTimes(1);expect(split).toHaveBeenCalledTimes(1);expect(remove).toHaveBeenCalledTimes(1);
+ const overlay=window.document.createElement('div');overlay.setAttribute('role','listbox');window.document.body.append(overlay);fireEvent.keyDown(bar,{code:'KeyT'});overlay.remove();
+ view.rerender(show(true));fireEvent.keyDown(bar,{code:'KeyT'});expect(merge).toHaveBeenCalledTimes(1);cleanup();vi.unstubAllGlobals();
+});

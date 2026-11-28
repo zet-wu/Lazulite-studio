@@ -1,10 +1,10 @@
 import { message } from '../domain/messages';
 import { preferences } from '../adapters/preferences';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export const shortcutActions = {
   save: ['shortcuts.fileHistory', 'menu.save', 'KeyS'], undo: ['shortcuts.fileHistory', 'menu.undo', 'KeyZ'], redo: ['shortcuts.fileHistory', 'menu.redo', 'KeyZ'],
-  merge: ['shortcuts.editing', 'editor.merge', 'KeyM'], split: ['shortcuts.editing', 'editor.splitUnit', 'KeyK'],
+  merge: ['shortcuts.editing', 'editor.merge', 'KeyT'], split: ['shortcuts.editing', 'editor.splitUnit', 'KeyG'],
   selectAll: ['shortcuts.editing', 'shortcuts.selectAll', 'KeyA'], remove: ['shortcuts.editing', 'shortcuts.remove', 'Delete'],
   slower: ['shortcuts.playback', 'shortcuts.slower', 'KeyQ'], faster: ['shortcuts.playback', 'shortcuts.faster', 'KeyE'],
   start: ['shortcuts.timing', 'sync.start', 'KeyS'], next: ['shortcuts.timing', 'sync.step', 'KeyD'], end: ['shortcuts.timing', 'sync.end', 'KeyF'],
@@ -84,35 +84,41 @@ export function formatBinding(binding: Binding, mac = /Mac/.test(navigator.platf
   const names: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Space: 'Space' };
   return [binding.ctrl && (mac ? '⌃' : 'Ctrl'), binding.meta && (mac ? '⌘' : 'Win'), binding.alt && (mac ? '⌥' : 'Alt'), binding.shift && (mac ? '⇧' : 'Shift'), names[binding.code] ?? binding.code.replace(/^Key|^Digit/, '')].filter(Boolean).join(' + ');
 }
-export function shortcutInput(target: EventTarget | null, code?: string) {
-  if (document.querySelector('[role="dialog"], [role="menu"], details[data-top-menu][open]')) return true;
-  // Buttons retain focus after a mouse click. Only their native activation keys
-  // take precedence over timing shortcuts; editable and composite controls always do.
-  if (target instanceof Element && target.closest('button') && (!code || code === 'Space' || code === 'Enter')) return true;
-  return target instanceof Element && Boolean(target.closest('input, textarea, select, a, summary, [contenteditable="true"], [role="dialog"], [role="menu"], [role="separator"], [data-top-menu]'));
+export function hasBlockingOverlay() {
+  return Boolean(document.querySelector('[role="dialog"], [role="menu"], [role="listbox"], details[data-top-menu][open]'));
+}
+export function isEditableTextTarget(target: EventTarget | null) {
+  if (!(target instanceof Element)) return false;
+  if (target.closest('textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [data-top-menu]')) return true;
+  const input = target.closest('input');
+  return Boolean(input && !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'image', 'color', 'file'].includes(input.type));
+}
+export function shortcutInput(target: EventTarget | null, code?: string, playback = false) {
+  if (hasBlockingOverlay() || isEditableTextTarget(target)) return true;
+  if (!(target instanceof Element)) return false;
+  if (target.closest('input[type="range"], select, [role="separator"]') && (!code || /^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(code))) return true;
+  if (target.closest('button, a, summary, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]') && (!code || code === 'Enter' || code === 'Space' && !playback)) return true;
+  return !playback && code === 'Space' && Boolean(target.closest('select, input[type="checkbox"], input[type="radio"]'));
 }
 
 /** The workspace owns playback keys even when no media is loaded. */
 export function usePlaybackShortcut(toggle: () => void) {
   const keys = useShortcuts();
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
   useEffect(() => {
     const pressed = new Set<string>();
     const handle = (event: KeyboardEvent) => {
       if (event.type === 'keyup' && pressed.delete(event.code)) {
         event.preventDefault(); event.stopPropagation(); return;
       }
-      if (!matchesBinding(event, defaultBindings.play) && !matchesBinding(event, keys.play)) return;
-      if (event.defaultPrevented || event.isComposing || document.querySelector('[role="dialog"], [role="menu"], [role="listbox"], details[data-top-menu][open]')) return;
-      if (event.target instanceof Element) {
-        if (event.target.closest('textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [data-top-menu]')) return;
-        const input = event.target.closest('input');
-        if (input && !['checkbox', 'radio', 'range', 'button', 'submit', 'reset', 'image', 'color', 'file'].includes(input.type)) return;
-      }
+      if (!matchesBinding(event, keys.play)) return;
+      if (event.defaultPrevented || event.isComposing || shortcutInput(event.target, event.code, true)) return;
       event.preventDefault();
       event.stopPropagation();
       if (event.type === 'keydown') {
         const held = pressed.has(event.code); pressed.add(event.code);
-        if (!event.repeat && !held) toggle();
+        if (!event.repeat && !held) toggleRef.current();
       }
     };
     const release = () => pressed.clear();
@@ -124,5 +130,5 @@ export function usePlaybackShortcut(toggle: () => void) {
       window.removeEventListener('keyup', handle, true);
       window.removeEventListener('blur', release);
     };
-  }, [keys, toggle]);
+  }, [keys.play]);
 }

@@ -13,7 +13,7 @@ it('allows disjoint arrow scopes but rejects global and fixed conflicts with exa
   expect(formatBinding(custom, false)).toBe('Alt + Shift + G');
 });
 
-it('reserves plain Space for playback even when playback has an additional custom key', () => {
+it('reserves plain Space for playback even when playback has an custom binding', () => {
   const bindings = {...defaultBindings, play: {...defaultBindings.play, code: 'KeyP'}};
   expect(bindingError('start', defaultBindings.play, bindings)?.key).toBe('shortcuts.reserved');
   expect(bindingError('play', bindings.play, bindings)).toBeNull();
@@ -21,8 +21,8 @@ it('reserves plain Space for playback even when playback has an additional custo
 
 it('recovers an invalid entry without discarding other custom actions or missing new defaults',async()=>{
  const {readBindings}=await import('../src/features/shortcuts');
- localStorage.setItem('lazulite-shortcuts',JSON.stringify({start:{...defaultBindings.start,code:'KeyG'},end:{...defaultBindings.end,code:'F5'}}));
- const values=readBindings();expect(values.start.code).toBe('KeyG');expect(values.end).toEqual(defaultBindings.end);expect(values.faster).toEqual(defaultBindings.faster);
+ localStorage.setItem('lazulite-shortcuts',JSON.stringify({start:{...defaultBindings.start,code:'KeyJ'},end:{...defaultBindings.end,code:'F5'}}));
+ const values=readBindings();expect(values.start.code).toBe('KeyJ');expect(values.end).toEqual(defaultBindings.end);expect(values.faster).toEqual(defaultBindings.faster);
  localStorage.clear();
 });
 
@@ -30,4 +30,16 @@ it('keeps a valid swap between two saved action bindings',async()=>{
  const {readBindings}=await import('../src/features/shortcuts');
  localStorage.setItem('lazulite-shortcuts',JSON.stringify({...defaultBindings,merge:defaultBindings.split,split:defaultBindings.merge}));
  const result=readBindings();expect(result.merge).toEqual(defaultBindings.split);expect(result.split).toEqual(defaultBindings.merge);localStorage.clear();
+});
+
+it('shares text, overlay and native navigation isolation across shortcuts',async()=>{
+ const {shortcutInput}=await import('../src/features/shortcuts');
+ for(const type of ['checkbox','radio','range','color','file']){
+  const input=document.createElement('input');input.type=type;
+  for(const code of ['KeyQ','KeyE','KeyS','KeyD','KeyF','KeyT','KeyG'])expect(shortcutInput(input,code)).toBe(false);
+  expect(shortcutInput(input,'ArrowRight')).toBe(type==='range');
+ }
+ const textbox=document.createElement('div');textbox.setAttribute('role','textbox');expect(shortcutInput(textbox,'KeyT')).toBe(true);
+ for(const role of ['dialog','menu','listbox']){const overlay=document.createElement('div');overlay.setAttribute('role',role);document.body.append(overlay);expect(shortcutInput(null,'KeyQ')).toBe(true);overlay.remove();}
+ expect(defaultBindings.merge.code).toBe('KeyT');expect(defaultBindings.split.code).toBe('KeyG');
 });
