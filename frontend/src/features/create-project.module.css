@@ -1,82 +1,35 @@
-.modal:not([open]) {
-  display: none;
-}
-.modal {
-  border: 0;
-  border-radius: 14px;
-  padding: 0;
-  width: min(440px, calc(100vw - 32px));
-  color: #172338;
-  box-shadow: 0 24px 70px #10204035;
-}
-.modal::backdrop {
-  background: #0c1a2b80;
-}
-.modal form {
+.form {
   display: grid;
-  gap: 16px;
-  padding: 24px;
+  gap: 14px;
 }
-.modal h2 {
-  margin: 0;
-  font-size: 20px;
-}
-.modal label {
+
+.form label {
   display: grid;
   gap: 6px;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--body-size);
+  font-weight: 600;
 }
-.modal input {
+
+.form input {
   box-sizing: border-box;
   width: 100%;
-  border: 1px solid #cdd7e5;
-  border-radius: 8px;
-  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+  padding: 7px 10px;
+  background: var(--panel);
+  color: var(--ink);
   font: inherit;
+  font-weight: 400;
 }
-.modal progress {
+
+.form progress {
   width: 100%;
-  accent-color: #2878d6;
+  accent-color: var(--blue);
 }
+
 .hint {
-  color: #50647c;
-  font-size: 13px;
-}
-.error {
-  margin: 0;
-  color: #b3261e;
-  font-size: 13px;
-}
-.error a {
-  color: inherit;
-}
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-.primary,
-.secondary {
-  width: auto;
-  white-space: nowrap;
-  border: 0;
-  border-radius: 8px;
-  padding: 9px 13px;
-  font: inherit;
-  cursor: pointer;
-}
-.primary {
-  background: #2878d6;
-  color: white;
-}
-.secondary {
-  background: #e9eef5;
-  color: #24364f;
-}
-button:disabled {
-  cursor: default;
-  opacity: 0.55;
+  color: var(--muted);
+  font-size: var(--label-size);
 }
 
 .createButton {
@@ -85,6 +38,7 @@ button:disabled {
   justify-content: center;
   gap: 6px;
 }
+
 .createButton svg {
   flex-shrink: 0;
 }
