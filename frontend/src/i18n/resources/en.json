@@ -1764,5 +1764,10 @@
   "demo.decodeFailed": "This browser cannot decode the audio. Try WAV, MP3 or another supported format.",
   "demo.processing": "Decoding audio locally…",
   "demo.storageFailed": "Could not save the project. Export your lyrics and free browser storage before trying again.",
-  "demo.particlesHelp": "The demo generates romaji from existing readings or kana. Automatic particle recognition requires the desktop edition."
+  "demo.particlesHelp": "The demo generates romaji from existing readings or kana. Automatic particle recognition requires the desktop edition.",
+  "rubyWrap.action": "Use as reading of a new word",
+  "rubyWrap.continuous": "Select consecutive body words in one line",
+  "rubyWrap.hasRuby": "Selected words already have readings",
+  "rubyWrap.blank": "Whitespace-only words cannot become readings",
+  "rubyWrap.textRequired": "Enter the new word text"
 }

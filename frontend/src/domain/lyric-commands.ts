@@ -6,7 +6,7 @@ import { preserveWordAgents, wordAgents, sameAgents, validateAgents, lineAgents 
 import { createProjectEditing, emptyBeatCount, setEmptyBeat, reconcileEditing, type ProjectEditing } from './project-editing';
 import { lineStructureIssues } from './line-structure';
 import { validateTranslationTracks } from './translation-editing';
-import { createLine, type LyricAgent, type LyricDocument, type LyricLine, type LyricWord, type RomanizationContent, type RomanizationTrack, type RubyUnit, type TranslationTrack, type TranslationContent, type TimeMs } from './lyric-document';
+import { createWord, createLine, type LyricAgent, type LyricDocument, type LyricLine, type LyricWord, type RomanizationContent, type RomanizationTrack, type RubyUnit, type TranslationTrack, type TranslationContent, type TimeMs } from './lyric-document';
 import { splitAtGrapheme } from './text-boundaries';
 import { distributeRubyTime, isKanaReading, splitReadingMora } from './ruby-editing';
 import { stampSync, type SyncAction, type SyncCursor, type SyncMode } from './sync-editing';
@@ -24,6 +24,7 @@ type AtomicLyricCommand =
   | { type: 'segment-word'; lineId: string; wordId: string; words: LyricWord[] }
   | { type: 'segment-words'; changes: Array<{ lineId: string; wordId: string; words: LyricWord[] }> }
   | { type: 'merge-words'; wordIds: string[] }
+  | { type: 'wrap-words-ruby'; lineId: string; wordIds: string[]; text: string; wordId: string }
   | { type: 'move-word'; lineId: string; wordId: string; toLineId: string; afterWordId: string | null }
   | { type: 'set-line-time'; lineId: string; beginMs: TimeMs; endMs: TimeMs }
   | { type: 'set-word-agents'; lineId: string; wordId: string; agentRefs: string[] }
@@ -180,6 +181,29 @@ export function planWordMerge(document: LyricDocument, ids: string[]) {
   wordFitsLine(merged, line);
   merged.rubyUnits.forEach(unit => rubyFitsWord(unit, merged));
   return { line, words, merged };
+}
+
+/** Validate once for the menu, inline preview and atomic command. */
+export function planRubyWrap(document: LyricDocument, lineId: string, ids: string[]) {
+  const line = document.lines.find(line => line.id === lineId);
+  const words = line?.words.filter(word => ids.includes(word.id)) ?? [];
+  if (!line || !ids.length || new Set(ids).size !== ids.length || words.length !== ids.length || words.some((word, index) => line.words[line.words.indexOf(words[0]) + index] !== word)) throw new MessageError(message('rubyWrap.continuous'));
+  if (words.some(word => word.rubyUnits.length)) throw new MessageError(message('rubyWrap.hasRuby'));
+  const agents = wordAgents(document, line, words[0]);
+  if (words.some(word => !sameAgents(wordAgents(document, line, word), agents))) throw new MessageError(message('command.mergeSingers'));
+  const units: (RubyUnit & { sourceWordId: string })[] = [];
+  let leading = '';
+  for (const word of words) {
+    if (!word.text.trim()) {
+      if (units.length) units.at(-1)!.reading += word.text;
+      else leading += word.text;
+    } else {
+      units.push({ id: word.id, sourceWordId: word.id, reading: leading + word.text, beginMs: word.beginMs, endMs: word.endMs });
+      leading = '';
+    }
+  }
+  if (!units.length) throw new MessageError(message('rubyWrap.blank'));
+  return { line, words, units, ...(words.some(word => word.agentRefs) ? { agentRefs: [...agents] } : {}) };
 }
 
 export function planRubyMerge(document: LyricDocument, ids: string[]) {
@@ -395,6 +419,22 @@ function applyStructure(document: LyricDocument, command: AtomicLyricCommand, ed
       });
       if (applied !== changes.size) throw new MessageError(message('command.segmentMissing'));
       return { ...document, lines };
+    }
+    case 'wrap-words-ruby': {
+      const plan = planRubyWrap(document, command.lineId, command.wordIds);
+      if (!command.text.trim()) throw new MessageError(message('rubyWrap.textRequired'));
+      const rubyUnits = plan.units.map(({ sourceWordId, ...unit }) => {
+        const id = crypto.randomUUID();
+        const beats = editing.emptyBeats[sourceWordId], stop = editing.syncStops[sourceWordId];
+        if (beats) editing.emptyBeats[id] = { ...beats, kind: 'ruby' };
+        if (stop) editing.syncStops[id] = { ...stop, kind: 'ruby' };
+        return { ...unit, id };
+      });
+      const word: LyricWord = { ...createWord(command.text, command.wordId), ...timeEnvelope(rubyUnits), rubyUnits, obscene: plan.words.some(word => word.obscene), ...(plan.agentRefs ? {agentRefs: plan.agentRefs} : {}) };
+      wordFitsLine(word, plan.line);
+      const ids = new Set(command.wordIds);
+      const words = plan.line.words.flatMap(item => item.id === plan.words[0].id ? [word] : ids.has(item.id) ? [] : [item]);
+      return { ...document, lines: document.lines.map(line => line === plan.line ? {...line, words} : line) };
     }
     case 'merge-words': {
       const { line, words: selected, merged } = planWordMerge(document, command.wordIds);

@@ -1750,5 +1750,10 @@
   "demo.decodeFailed": "浏览器无法解码此音频，请转换为 WAV、MP3 或浏览器支持的格式后重试。",
   "demo.processing": "正在本地解码音频…",
   "demo.storageFailed": "项目保存失败，浏览器存储空间可能不足。请导出歌词备份并释放空间后重试。",
-  "demo.particlesHelp": "在线演示按已有注音或假名生成罗马字；自动识别助词读音需要桌面完整版。"
+  "demo.particlesHelp": "在线演示按已有注音或假名生成罗马字；自动识别助词读音需要桌面完整版。",
+  "rubyWrap.action": "转为新建词注音",
+  "rubyWrap.continuous": "请选择同一行内的连续正文词",
+  "rubyWrap.hasRuby": "选中的正文词已含注音",
+  "rubyWrap.blank": "纯空白词无法转为注音",
+  "rubyWrap.textRequired": "请输入新词正文"
 }

@@ -151,9 +151,43 @@ it('falls back to manual word splitting when automatic segmentation leaves one p
   expect(await screen.findByRole('dialog',{name:'拆分词'})).toBeVisible();expect(apply).not.toHaveBeenCalled();
 });
 
-it.each([['きょう','batch'],['abc','split-ruby']])('routes K from the reading %s to %s', (reading,type)=>{
+it.each([['きょう','batch'],['abc','split-ruby']])('routes G from the reading %s to %s', (reading,type)=>{
   const lyric=createLyricDocument('字');lyric.lines[0].words[0].rubyUnits=[{id:'reading',reading,beginMs:null,endMs:null}];
   const apply=vi.fn();const view=render(<MemoryRouter><EditorWorkspace title="测试" document={lyric} project={createProjectDocument(lyric)} apply={apply} undo={()=>{}} redo={()=>{}} canUndo={false} canRedo={false} dirty={false} onSave={()=>{}}/></MemoryRouter>);
   const unit=view.container.querySelector<HTMLElement>('[data-ruby-id="reading"]')!;fireEvent.click(unit);fireEvent.keyDown(unit,{key:'g',code:'KeyG'});
   expect(apply).toHaveBeenCalledOnce();expect(apply.mock.calls[0][0].type).toBe(type);
+});
+
+it.each(['advanced','simple'])('previews body words as readings in %s view; cancellation stays outside history and commit is atomic', async display=>{
+ const {createWord}=await import('../../domain/lyric-document');
+ localStorage.setItem('studio:editor-display',display);
+ const lyric=createLyricDocument(),line=lyric.lines[0];line.words=['my',' ','patient'].map((text,i)=>({...createWord(text,`wrap-${i}`),beginMs:text.trim()?i*100:null,endMs:text.trim()?i*100+80:null}));
+ const apply=vi.fn();const view=render(<MemoryRouter><EditorWorkspace title="转注音" document={lyric} project={createProjectDocument(lyric)} apply={apply} undo={()=>{}} redo={()=>{}} canUndo={false} canRedo={false} dirty={false} onSave={()=>{}}/></MemoryRouter>);
+ const words=()=>view.container.querySelectorAll<HTMLElement>('main [data-word-id]');
+ fireEvent.click(words()[0]);fireEvent.click(words()[2],{shiftKey:true});fireEvent.keyDown(words()[0],{code:'KeyR'});
+ let input=screen.getByRole('textbox',{name:'请输入新词正文'});expect(input).toHaveFocus();expect(view.container.querySelectorAll('[data-ruby-wrap-draft]')).toHaveLength(1);expect(words()).toHaveLength(0);
+ fireEvent.keyDown(input,{key:'Escape'});expect(apply).not.toHaveBeenCalled();expect(words()).toHaveLength(3);
+ fireEvent.keyDown(words()[0],{code:'KeyR'});input=screen.getByRole('textbox',{name:'请输入新词正文'});fireEvent.change(input,{target:{value:'忍耐'}});fireEvent.keyDown(input,{key:'Enter'});
+ expect(apply).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({type:'wrap-words-ruby',wordIds:['wrap-0','wrap-1','wrap-2'],text:'忍耐'}));
+});
+
+it('offers wrapping only on the canvas and explains invalid ruby selections',()=>{
+ const lyric=createLyricDocument('歌'),word=lyric.lines[0].words[0];word.rubyUnits=[{id:'existing',reading:'うた',beginMs:null,endMs:null}];
+ const view=render(<MemoryRouter><EditorWorkspace title="菜单" document={lyric} project={createProjectDocument(lyric)} apply={vi.fn()} undo={()=>{}} redo={()=>{}} canUndo={false} canRedo={false} dirty={false} onSave={()=>{}}/></MemoryRouter>);
+ fireEvent.contextMenu(view.container.querySelector('main [data-word-id]')!);const item=screen.getByRole('menuitem',{name:'转为新建词注音'});expect(item).toBeDisabled();expect(item).toHaveAttribute('title','选中的正文词已含注音');
+ fireEvent.keyDown(screen.getByRole('menu'),{key:'Escape'});fireEvent.contextMenu(view.container.querySelector('[data-outline-drag]')!);expect(screen.queryByRole('menuitem',{name:'转为新建词注音'})).toBeNull();
+});
+
+it('commits wrapping through real project history, focuses the new word and restores originals with one undo',async()=>{
+ const {useState}=await import('react');const {createWord}=await import('../../domain/lyric-document');
+ const {createProjectEditorState,executeProjectCommand,undoProjectCommand,redoProjectCommand}=await import('../../domain/project-document');
+ const doc=createLyricDocument();doc.lines[0].words=['my',' ','patient'].map((text,i)=>createWord(text,`live-${i}`));
+ function Live(){const [state,set]=useState(()=>createProjectEditorState(createProjectDocument(doc)));return <EditorWorkspace title="历史" project={state.present} document={state.present.lyrics} apply={command=>set(current=>executeProjectCommand(current,{type:'lyrics',command}))} undo={()=>set(undoProjectCommand)} redo={()=>set(redoProjectCommand)} canUndo={!!state.past.length} canRedo={!!state.future.length} dirty={!!state.past.length} onSave={()=>{}}/>;}
+ const view=render(<MemoryRouter><Live/></MemoryRouter>);const words=()=>view.container.querySelectorAll<HTMLElement>('main [data-word-id]');
+ fireEvent.click(words()[0]);fireEvent.click(words()[2],{shiftKey:true});fireEvent.keyDown(words()[0],{code:'KeyR'});
+ let input=screen.getByRole('textbox',{name:'请输入新词正文'});fireEvent.blur(input);expect(words()).toHaveLength(3);expect(screen.getByRole('button',{name:'撤销',exact:true})).toBeDisabled();
+ fireEvent.keyDown(words()[0],{code:'KeyR'});input=screen.getByRole('textbox',{name:'请输入新词正文'});fireEvent.change(input,{target:{value:'忍耐'}});fireEvent.keyDown(input,{key:'Enter'});
+ expect(words()).toHaveLength(1);expect(view.container.querySelectorAll('main [data-ruby-id]')).toHaveLength(2);
+ fireEvent.click(screen.getByRole('button',{name:'撤销',exact:true}));expect(words()).toHaveLength(3);expect(screen.getByRole('button',{name:'撤销',exact:true})).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'重做',exact:true}));expect(words()).toHaveLength(1);
 });

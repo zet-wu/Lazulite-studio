@@ -17,12 +17,12 @@ test('quick split and merge undo atomically; rate keys ignore text inputs',async
  await page.goto('/projects/sample-project/edit');
  await importLyrics(page,{name:'split.txt',mimeType:'text/plain',buffer:Buffer.from('你好')});
  const words=page.locator('main [data-word-id]');
- await words.first().click({position:{x:2,y:2}});await page.keyboard.press('k');
+ await words.first().click({position:{x:2,y:2}});await page.keyboard.press('g');
  await expect(words).toHaveCount(2);
  await page.keyboard.press('Control+z');await expect(words).toHaveCount(1);
  await page.keyboard.press('Control+Shift+z');await expect(words).toHaveCount(2);
  await words.first().click({position:{x:2,y:2}});await words.last().click({position:{x:2,y:2},modifiers:['Control']});
- await page.keyboard.press('m');await expect(words).toHaveCount(1);
+ await page.keyboard.press('t');await expect(words).toHaveCount(1);
  const audio=page.locator('audio');const rate=await audio.evaluate((a:HTMLAudioElement)=>a.playbackRate);
  await words.first().click({position:{x:2,y:2}});await page.keyboard.press('e');
  await expect.poll(()=>audio.evaluate((a:HTMLAudioElement)=>a.playbackRate)).toBeCloseTo(rate+0.1);

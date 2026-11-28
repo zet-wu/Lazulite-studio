@@ -43,12 +43,13 @@ function SyncText({ id, text, label, active, draft, commit }: { id: string; text
   </span>;
 }
 
-export function SyncLine({ line, ordinal, gutterDigits, editing, selection, cursor, progress, draft, apply, selectLine, selectWord, selectRuby, renderWordDraft, addWord, rubyDraft, closeRubyDraft, placeholder, karaoke, presentation = 'sync' }: {
+export function SyncLine({ line, ordinal, gutterDigits, editing, selection, cursor, progress, draft, apply, selectLine, selectWord, selectRuby, renderWrappedWord, renderWordDraft, addWord, rubyDraft, closeRubyDraft, placeholder, karaoke, presentation = 'sync' }: {
   presentation?: 'edit' | 'sync' | 'karaoke';
   karaoke?: { add: ReactNode; before: ReactNode; gap: (leftId: string, rightId: string, wordId?: string) => ReactNode };
   line: LyricLine; ordinal?: number; gutterDigits: number; editing: ProjectEditing; selection: EditorSelection | null; cursor: SyncCursor | null; progress: SyncProgress; draft: DraftController;
   apply: (command: LyricCommand) => boolean; selectLine: (shift: boolean, toggle: boolean) => void;
   selectWord: (word: LyricWord, shift?: boolean, toggle?: boolean) => void; selectRuby: (word: LyricWord, id: string, shift?: boolean, toggle?: boolean) => void;
+  renderWrappedWord?: (word: LyricWord) => ReactNode;
   renderWordDraft: (afterId: string | null) => ReactNode; addWord: () => void;
   rubyDraft: { wordId: string; serial: number; afterRubyId?: string | null } | null; closeRubyDraft: () => void;
   placeholder: (kind: 'line' | 'word' | 'ruby', id: string) => boolean;
@@ -90,6 +91,8 @@ export function SyncLine({ line, ordinal, gutterDigits, editing, selection, curs
     onClick={event => { if (!(event.target as Element).closest('[data-word-id],button,input')) selectLine(event.shiftKey, event.ctrlKey || event.metaKey); }}>
     <div className={styles.syncLineNumber}>{karaoke?.add}<span className={styles.syncOrdinal}>L{ordinal}</span>{line.backgroundOf && <span>{t('outline.background')}</span>}{ignored && <span tabIndex={0} data-tooltip={t('sync.skipLine')} aria-label={t('sync.skipLine')}><Icon name="skip"/></span>}</div>
     <div className={styles.syncWords}>{karaoke && <div className={styles.karaokeBodySlot}><div className={styles.syncBody}>{karaoke.before}</div></div>}{renderWordDraft(null)}{line.words.map((word, wordIndex) => {
+      const wrapped = renderWrappedWord?.(word);
+      if (wrapped !== undefined) return <Fragment key={word.id}>{wrapped}</Fragment>;
       const hasRuby = word.rubyUnits.length > 0;
       const hasDraft = rubyDraft?.wordId === word.id;
       const rubySlot = hasDraft && <div className={styles.syncRubyDraft} style={{ gridColumn: rubyDraft.afterRubyId == null ? 1 : word.rubyUnits.findIndex(r => r.id === rubyDraft.afterRubyId) + 2 }} key={`new-${rubyDraft.serial}`}><InlineDraft label={t('sync.newReading',{text:word.text})} close={closeRubyDraft} commit={reading => {

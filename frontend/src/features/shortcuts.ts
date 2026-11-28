@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 export const shortcutActions = {
   save: ['shortcuts.fileHistory', 'menu.save', 'KeyS'], undo: ['shortcuts.fileHistory', 'menu.undo', 'KeyZ'], redo: ['shortcuts.fileHistory', 'menu.redo', 'KeyZ'],
   merge: ['shortcuts.editing', 'editor.merge', 'KeyT'], split: ['shortcuts.editing', 'editor.splitUnit', 'KeyG'],
+  wrapRuby: ['shortcuts.editing', 'rubyWrap.action', 'KeyR'],
   selectAll: ['shortcuts.editing', 'shortcuts.selectAll', 'KeyA'], remove: ['shortcuts.editing', 'shortcuts.remove', 'Delete'],
   slower: ['shortcuts.playback', 'shortcuts.slower', 'KeyQ'], faster: ['shortcuts.playback', 'shortcuts.faster', 'KeyE'],
   start: ['shortcuts.timing', 'sync.start', 'KeyS'], next: ['shortcuts.timing', 'sync.step', 'KeyD'], end: ['shortcuts.timing', 'sync.end', 'KeyF'],

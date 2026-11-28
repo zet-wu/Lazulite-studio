@@ -11471,5 +11471,35 @@
     "source": "在线演示按已有注音或假名生成罗马字；自动识别助词读音需要桌面完整版。",
     "params": [],
     "parameterNotes": {}
+  },
+  "rubyWrap.action": {
+    "context": "Inline body-word to reading conversion",
+    "source": "转为新建词注音",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "rubyWrap.continuous": {
+    "context": "Inline body-word to reading conversion",
+    "source": "请选择同一行内的连续正文词",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "rubyWrap.hasRuby": {
+    "context": "Inline body-word to reading conversion",
+    "source": "选中的正文词已含注音",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "rubyWrap.blank": {
+    "context": "Inline body-word to reading conversion",
+    "source": "纯空白词无法转为注音",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "rubyWrap.textRequired": {
+    "context": "Inline body-word to reading conversion",
+    "source": "请输入新词正文",
+    "params": [],
+    "parameterNotes": {}
   }
 }

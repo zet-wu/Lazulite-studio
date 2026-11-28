@@ -1,3 +1,4 @@
+import { planRubyWrap } from '../../domain/lyric-commands';
 import { isBrowserRuntime } from '../../adapters/runtime';
 import { DesktopOnlyNotice } from '../../shared/DesktopOnlyNotice';
 import {quickSplitOptions} from '../../adapters/quick-split';
@@ -236,6 +237,9 @@ function EditorWorkspaceContent(props: Props) {
   const finishSyncDraft = () => { let ok = true; flushSync(() => { ok = syncDraftCommit.current?.() ?? true; }); return ok; };
   const [wordDraft, setWordDraft] = useState<{ lineId: string; afterWordId: string | null; serial: number } | null>(null);
   const wordDraftSerial = useRef(0);
+  const [rubyWrapDraft, setRubyWrapDraft] = useState<{ lineId: string; wordIds: string[]; selection: EditorSelection; source: LyricDocument; serial: number } | null>(null);
+  const rubyWrapSerial = useRef(0);
+  useEffect(() => { setRubyWrapDraft(null); }, [document, mode]);
   const [splitLineId, setSplitLineId] = useState<string | null>(null);
   const [contentTransfer, setContentTransfer] = useState<{ trackId: string; contentId: string; ids: string[]; attachment?: 'translation'; targetLineId: string } | null>(null);
   const [romanizationGeneration, setRomanizationGeneration] = useState<string[] | null>(null);
@@ -390,9 +394,9 @@ function EditorWorkspaceContent(props: Props) {
   }, [mode, props.project, selectedCue]);
   const pinnedLineIds = useMemo(
     () => document.lines
-      .filter((line) => line.id === wordDraft?.lineId || line.words.some((word) => word.id === syncEditingId || word.id === rubyShortcut?.wordId || word.rubyUnits.some((unit) => unit.id === syncEditingId)))
+      .filter((line) => line.id === rubyWrapDraft?.lineId || line.id === wordDraft?.lineId || line.words.some((word) => word.id === syncEditingId || word.id === rubyShortcut?.wordId || word.rubyUnits.some((unit) => unit.id === syncEditingId)))
       .map((line) => line.id),
-    [document.lines, wordDraft?.lineId, syncEditingId, rubyShortcut?.wordId],
+    [document.lines, rubyWrapDraft?.lineId, wordDraft?.lineId, syncEditingId, rubyShortcut?.wordId],
   );
   const previousMode = useRef(mode);
   const externalSelection = useRef(props.selectedLineId);
@@ -659,6 +663,41 @@ function EditorWorkspaceContent(props: Props) {
       requestLocate(line.id, `[data-word-id="${word.id}"]${compact ? '' : ' input[data-editor-field="word"]'}`);
       return true;
     }} /></span>;
+  const wrapRubyAction = (current: EditorSelection): ContextAction => {
+    let reason: string | undefined;
+    try {
+      if (current.kind !== 'words') throw new Error(t('rubyWrap.continuous'));
+      planRubyWrap(document, current.lineId, current.ids);
+    } catch (cause) { reason = formatMessage(errorMessage(cause)); }
+    return { id: 'wrap-ruby', label: t('rubyWrap.action'), disabled: !!reason, reason, run: () => {
+      if (current.kind !== 'words' || props.alignment?.locked || drag.active()) return;
+      rubyWrapCommitted.current = false;
+      setRubyWrapDraft({ lineId: current.lineId, wordIds: [...current.ids], selection: current, source: document, serial: ++rubyWrapSerial.current });
+      requestLocate(current.lineId, '[data-ruby-wrap-draft] input');
+    } };
+  };
+  const renderWrappedWord = (line: LyricLine, word: LyricWord) => {
+    const draft = rubyWrapDraft;
+    if (!draft || draft.source !== document || draft.lineId !== line.id || !draft.wordIds.includes(word.id)) return undefined;
+    const plan = planRubyWrap(document, draft.lineId, draft.wordIds);
+    if (word.id !== plan.words[0].id) return null;
+    return <div key={`wrap-${draft.serial}`} data-ruby-wrap-draft className={styles.rubyWrapDraft}>
+      <div className={styles.rubyWrapReadings}>{plan.units.map(unit => <span key={unit.id}><span>{unit.reading}</span><small>{unit.beginMs ?? '—'} – {unit.endMs ?? '—'} ms</small></span>)}</div>
+      <InlineDraft label={t('rubyWrap.textRequired')} close={() => {
+        setRubyWrapDraft(null);
+        if (!rubyWrapCommitted.current) { setSelection(draft.selection); requestFocus(draft.selection, 'canvas'); }
+      }} commit={text => {
+        if (!text.trim()) return true;
+        const wordId = crypto.randomUUID();
+        if (!dispatch({ type: 'wrap-words-ruby', lineId: draft.lineId, wordIds: draft.wordIds, wordId, text })) return false;
+        rubyWrapCommitted.current = true;
+        const next: EditorSelection = {kind:'words',lineId:line.id,ids:[wordId],anchorId:wordId,activeId:wordId};
+        setSelection(next); requestFocus(next, 'canvas');
+        return true;
+      }}/>
+    </div>;
+  };
+  const rubyWrapCommitted = useRef(false);
   const selectionAction = (current: EditorSelection, action: SelectionAction, label: string): ContextAction => {
     const plan = () => {
       const command = planSelectionAction(document, current, action, editing);
@@ -790,6 +829,7 @@ function EditorWorkspaceContent(props: Props) {
       actions.push({...single('split-ruby',t('editor.splitReading'),()=>dispatch({type:'split-ruby',lineId:line.id,wordId:word.id,rubyId:unit.id,at:Math.floor(Array.from(unit.reading).length/2)})),disabled:multiple||Array.from(unit.reading).length<2});
     } else if(effective.kind==='words'&&word) {
       title=t('editor.wordActions');
+      if (selectionArea.current === 'canvas') actions.push(wrapRubyAction(effective));
       const index=line.words.indexOf(word);
       actions.push({id:'insert-before',label:t('editor.insertWordBefore'),run:()=>startWordDraft(line.id,line.words[index-1]?.id??null)},{id:'insert-after',label:t('editor.insertWordAfter'),run:()=>startWordDraft(line.id,word.id)},
         single('split-word',t('editor.splitWord'),()=>setSplitWordId(word.id)),selectionAction(effective,'merge',t('editor.merge')));
@@ -981,6 +1021,12 @@ function EditorWorkspaceContent(props: Props) {
       return;
     }
     if (shortcutInput(event.target,event.code)) return;
+    if (matchesBinding(event.nativeEvent, keys.wrapRuby) && selection?.ids.length && selectionArea.current === 'canvas' && mainRef.current?.contains(event.target as Node) && !props.alignment?.locked && !drag.active()) {
+      event.preventDefault(); if (event.repeat) return;
+      const action = wrapRubyAction(selection);
+      if (action.disabled) setMessage(action.reason ?? ''); else action.run();
+      return;
+    }
     if ((matchesBinding(event.nativeEvent,keys.merge)||matchesBinding(event.nativeEvent,keys.split)) && selection?.ids.length && ownsSelection(event.target) && !props.alignment?.locked && !drag.active()) {
       event.preventDefault();
       if(event.repeat)return;
@@ -1082,6 +1128,7 @@ function EditorWorkspaceContent(props: Props) {
           selection?.kind === 'romanization-unit' && selection.attachment && selection.lineId === line.id ? selection.ids : null,
           translationVersion.current.serial, attachmentVersions.get(line.id),
           wordDraft?.lineId === line.id ? wordDraft : null,
+          rubyWrapDraft?.lineId === line.id ? rubyWrapDraft.serial : null,
           line.words.some(word => word.id === rubyShortcut?.wordId) ? rubyShortcut : null,
           line.words.some(word => word.id === syncEditingId || word.rubyUnits.some(unit => unit.id === syncEditingId)) ? syncEditingId : null,
           syncCursor?.lineId === line.id ? [syncCursor, syncProgress] : null,
@@ -1100,13 +1147,13 @@ function EditorWorkspaceContent(props: Props) {
         }:undefined} key={line.id} line={line} ordinal={ordinalById.get(line.backgroundOf ?? line.id)} gutterDigits={String(mainLines.length).length} editing={editing} selection={selection} cursor={syncCursor} progress={syncProgress}
           draft={{ id: syncEditingId, commit: syncDraftCommit, open: id => { if (finishSyncDraft()) setSyncEditingId(id); }, close: () => setSyncEditingId(null) }} apply={dispatch}
           selectLine={(shift, toggle) => selectLine(line, shift, toggle)} selectWord={(word, shift, toggle) => selectWord(line, word, shift, toggle)} selectRuby={(word, id, shift, toggle) => selectRuby(line, word, id, shift, toggle)}
-          renderWordDraft={after => renderWordDraft(line, after)} addWord={() => startWordDraft(line.id, line.words.at(-1)?.id ?? null)} rubyDraft={rubyShortcut} closeRubyDraft={() => setRubyShortcut(null)} placeholder={drag.isPlaceholder}/>
+          renderWrappedWord={word => renderWrappedWord(line, word)} renderWordDraft={after => renderWordDraft(line, after)} addWord={() => startWordDraft(line.id, line.words.at(-1)?.id ?? null)} rubyDraft={rubyShortcut} closeRubyDraft={() => setRubyShortcut(null)} placeholder={drag.isPlaceholder}/>
           : <LyricLineView key={line.id} line={line} placeholder={drag.isPlaceholder('line', line.backgroundOf ?? line.id)}
           selected={selection?.kind === 'lines' && selection.ids.includes(line.id)}
           playhead={props.playheadLineId === line.id}
           onSelect={(shift, toggle) => selectLine(line, shift, toggle)} onMove={(direction) => moveLine(line, direction)}>
           <div className={styles.lineHeader}><span>L{ordinalById.get(line.backgroundOf ?? line.id)} · {line.backgroundOf ? t('outline.background') : t('editor.mainVocal')}</span></div>
-          <div className={styles.words}>{renderWordDraft(line, null)}{line.words.map(word => <Fragment key={word.id}>{wordView(line, word)}{renderWordDraft(line, word.id)}</Fragment>)}
+          <div className={styles.words}>{renderWordDraft(line, null)}{line.words.map(word => <Fragment key={word.id}>{renderWrappedWord(line, word) !== undefined ? renderWrappedWord(line, word) : wordView(line, word)}{renderWordDraft(line, word.id)}</Fragment>)}
             <button data-role="inline" className="icon-button" data-tooltip={t('editor.addWord')} aria-label={t('editor.addWord')} onClick={event => { event.stopPropagation(); startWordDraft(line.id, line.words.at(-1)?.id ?? null); }}><Icon name="add"/></button>
           </div>
           <TranslationEditor document={document} lineId={line.id} apply={dispatch} />
