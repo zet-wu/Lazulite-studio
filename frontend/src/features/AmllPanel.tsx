@@ -9,6 +9,7 @@ import type {OutputIssue} from '../adapters/output-validation';
 import {SettingToggle} from '../shared/SettingsFields';
 import fields from '../shared/settings-fields.module.css';
 import {SettingsDialog} from './editor/SettingsDialog';
+import {MessageBar} from '../shared/MessageBar';
 import {Branch,LineGroups} from './OutputIssues';
 import styles from './editor/semantic-editor.module.css';
 export function AmllSettings({project,apply,locate}:{project:ProjectDocument;apply:(command:ProjectCommand)=>void;locate:(rule:AmllRule)=>void}) {
@@ -21,11 +22,10 @@ export function AmllSettings({project,apply,locate}:{project:ProjectDocument;app
    </div>;
  })}</section>;
 }
-function Simplify({project,apply,close,error}:{project:ProjectDocument;error:string;apply:(command:ProjectCommand)=>boolean;close:()=>void}) {
+function Simplify({project,apply,close,error,clearError}:{project:ProjectDocument;error:string;clearError:()=>void;apply:(command:ProjectCommand)=>boolean;close:()=>void}) {
   useTranslation();
  const [selected,setSelected]=useState<string[]>(()=>project.lyrics.agents.filter((_,i)=>i%2===1).map(agent=>agent.id));
- return <SettingsDialog title={t('amll.simplify')} close={close} actions={<><button data-role="secondary" onClick={close}>{t('common.cancel')}</button><button data-role="primary" onClick={()=>{if(apply({type:'amll-batch',rule:'simplified',duetAgents:selected}))close();}}>{t('common.convert')}</button></>}>
- {error&&<p role="alert">{error}</p>}
+ return <SettingsDialog title={t('amll.simplify')} feedback={error?{id:'amll-simplify-error',text:error,onDismiss:clearError}:null} close={close} actions={<><button data-role="secondary" onClick={close}>{t('common.cancel')}</button><button data-role="primary" onClick={()=>{if(apply({type:'amll-batch',rule:'simplified',duetAgents:selected}))close();}}>{t('common.convert')}</button></>}>
  <p>{t('amll.simplifyHelp')}</p>
  <fieldset className={styles.singerSelection}><legend>{t('amll.duetSingers')}</legend>
  {project.lyrics.agents.map(agent=><label key={agent.id}><input type="checkbox" checked={selected.includes(agent.id)} onChange={()=>setSelected(ids=>ids.includes(agent.id)?ids.filter(id=>id!==agent.id):[...ids,agent.id])}/>{agent.name??agent.id}</label>)}
@@ -55,7 +55,7 @@ export function AmllPanel({project,results,current,apply,locate,focusRule,onRule
  }
  const execute=(command:ProjectCommand)=>{if(!current) return false; try{apply(command);setError('');return true;}catch(e){setError(errorMessage(e));return false;}};
  return <section aria-label={t('validation.amll')}>
- {error&&<p role="alert">{error}</p>}
+ <MessageBar notice={error&&mapping!==project?{text:error,role:'alert',origin:null,onDismiss:()=>setError('')}:null}/>
  {(Object.keys(amllLabels) as AmllRule[]).map(rule=>{
   const issues:OutputIssue[]=results[rule].map(item=>({kind:item.wordId?'word':item.agentId?'agent':'line',lineId:item.lineId??'',wordId:item.wordId,agentId:item.agentId,missing:[],message:item.message,detail:item.detail}));
   const ids=selected[rule]??[];const count=ruleCount(results,rule), lost=selected[rule]!==undefined&&!ids.length;
@@ -74,7 +74,7 @@ export function AmllPanel({project,results,current,apply,locate,focusRule,onRule
    </>}
   </Branch></div>;
  })}
- {mapping===project&&current&&<Simplify error={error} project={project} close={()=>setMapping(null)} apply={execute}/>}
+ {mapping===project&&current&&<Simplify error={error} clearError={()=>setError('')} project={project} close={()=>{setError('');setMapping(null);}} apply={execute}/>}
  </section>;
 }
 

@@ -55,12 +55,16 @@ function FullShapeConversionDialog({document,lineIds,apply,close}:{document:Lyri
     if(stale||pending||!ready||composing||invalid)return;
     try { if(apply(shapeCommand(document,source,rows)))close(); } catch(cause){setError(errorMessage(cause));}
   };
-  return <SettingsDialog title={t('editor.shape')} close={()=>{if(!composing)close();}} actions={<><button data-dialog-close data-role="secondary" disabled={composing} onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={stale||pending||!ready||composing||invalid} onClick={submit}>{t('common.apply')}</button></>}>
+  return <SettingsDialog title={t('editor.shape')} feedback={[
+    stale&&{id:'stale',text:t('shape.sourceChanged'),dismissible:false},
+    error&&{id:'error',text:error,onDismiss:()=>setError('')},
+    invalid&&{id:'invalid',text:t('shape.graphemeRequired'),dismissible:false},
+  ]} close={()=>{if(!composing)close();}} actions={<><button data-dialog-close data-role="secondary" disabled={composing} onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={stale||pending||!ready||composing||invalid} onClick={submit}>{t('common.apply')}</button></>}>
     <div className={styles.rubyGeneration}>
       <div className={shapes.toolbar}><label>{t('shape.target')}<select data-initial-focus aria-label={t('shape.target')} value={target} disabled={stale||composing} onChange={event=>{abort.current?.abort();edited.current.clear();setRows([]);setReady(false);setPending(true);setTarget(event.target.value as ShapeTarget);}}>{Object.entries(shapeTargets).map(([key,label])=><option key={key} value={key}>{t(label)}</option>)}</select></label>
       <IconButton icon="refresh" label={t('shape.reanalyze')} data-role="secondary" disabled={stale||pending||composing} onClick={()=>{setReady(false);setPending(true);setAttempt(value=>value+1);}}/></div>
       <p>{t('shape.reviewHelp')}</p>
-      {pending&&<p role="status">{t('shape.analyzing')}</p>}{error&&<p role="alert">{error}</p>}{stale&&<p role="alert">{t('shape.sourceChanged')}</p>}{invalid&&<p role="alert">{t('shape.graphemeRequired')}</p>}
+      {pending&&<p role="status">{t('shape.analyzing')}</p>}
       <div ref={scroll} className={`${styles.rubyGenerationRows} ${virtual?styles.rubyGenerationRowsVirtual:''}`}><div style={virtual?{height:virtualizer.getTotalSize(),position:'relative'}:undefined}>
         {shown.map(({row,item})=><section key={row.id} data-index={item?.index} ref={item?virtualizer.measureElement:undefined} style={item?{position:'absolute',top:0,left:0,width:'100%',transform:`translateY(${item.start}px)`}:undefined}>
           <small>{source.lines.findIndex(line=>line.id===row.id)+1} {t('selection.line')}</small><div className={styles.japaneseRubyBlocks}>{row.cells.map(cell=><ReadingPair key={cell.key} text={cell.original}>

@@ -104,7 +104,7 @@ export function SegmentationPanel({ document, wordIds, apply, close, navigation,
       if (apply({ type: 'segment-words', changes })) close();
     } catch (cause) { setError(errorMessage(cause)); }
   };
-  return <SettingsDialog title={t(singleWord ? 'editor.splitWord' : 'batch.title')} close={close} actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button>{mode !== 'manual' && error && <button data-role="secondary" onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</button>}<button data-role="primary" disabled={composing || !preview.some((item) => item.words.length > 1 && !item.blocked)} onClick={commit}>{t('edit.applyUndo')}</button></>}>
+  return <SettingsDialog title={t(singleWord ? 'editor.splitWord' : 'batch.title')} feedback={error?{id:'segment-error',text:error,onDismiss:()=>setError('')}:null} close={close} actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button>{mode !== 'manual' && error && <button data-role="secondary" onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</button>}<button data-role="primary" disabled={composing || !preview.some((item) => item.words.length > 1 && !item.blocked)} onClick={commit}>{t('edit.applyUndo')}</button></>}>
       {navigation}
       {!singleWord && <SettingField label={t('segment.mode')}><Select value={mode} onChange={event=>setMode(event.target.value as typeof mode)}>{(['manual','auto','advanced'] as const).map(value=><option key={value} value={value}>{t(`segment.${value}`)}</option>)}</Select></SettingField>}
       {scopeControl}
@@ -126,7 +126,6 @@ export function SegmentationPanel({ document, wordIds, apply, close, navigation,
         </>}
       </div>}
 
-      {error && <p role="alert">{error}</p>}
       {mode !== 'manual' && result?.inputs !== inputs && !error && <p role="status">{t('segment.computing')}</p>}
       <div className={styles.segmentManual}>{displayedLines.map(line => <section key={line.id}>
         {displayedLines.length > 1 && <h3>{`L${mainNumbers.get(line.backgroundOf ?? line.id)}`}{line.backgroundOf && ` · ${t('editor.background')}`}</h3>}

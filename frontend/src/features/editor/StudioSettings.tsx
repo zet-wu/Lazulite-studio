@@ -67,13 +67,13 @@ export function StudioSettings({close, amll, locked=false, initial='appearance'}
   useEffect(()=>{document.documentElement.dataset.theme=theme;},[theme]);
   const categories=[['appearance','settings.appearance'],['editing','settings.editing'],['sync','editor.sync'],['reading','settings.reading'],['models','settings.modelsCompute'],['timeline','settings.timeline'],['shortcuts','menu.shortcuts'],['preview','preview.title']] as const;
   const title=page==='amll'?t('menu.amll'):t(categories.find(([key])=>key===page)![1]);
-  return <SettingsDialog wide title={t('menu.settings')} close={close}><div className={styles.layout}>
+  return <SettingsDialog wide title={t('menu.settings')} feedback={saveError?{id:'save-error',text:saveError,onDismiss:()=>setSaveError('')}:null} close={close}><div className={styles.layout}>
     <nav aria-label={t('menu.settings')} className={`${styles.navigation} ${fields.navigation}`}><strong>{t('settings.studio')}</strong>
       {categories.map(([key,label])=><button key={key} data-role="secondary" aria-current={page===key?'page':undefined} onClick={()=>setPage(key)}>{t(label)}</button>)}
       <strong className={styles.project}>{t('settings.project')}</strong>
       <button data-role="secondary" disabled={!amll} aria-current={page==='amll'?'page':undefined} onClick={()=>setPage('amll')}>{t('menu.amll')}</button>{!amll&&<small>{t('settings.openProject')}</small>}
     </nav>
-    <div className={styles.content}>{saveError&&<p role="alert" className={fields.error}>{saveError}</p>}<h2>{title}</h2>
+    <div className={styles.content}><h2>{title}</h2>
       {page==='appearance'&&<><LanguageSelector/><SettingField label={t('settings.theme')}><Select aria-label={t('settings.theme')} value={theme} onChange={e=>setTheme(e.target.value)}><option value="light">{t('menu.light')}</option><option value="dark">{t('menu.dark')}</option></Select></SettingField>
         <SettingField label={t('settings.editorDisplay')}><Select aria-label={t('settings.editorDisplay')} value={display} onChange={e=>changeEditorDisplay(e.target.value as EditorDisplay)}><option value="simple">{t('settings.simpleMode')}</option><option value="advanced">{t('settings.advancedMode')}</option></Select></SettingField>
         {(['outlineVisible','inspectorVisible'] as const).map(key=><SettingToggle key={key} label={t(key==='outlineVisible'?'menu.outline':'menu.inspector')} checked={columnValues[key]} onChange={value=>setColumns(JSON.stringify({...columnValues,[key]:value}))}/>)}

@@ -9,15 +9,14 @@ import {SettingField,SettingToggle} from '../shared/SettingsFields';
 import fields from '../shared/settings-fields.module.css';
 import styles from './karaoke.module.css';
 
-export function SingerMarkersDialog({project,close,apply,error}:{project:ProjectDocument;close:()=>void;apply:(command:KaraokeCommand)=>boolean;error:string}) {
+export function SingerMarkersDialog({project,close,apply,error,clearError}:{project:ProjectDocument;close:()=>void;apply:(command:KaraokeCommand)=>boolean;error:string;clearError?:()=>void}) {
   const {t}=useTranslation();
   const sets=usedSingerSets(project.lyrics);
   const [markers,setMarkers]=useState(()=>initializeSingerMarkers(project.lyrics,project.karaoke.singerMarkers));
   const [selected,setSelected]=useState(sets[0]?.key);
   const marker=markers.find(marker=>singerKey(marker.agentIds)===selected);
   const update=(patch:Partial<SingerMarker>)=>setMarkers(markers.map(item=>item===marker?{...item,...patch}:item));
-  return <SettingsDialog wide title={t('karaoke.singerMarkers')} close={close} actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button><button data-role="primary" onClick={()=>{if(apply({kind:'singer-markers',markers}))close();}}>{t('common.apply')}</button></>}>
-    {error&&<p role="alert">{error}</p>}
+  return <SettingsDialog wide title={t('karaoke.singerMarkers')} feedback={error?{id:'singer-markers-error',text:error,dismissible:Boolean(clearError),onDismiss:clearError}:null} close={close} actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button><button data-role="primary" onClick={()=>{if(apply({kind:'singer-markers',markers}))close();}}>{t('common.apply')}</button></>}>
     <div className={styles.markerEditor}>
       <nav className={`${styles.markerList} ${fields.navigation}`} aria-label={t('markers.sets')}>{sets.map(set=><button key={set.key} data-role="secondary" aria-current={set.key===selected?'page':undefined} onClick={()=>setSelected(set.key)}>{set.label}</button>)}</nav>
       {marker?<div className={styles.markerFields}>

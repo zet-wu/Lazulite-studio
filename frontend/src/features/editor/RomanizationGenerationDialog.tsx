@@ -151,6 +151,10 @@ export function RomanizationGenerationDialog({ document, lineIds, preferenceScop
     catch (cause) { setMessage(errorMessage(cause)); }
   };
   return <SettingsDialog title={t('editor.romanize')} subtitle={t('reading.generatedLines',{generated:rows.filter(row=>targetFor(row.lineId)!=='skip'&&hasGeneratedContent(row)).length,total:sourceIds.length})} close={close}
+    feedback={[
+      message && { id: 'message', text: message, onDismiss: () => setMessage('') },
+      !message && issue && { id: 'issue', text: issue, dismissible: false },
+    ]}
     actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={Boolean(issue) || particles === null} onClick={submit}>{t('romanization.generate')}</button></>}>
     <div className={styles.rubyGeneration} onCompositionStart={() => { composing.current = true; setIsComposing(true); }} onCompositionEnd={() => { composing.current = false; setIsComposing(false); }}>
       <div className={`${styles.rubyGenerationOptions} ${styles.romanGenerationOptions}`}>
@@ -195,7 +199,6 @@ export function RomanizationGenerationDialog({ document, lineIds, preferenceScop
         </div>
       </div>
       {kind === 'timed' && rows.some(row => row.kind === 'timed' && targetFor(row.lineId) !== 'skip' && row.groups.some(unit => unit.text.trim() && (unit.beginMs === null || unit.endMs === null))) && <small>{t('romanization.untimedHelp')}</small>}
-      {(message || issue) && <p role="alert" className={styles.romanGenerationError}>{message || issue}</p>}
     </div>
   </SettingsDialog>;
 }

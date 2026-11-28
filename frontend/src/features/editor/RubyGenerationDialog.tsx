@@ -140,9 +140,12 @@ export function RubyGenerationDialog({ document, lineIds, initialTrackId, initia
   const ordinals = new Map(sourceDocument.lines.filter(line => !line.backgroundOf).map((line, index) => [line.id, index + 1]));
   const lineLabel = (id: string) => { const line = sourceDocument.lines.find(line => line.id === id)!; return `L${ordinals.get(line.backgroundOf ?? id)}${line.backgroundOf ? t('editor.backgroundSuffix') : ''}`; };
   const generatedLines = new Set(sourceRows.map(row => row.lineId)).size;
-  return <SettingsDialog title={t('editor.rubyFromRomanization')} subtitle={lineIds.length === 1 && generatedLines === 1 ? lineLabel(lineIds[0]) : t('reading.generatedLines',{generated:generatedLines,total:lineIds.length})} close={close} actions={<><button className={styles.rubyPatrol} data-role="secondary" disabled={stale || !issues.length} onClick={() => navigate(nextRubyIssue(issues, currentIssue))}>{t('ruby.nextIssue')}</button><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={!canGenerate} onClick={submit}>{t('ruby.generate')}</button></>}>
+  return <SettingsDialog title={t('editor.rubyFromRomanization')} subtitle={lineIds.length === 1 && generatedLines === 1 ? lineLabel(lineIds[0]) : t('reading.generatedLines',{generated:generatedLines,total:lineIds.length})} feedback={[
+    stale && { id: 'stale', text: t('ruby.documentChanged'), dismissible: false, actions: <button data-role="secondary" onClick={refresh}>{t('ruby.regenerate')}</button> },
+    !stale && message && { id: 'message', text: message, onDismiss: () => setMessage('') },
+  ]} close={close} actions={<><button className={styles.rubyPatrol} data-role="secondary" disabled={stale || !issues.length} onClick={() => navigate(nextRubyIssue(issues, currentIssue))}>{t('ruby.nextIssue')}</button><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={!canGenerate} onClick={submit}>{t('ruby.generate')}</button></>}>
     <div className={styles.rubyGeneration}>
-      {stale ? <p role="alert">{t('ruby.documentChanged')}<button data-role="secondary" onClick={refresh}>{t('ruby.regenerate')}</button></p> : <>
+      {!stale && <>
         <div className={styles.rubyGenerationOptions}><label>{t('ruby.sourceTrack')}<Select value={trackId} onChange={(event) => selectTrack(event.target.value)}>{tracks.map((track, index) => <option key={track.id} value={track.id}>{t('editor.track')}{index + 1} · {track.language ?? t('editor.unspecifiedLanguage')}</option>)}</Select></label>
           <label>{t('ruby.characters')}<Select value={output} onChange={(event) => { setOutput(event.target.value as RubyOutput); resetPatrol(); setReadings({}); setSkipOverrides({}); setMessage(''); }}><option value="roman">{t('ruby.keepLatin')}</option><option value="hiragana">{t('ruby.toHiragana')}</option><option value="katakana">{t('ruby.toKatakana')}</option></Select></label></div>
         <Disclosure className={styles.sourceChoices} title={t('ruby.sourceContent')}>{() => <fieldset className={styles.rubyGenerationChoices}><legend>{t('ruby.selectContent')}</legend>{contents.map((content) => {
@@ -187,7 +190,6 @@ export function RubyGenerationDialog({ document, lineIds, initialTrackId, initia
             <span>{formatMessage(issue.detail)}</span>
           </button>)}
         </div>
-        {message && <p role="alert">{message}</p>}
       </>}
     </div>
   </SettingsDialog>;

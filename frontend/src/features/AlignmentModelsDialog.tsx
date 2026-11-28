@@ -26,12 +26,11 @@ export function AlignmentModelsDialog({close, returnFocus, embedded}: {close:()=
     catch(e){setError((e as Error).message);}finally{setBusy(false);}
   };
   const refresh=<IconButton icon="refresh" label={t('alignment.refreshModels')} data-role="secondary" disabled={busy} onClick={()=>void run()}/>;
-  return <SettingsPanel embedded={embedded} title={t('alignment.models')} headerActions={refresh} close={close} returnFocus={returnFocus} actions={embedded?undefined:<button data-role="secondary" onClick={close}>{t('common.close')}</button>}>
+  return <SettingsPanel embedded={embedded} title={t('alignment.models')} headerActions={refresh} feedback={(error||catalog?.error)?{id:'alignment-models-error',text:error||catalog!.error!,dismissible:Boolean(error),onDismiss:error?()=>setError(''):undefined}:null} close={close} returnFocus={returnFocus} actions={embedded?undefined:<button data-role="secondary" onClick={close}>{t('common.close')}</button>}>
     {catalog?.editable?<>
       <SettingField stacked label={t('alignment.directory')}><input id={directoryId} value={draft} onChange={e=>setDraft(e.target.value)} disabled={busy} title={draft}/></SettingField>
       <div className={styles.directoryActions}><button data-role="primary" disabled={busy} onClick={()=>void run(draft)}>{t('alignment.applyDirectory')}</button><button data-role="secondary" disabled={busy} onClick={()=>void run(null)}>{t('alignment.defaultDirectory')}</button></div>
     </>:<div className={styles.directoryRow}><small className={styles.description}>{catalog?t('alignment.directoryServer'):t('alignment.checkingModels')}</small></div>}
-    {(error||catalog?.error)&&<p role="alert">{error||catalog?.error}</p>}
     {catalog&&!catalog.items.some(item=>item.status==='ready')&&<p>{t('alignment.noModels')}</p>}
     <ul className={fields.cards}>{catalog?.items.map(item=><li className={fields.card} key={item.name}>
       <div><strong>{item.name}</strong>{item.type&&<> · {item.type}</>}</div>

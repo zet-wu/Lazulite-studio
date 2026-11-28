@@ -21,14 +21,13 @@ export function DictionaryManager({close, embedded}:{close:()=>void; embedded?:b
   const refresh=async()=>{const result=await listDictionaries();setItems(result.dictionaries);setError(result.errors.join(t('notice.separator')));};
   useEffect(()=>{const abort=new AbortController();void listDictionaries(abort.signal).then(r=>{setItems(r.dictionaries);setError(r.errors.join(t('notice.separator')));}).catch(e=>{if(!abort.signal.aborted)setError(errorMessage(e));});return()=>abort.abort();},[]);
   const run=async(action:()=>Promise<void>)=>{setBusy(true);setError('');try{await action();}catch(e){setError(errorMessage(e));}finally{setBusy(false);}};
-  return <SettingsPanel embedded={embedded} returnFocus={()=>document.querySelector<HTMLElement>('[data-settings-button]')} title={t('dictionary.title')} headerActions={<IconButton icon="folder" label={t('dictionary.import')} data-role="secondary" disabled={busy} onClick={()=>fileInput.current?.click()}/>} close={()=>{if(!busy)close();}}>
+  return <SettingsPanel embedded={embedded} returnFocus={()=>document.querySelector<HTMLElement>('[data-settings-button]')} title={t('dictionary.title')} feedback={error?{id:'dictionary-error',text:error,onDismiss:()=>setError('')}:null} headerActions={<IconButton icon="folder" label={t('dictionary.import')} data-role="secondary" disabled={busy} onClick={()=>fileInput.current?.click()}/>} close={()=>{if(!busy)close();}}>
     <div className={styles.manager}>
       <input ref={fileInput} aria-label={t('dictionary.import')} hidden type="file" accept=".zip" disabled={busy} onChange={e=>{
         const file=e.target.files?.[0];e.target.value='';if(file)void run(async()=>{setPending({file,info:await importDictionary(file,true)});});
       }}/>
       {busy&&<p role="status">{t('dictionary.busy')}</p>}
       {installed!==null&&<p role="status">{t('dictionary.installedCount',{count:installed})}</p>}
-      {error&&<p role="alert">{error}</p>}
       {pending&&<section className={fields.card}>
         <strong>{String(pending.info.manifest.name)}</strong>
         <p>{String(pending.info.manifest.version)} · {String(pending.info.manifest.region)} · {String(pending.info.manifest.notation)}</p>

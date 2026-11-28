@@ -49,6 +49,10 @@ function FullJapaneseRubyDialog({ document, lineIds, apply, close }: { document:
  const stale=document!==source, changed=hasJapaneseRubyChanges(rows,source);
  const submit=()=>{if(composing||pending||stale)return;try{if(apply(japaneseRubyCommand(document,source,rows)))close();}catch(cause){setError(errorMessage(cause));}};
  return <SettingsDialog title={t('editor.japaneseRuby')} subtitle={t('editor.lineCount',{count:rows.length})} close={()=>{if(!composing)close();}}
+  feedback={[
+    stale&&{id:'stale',text:t('reading.sourceChanged'),dismissible:false},
+    error&&{id:'error',text:error,onDismiss:()=>setError(''),actions:<IconButton icon="refresh" label={t('reading.retryJapanese')} data-role="secondary" disabled={pending||composing} onClick={()=>setAttempt(n=>n+1)}/>},
+  ]}
   actions={<><button data-dialog-close data-role="secondary" onClick={close} disabled={composing}>{t('common.cancel')}</button><button data-role="primary" onClick={submit} disabled={composing||pending||stale||!changed}>{t('common.apply')}</button></>}>
   <div className={styles.rubyGeneration}>
   <p>{t('reading.emptySkip')}</p>
@@ -56,8 +60,7 @@ function FullJapaneseRubyDialog({ document, lineIds, apply, close }: { document:
     if(composing)return;
     edited.current.clear();setActive(null);setPending(true);setError('');setRows(proposeJapaneseRuby(source,ids,[]));setAutoMerge(event.target.checked);
   }}/>{t('reading.mergeKanji')}</label>
-  {pending&&<p role="status">{t('reading.analyzingJapanese')}</p>}{error&&<div role="alert">{error} <IconButton icon="refresh" label={t('reading.retryJapanese')} data-role="secondary" disabled={pending||composing} onClick={()=>setAttempt(n=>n+1)}/></div>}
-  {stale&&<p role="alert">{t('reading.sourceChanged')}</p>}
+  {pending&&<p role="status">{t('reading.analyzingJapanese')}</p>}
   <div ref={scroll} className={`${styles.rubyGenerationRows} ${virtual?styles.rubyGenerationRowsVirtual:''}`} data-japanese-rows={rows.length}>
    <div style={virtual?{height:virtualizer.getTotalSize(),position:'relative'}:{display:'grid',gap:12}}>
     {shown.map(({row,item})=><section key={row.lineId} data-reading-row={row.lineId} data-index={item?.index} ref={item?virtualizer.measureElement:undefined}

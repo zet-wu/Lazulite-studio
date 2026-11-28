@@ -10,7 +10,7 @@ import { IconButton } from '../shared/Controls';
 import fields from '../shared/settings-fields.module.css';
 import styles from './karaoke.module.css';
 
-export function SugSingersDialog({project, close, apply, error}: {project:ProjectDocument; close:()=>void; apply:(command:KaraokeCommand)=>boolean; error:string}) {
+export function SugSingersDialog({project, close, apply, error, clearError}: {project:ProjectDocument; close:()=>void; apply:(command:KaraokeCommand)=>boolean; error:string; clearError?:()=>void}) {
   const {t} = useTranslation();
   const options = sugSingerOptions(project);
   const sets = [...new Map(options.flatMap(item => item.sets.map(set => [set.key, set] as const))).values()];
@@ -23,12 +23,11 @@ export function SugSingersDialog({project, close, apply, error}: {project:Projec
     ...(name.length && set ? [{outputId, agentIds:set.ids, name}] : []),
   ]);
   const draft = {...project, karaoke:{...project.karaoke, sugSingerNames:names}};
-  return <SettingsDialog wide title={t('karaoke.sugSingers')} close={close} actions={<>
+  return <SettingsDialog wide title={t('karaoke.sugSingers')} feedback={error?{id:'sug-singers-error',text:error,dismissible:Boolean(clearError),onDismiss:clearError}:null} close={close} actions={<>
     <button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button>
     <button data-role="primary" onClick={()=>{if(apply({kind:'sug-singer-names',names}))close();}}>{t('common.apply')}</button>
   </>}>
     <p id="sug-singers-help">{t('sugSingers.mergeHelp')}</p>
-    {error && <p role="alert">{error}</p>}
     {set ? <div className={styles.markerEditor}>
       <nav className={`${styles.markerList} ${fields.navigation}`} aria-label={t('markers.sets')}>
         {sets.map(item => <button key={item.key} data-role="secondary" aria-current={item.key === selected ? 'page' : undefined} onClick={()=>setSelected(item.key)}>{label(item)}</button>)}

@@ -92,7 +92,7 @@ export function BatchToolsPanel({ project, document, selection, currentLineId, a
       {scope === 'range' && <div className={styles.batchRange}><label>{t('edit.fromLine')}<input type="number" min="1" max={document.lines.length} value={from} onChange={(event) => setFrom(Number(event.target.value))} /> {t('edit.lineUnit')}</label><label>{t('edit.toLine')}<input type="number" min="1" max={document.lines.length} value={to} onChange={(event) => setTo(Number(event.target.value))} /> {t('edit.lineUnit')}</label></div>}
       </div>);
   if (operation === 'segment') return <SegmentationPanel document={document} wordIds={scope === 'selected' && selection?.kind !== 'words' && selection?.kind !== 'lines' ? [] : wordIds} apply={apply} close={close} navigation={navigation} scopeControl={scopeControl}/>;
-  return <SettingsDialog title={t('batch.title')} close={close} actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.close')}</button><button data-role="primary" disabled={operation==='smooth'&&(!preview?.changed||!!previewError)} onClick={run}>{t('edit.applyUndo')}</button></>}>
+  return <SettingsDialog title={t('batch.title')} feedback={message?{id:'batch-error',text:message,onDismiss:()=>setMessage('')}:null} close={close} actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.close')}</button><button data-role="primary" disabled={operation==='smooth'&&(!preview?.changed||!!previewError)} onClick={run}>{t('edit.applyUndo')}</button></>}>
     {navigation}
     <div className={fields.group}>
       {scopeControl}
@@ -104,7 +104,6 @@ export function BatchToolsPanel({ project, document, selection, currentLineId, a
     <p className={styles.toolHint}>{operation === 'clear-ruby' ? t('batch.clearHelp') : operation === 'replace' ? t('batch.emptyDeletes') : operation === 'shift' ? t('batch.targetLines',{count:targets.length}) : operation === 'smooth' ? t('batch.smoothHelp',{count:targets.length}) : t('batch.syncHelp',{count:targets.length})}</p>
 
     {(preview || previewError) && <p role="status">{previewError ? formatMessage(previewError) : preview?.summary}{preview && !preview.changed ? operation === 'clear-ruby' ? t('notice.separator')+t('batch.noRuby') : t('notice.separator')+t('batch.noChanges') : ''}</p>}
-    {message && <p role="alert">{message}</p>}
   </SettingsDialog>;
 }
 

@@ -42,7 +42,10 @@ export function TranslationTrackDialog({ document, apply, close }: { document: L
   };
   const update = (track: TranslationTrack) => setTracks(items => items.map(item => item.id === track.id ? track : item));
   const addTrack = () => { const track: TranslationTrack = { id: crypto.randomUUID(), language: null, purpose: 'subtitle', contents: [] }; setTracks(items => [...items, track]); setTargetId(track.id); };
-  return <SettingsDialog title={t('translation.manage')} close={close} actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={stale} onClick={() => {
+  return <SettingsDialog title={t('translation.manage')} feedback={[
+    stale && { id: 'stale', text: t('translation.stale'), dismissible: false },
+    !stale && error && { id: 'error', text: error, onDismiss: () => setError('') },
+  ]} close={close} actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={stale} onClick={() => {
     try { if (apply({ type: 'set-translation-tracks', source: source.translationTracks, tracks })) close(); } catch (cause) { setError(errorMessage(cause)); }
   }}>{t('common.apply')}</button></>}>
     <BooleanField label={t('translation.selectAll')} {...selectionProps(allIds)} />
@@ -78,7 +81,6 @@ export function TranslationTrackDialog({ document, apply, close }: { document: L
       <label>{t('translation.target')}<Select aria-label={t('translation.targetLabel')} value={targetId} onChange={event => setTargetId(event.target.value)}><option value="">{t('translation.chooseTarget')}</option>{tracks.map((track, index) => <option key={track.id} value={track.id}>{translationTrackLabel(track, index)}</option>)}</Select></label>
       <button data-role="secondary" disabled={!movedCount || !tracks.some(track => track.id === targetId) || stale} onClick={() => { try { setTracks(transferTranslations({ ...source, translationTracks: tracks }, selected, targetId)); setSelected([]); } catch (cause) { setError(errorMessage(cause)); } }}>{t('translation.move')}</button>
     </fieldset>
-    {(stale || error) && <p role="alert">{stale ? t('translation.stale') : error}</p>}
   </SettingsDialog>;
 }
 

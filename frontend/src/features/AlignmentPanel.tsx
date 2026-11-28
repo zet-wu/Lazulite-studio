@@ -451,6 +451,23 @@ function FullAlignmentPanel({
         <SettingsDialog
           title={t(options.scope_ids ? 'alignment.local' : 'settings.alignment')}
           close={() => setDialog(false)}
+          feedback={[
+            defaultMissing && !model && { id: 'default-missing', text: t('settings.defaultModelMissing'), dismissible: false },
+            catalog?.error && { id: 'catalog-error', text: catalog.error, dismissible: false },
+            previewError && {
+              id: 'preview-error',
+              text: previewError,
+              dismissible: false,
+              actions: (
+                <IconButton
+                  icon="refresh"
+                  data-role="secondary"
+                  label={t('common.retry')}
+                  onClick={() => setPreviewAttempt((value) => value + 1)}
+                />
+              ),
+            },
+          ]}
           actions={
             <>
               <button data-role="secondary" data-initial-focus onClick={() => setDialog(false)}>
@@ -462,7 +479,6 @@ function FullAlignmentPanel({
             </>
           }
         >
-          {defaultMissing && !model && <p role="alert">{t('settings.defaultModelMissing')}</p>}
           <SettingField label={t('alignment.model')}>
             <Select
               value={model}
@@ -491,18 +507,6 @@ function FullAlignmentPanel({
 
           <SettingField label={t('alignment.audioSource')}><Select aria-label={t('alignment.audioSource')} value={options.audio_source} onChange={event=>setOptions({...options,audio_source:event.target.value as 'vocals'|'original'})}><option value="vocals">{t('alignment.vocals')}</option><option value="original">{t('media.original')}</option></Select></SettingField>
           <SettingToggle label={t('alignment.cropVocals')} checked={options.crop_vocals} onChange={value=>setOptions({...options,crop_vocals:value})}/>
-          {catalog?.error && <p role="alert">{catalog.error}</p>}
-          {previewError && (
-            <p role="alert">
-              {previewError}
-              <IconButton
-                icon="refresh"
-                data-role="secondary"
-                label={t('common.retry')}
-                onClick={() => setPreviewAttempt((value) => value + 1)}
-              />
-            </p>
-          )}
           <fieldset className={fields.group}>
             <legend>{t('alignment.preprocessing')}</legend>
             <SettingToggle

@@ -72,6 +72,7 @@ function FullDictionaryRubyDialog({document,lineIds,apply,close}:{document:Lyric
   })})));
   const submit=()=>{if(stale||pending||composing)return;try{if(apply(dictionaryRubyCommand(document,source,rows,merge)))close();}catch(e){setError(errorMessage(e));}};
   return <SettingsDialog title={t('editor.dictionaryRuby')} subtitle={t('editor.lineCount',{count:ids.length})} close={()=>{if(!composing)close();}}
+    feedback={[stale&&{id:'stale',text:t('reading.sourceChanged'),dismissible:false},error&&{id:'error',text:error,onDismiss:()=>setError('')}]}
     actions={<><button data-dialog-close data-role="secondary" disabled={composing} onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={composing||pending||stale||!changed} onClick={submit}>{t('common.apply')}</button></>}>
     <div className={preview.rubyGeneration}>
     <div className={styles.toolbar}>
@@ -85,8 +86,6 @@ function FullDictionaryRubyDialog({document,lineIds,apply,close}:{document:Lyric
     {rows.length>0&&<p className={styles.hint}>{t('dictionary.emptyHelp')}</p>}
     {rows.some(r=>r.blocks.some(b=>b.merge))&&<label><input type="checkbox" checked={merge} disabled={composing||stale} onChange={e=>setMerge(e.target.checked)}/>{t('dictionary.allowMerge')}</label>}
     {pending&&<p role="status">{phase==='loading'?t('dictionary.loading'):t('dictionary.analyzing')}</p>}
-    {error&&<p role="alert">{error}</p>}
-    {stale&&<p role="alert">{t('reading.sourceChanged')}</p>}
     <div ref={scroll} className={`${preview.rubyGenerationRows} ${virtual?preview.rubyGenerationRowsVirtual:''}`}>
       <div style={virtual?{height:virtualizer.getTotalSize(),position:'relative'}:undefined}>
         {shown.map(({row,item})=><section key={row.lineId} data-index={item?.index} ref={item?virtualizer.measureElement:undefined}

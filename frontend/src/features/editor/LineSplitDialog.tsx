@@ -27,7 +27,10 @@ export function LineSplitDialog({ line, translations, backgrounds, attached, clo
   const invalid = entries.some(item => !keys.includes(targets[item.id] ?? first)) || backgrounds.some(bg=>!keys.includes(bgKey(bg.id)));
   const time = (value: number | null) => value === null ? t('ruby.untimed') : `${(value / 1000).toFixed(3)}s`;
   const options = <><option value="" disabled>{t('split.unassigned')}</option>{keys.map((key, i) => <option key={key} value={key}>{t('split.lineNumber',{number:i+1})}</option>)}</>;
-  return <SettingsDialog title={t('split.title')} close={close} actions={<>
+  return <SettingsDialog title={t('split.title')} feedback={[
+    ...preview.map(({ issue }, index) => issue ? { id: `issue-${keys[index]}`, text: formatMessage(issue), dismissible: false } : null),
+    invalid && { id: 'invalid', text: t('split.changed'), dismissible: false },
+  ]} close={close} actions={<>
     <button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button>
     <button data-role="primary" disabled={!cuts.length || invalid || preview.some(item => item.issue)} onClick={() => {
       const plan: LineSplitPlan = { lineId: line.id, beforeWordIds: cuts, newLineIds: keys.slice(1).map(() => crypto.randomUUID()),
@@ -46,15 +49,13 @@ export function LineSplitDialog({ line, translations, backgrounds, attached, clo
       }}>|</button>}
       <strong className={styles.splitWord}>{word.text}</strong>
     </span>)}</div>
-    <h3>{t('split.result')}</h3><div className={styles.splitPreview} aria-label={t('split.result')}>{preview.map(({ segment, issue }, index) => <section key={keys[index]}>
+    <h3>{t('split.result')}</h3><div className={styles.splitPreview} aria-label={t('split.result')}>{preview.map(({ segment }, index) => <section key={keys[index]}>
       <small>{t('split.lineNumber',{number:index+1})} · {time(segment.beginMs)} – {time(segment.endMs)}</small>
       <p className={styles.lyricQuote}>{lineText(segment)}</p>
-      {issue && <p role="alert">{formatMessage(issue)}</p>}
       {entries.filter(item => (targets[item.id] ?? first) === keys[index]).map(item => <small key={item.id}>{item.label} · <strong>{item.text}</strong></small>)}
       {backgrounds.filter(bg=>bgKey(bg.id)===keys[index]).map(bg=><small key={bg.id}>{t('editor.background')} · <strong>{lineText(bg)}</strong></small>)}
     </section>)}</div>
     {(entries.length>0||backgrounds.length>0)&&<h3>{t('split.attachments')}</h3>}
-    {invalid && <p role="alert">{t('split.changed')}</p>}
     {entries.map((item, index) => <SettingField key={item.id} label={item.label} description={<strong className={styles.lyricQuote}>{item.text}</strong>}>
       <Select aria-label={t('split.assignment',{label:item.label,number:index+1})} value={keys.includes(targets[item.id] ?? first) ? targets[item.id] ?? first : ''}
         onChange={event => setTargets(previous => ({ ...previous, [item.id]: event.target.value }))}>{options}</Select>
