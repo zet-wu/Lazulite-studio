@@ -185,9 +185,9 @@ it('commits wrapping through real project history, focuses the new word and rest
  function Live(){const [state,set]=useState(()=>createProjectEditorState(createProjectDocument(doc)));return <EditorWorkspace title="历史" project={state.present} document={state.present.lyrics} apply={command=>set(current=>executeProjectCommand(current,{type:'lyrics',command}))} undo={()=>set(undoProjectCommand)} redo={()=>set(redoProjectCommand)} canUndo={!!state.past.length} canRedo={!!state.future.length} dirty={!!state.past.length} onSave={()=>{}}/>;}
  const view=render(<MemoryRouter><Live/></MemoryRouter>);const words=()=>view.container.querySelectorAll<HTMLElement>('main [data-word-id]');
  fireEvent.click(words()[0]);fireEvent.click(words()[2],{shiftKey:true});fireEvent.keyDown(words()[0],{code:'KeyR'});
- let input=screen.getByRole('textbox',{name:'请输入新词正文'});fireEvent.blur(input);expect(words()).toHaveLength(3);expect(screen.getByRole('button',{name:'撤销',exact:true})).toBeDisabled();
+ let input=screen.getByRole('textbox',{name:'请输入新词正文'});fireEvent.blur(input);expect(words()).toHaveLength(3);expect(screen.getByRole('button',{name:'撤销'})).toBeDisabled();
  fireEvent.keyDown(words()[0],{code:'KeyR'});input=screen.getByRole('textbox',{name:'请输入新词正文'});fireEvent.change(input,{target:{value:'忍耐'}});fireEvent.keyDown(input,{key:'Enter'});
  expect(words()).toHaveLength(1);expect(view.container.querySelectorAll('main [data-ruby-id]')).toHaveLength(2);
- fireEvent.click(screen.getByRole('button',{name:'撤销',exact:true}));expect(words()).toHaveLength(3);expect(screen.getByRole('button',{name:'撤销',exact:true})).toBeDisabled();
- fireEvent.click(screen.getByRole('button',{name:'重做',exact:true}));expect(words()).toHaveLength(1);
+ fireEvent.click(screen.getByRole('button',{name:'撤销'}));expect(words()).toHaveLength(3);expect(screen.getByRole('button',{name:'撤销'})).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'重做'}));expect(words()).toHaveLength(1);
 });

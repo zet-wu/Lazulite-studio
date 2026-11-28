@@ -43,3 +43,12 @@ it('shares text, overlay and native navigation isolation across shortcuts',async
  for(const role of ['dialog','menu','listbox']){const overlay=document.createElement('div');overlay.setAttribute('role',role);document.body.append(overlay);expect(shortcutInput(null,'KeyQ')).toBe(true);overlay.remove();}
  expect(defaultBindings.merge.code).toBe('KeyT');expect(defaultBindings.split.code).toBe('KeyG');
 });
+
+it('fills the new reading action while preserving saved merge/split keys and resolving R conflicts',async()=>{
+ const {readBindings}=await import('../src/features/shortcuts');
+ const {wrapRuby:_,...stored}=defaultBindings;
+ localStorage.setItem('lazulite-shortcuts',JSON.stringify({...stored,merge:{...stored.merge,code:'KeyM'},split:{...stored.split,code:'KeyK'}}));
+ const result=readBindings();expect(result.merge.code).toBe('KeyM');expect(result.split.code).toBe('KeyK');expect(result.wrapRuby.code).toBe('KeyR');
+ localStorage.setItem('lazulite-shortcuts',JSON.stringify({...stored,slower:{...stored.slower,code:'KeyR'}}));
+ const conflict=readBindings();expect(conflict.slower).toEqual(defaultBindings.slower);expect(conflict.wrapRuby.code).toBe('KeyR');localStorage.clear();
+});

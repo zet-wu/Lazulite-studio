@@ -6,7 +6,7 @@ import {segmentText, distributeSegmentTime, loadSyllableDivider} from '../../dom
 import { useSyncStyle } from '../../adapters/sync-style';
 import { hasSyncStop, syncUnits as stopUnits } from '../../domain/sync-editing';
 import { localAlignmentTargets } from '../../domain/alignment';
-import { usePlaybackShortcut, useShortcuts, matchesBinding, shortcutInput, isEditableTextTarget } from '../shortcuts';
+import { usePlaybackShortcut, useShortcuts, matchesBinding, shortcutInput, isEditableTextTarget, hasBlockingOverlay } from '../shortcuts';
 import {usePreference} from '../../adapters/studio-preferences';
 import { message as describeMessage, errorMessage } from '../../domain/messages';
 import { i18n, formatMessage } from '../../i18n';
@@ -239,6 +239,13 @@ function EditorWorkspaceContent(props: Props) {
   const wordDraftSerial = useRef(0);
   const [rubyWrapDraft, setRubyWrapDraft] = useState<{ lineId: string; wordIds: string[]; selection: EditorSelection; source: LyricDocument; serial: number } | null>(null);
   const rubyWrapSerial = useRef(0);
+  const rubyWrapFocus = useRef<EditorSelection | null>(null);
+  useLayoutEffect(() => {
+    if (rubyWrapDraft || !rubyWrapFocus.current) return;
+    const next = rubyWrapFocus.current; rubyWrapFocus.current = null;
+    const target = mainRef.current?.querySelector<HTMLElement>(selectionSelector(next));
+    if (target) focusObject(target); else requestFocus(next, 'canvas');
+  }, [rubyWrapDraft, document]);
   useEffect(() => { setRubyWrapDraft(null); }, [document, mode]);
   const [splitLineId, setSplitLineId] = useState<string | null>(null);
   const [contentTransfer, setContentTransfer] = useState<{ trackId: string; contentId: string; ids: string[]; attachment?: 'translation'; targetLineId: string } | null>(null);
@@ -685,14 +692,14 @@ function EditorWorkspaceContent(props: Props) {
       <div className={styles.rubyWrapReadings}>{plan.units.map(unit => <span key={unit.id}><span>{unit.reading}</span><small>{unit.beginMs ?? '—'} – {unit.endMs ?? '—'} ms</small></span>)}</div>
       <InlineDraft label={t('rubyWrap.textRequired')} close={() => {
         setRubyWrapDraft(null);
-        if (!rubyWrapCommitted.current) { setSelection(draft.selection); requestFocus(draft.selection, 'canvas'); }
+        if (!rubyWrapCommitted.current) { setSelection(draft.selection); rubyWrapFocus.current = draft.selection; }
       }} commit={text => {
         if (!text.trim()) return true;
         const wordId = crypto.randomUUID();
         if (!dispatch({ type: 'wrap-words-ruby', lineId: draft.lineId, wordIds: draft.wordIds, wordId, text })) return false;
         rubyWrapCommitted.current = true;
         const next: EditorSelection = {kind:'words',lineId:line.id,ids:[wordId],anchorId:wordId,activeId:wordId};
-        setSelection(next); requestFocus(next, 'canvas');
+        setSelection(next); rubyWrapFocus.current = next;
         return true;
       }}/>
     </div>;
@@ -1015,6 +1022,7 @@ function EditorWorkspaceContent(props: Props) {
   }} onKeyDown={(event) => {
     if (event.key === 'Escape' && drag.active()) { drag.cancel(); event.preventDefault(); return; }
     if (event.defaultPrevented || event.nativeEvent.isComposing || (event.target instanceof Element && event.target.closest('[role="dialog"]'))) return;
+    if (hasBlockingOverlay()) return;
     if (matchesBinding(event.nativeEvent,keys.save)) {
       event.preventDefault();
       if (!props.saving) props.onSave();
