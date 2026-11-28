@@ -15,11 +15,15 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 from .atomic_file import write_atomic
 from .project_document import load_project, validate_project
 from .studio.media import MediaService, MediaError
 from .media_format import download_filename
+
+
+class ArchiveImportError(ValueError):
+    """A concise archive validation message suitable for the operation notice."""
 
 
 class SourceEntry(BaseModel):
@@ -49,29 +53,29 @@ def read_package(path, stage):
         entries = archive.infolist()
         names = [item.filename for item in entries]
         if len(entries) not in (2, 3) or len(set(names)) != len(names):
-            raise ValueError('工程包条目数量或重复路径无效')
+            raise ArchiveImportError('工程包条目数量或重复路径无效')
         for item in entries:
             if item.flag_bits & 1 or item.is_dir() or stat.S_ISLNK(item.external_attr >> 16):
-                raise ValueError('工程包不能包含加密条目、目录或链接')
+                raise ArchiveImportError('工程包不能包含加密条目、目录或链接')
             if item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
-                raise ValueError('工程包压缩方式不支持')
+                raise ArchiveImportError('工程包压缩方式不支持')
         if 'manifest.json' not in names or 'project.json' not in names:
-            raise ValueError('工程包缺少 manifest.json 或 project.json')
+            raise ArchiveImportError('工程包缺少 manifest.json 或 project.json')
         manifest = Manifest.model_validate_json(archive.read('manifest.json'))
-        if not manifest.name.strip(): raise ValueError('项目名称不能为空')
+        if not manifest.name.strip(): raise ArchiveImportError('项目名称不能为空')
         expected = {'manifest.json', 'project.json'} | ({manifest.source.path} if manifest.source else set())
-        if set(names) != expected: raise ValueError('工程包路径非法、缺少声明资源或包含多余资源')
+        if set(names) != expected: raise ArchiveImportError('工程包路径非法、缺少声明资源或包含多余资源')
         snapshot = json.loads(archive.read('project.json'))
         # Service identifiers never cross the interchange boundary.
         snapshot['acoustics']['analysisId'] = None
         source_path = None
         if manifest.source:
             entry = archive.getinfo(manifest.source.path)
-            if entry.file_size != manifest.source.size: raise ValueError('源音频大小不匹配')
+            if entry.file_size != manifest.source.size: raise ArchiveImportError('源音频大小不匹配')
             source_path = stage / 'source-upload'
             with archive.open(entry) as src, source_path.open('wb') as dst:
                 actual_hash = copy_with_digest(src, dst)
-            if actual_hash != manifest.source.sha256: raise ValueError('源音频 SHA-256 不匹配')
+            if actual_hash != manifest.source.sha256: raise ArchiveImportError('源音频 SHA-256 不匹配')
         return manifest, snapshot, source_path
 
 def validate_archive_references(snapshot):
@@ -83,21 +87,21 @@ def validate_archive_references(snapshot):
     karaoke = snapshot['karaoke']
     groups = {group['id'] for group in karaoke['groups']}
     if any(key not in lines or group and group not in groups for key, group in karaoke['lineGroups'].items()):
-        raise ValueError('工程歌词分组引用无效')
+        raise ArchiveImportError('工程歌词分组引用无效')
     for cue in karaoke['cues']:
         anchor = cue['anchor']
         line = lines.get(anchor['lineId'])
-        if line is None: raise ValueError('工程导唱所属行不存在')
+        if line is None: raise ArchiveImportError('工程导唱所属行不存在')
         if anchor['kind'] == 'before': continue
         words = [child for child in line if child.tag == tt+'span' and all(role == 'expletive' for role in child.get(ttm+'role','').split())]
         nodes = words
         if anchor['kind'] == 'ruby':
             word = next((word for word in words if identity(word) == anchor['wordId']), None)
-            if word is None: raise ValueError('工程 Ruby 导唱所属词不存在')
+            if word is None: raise ArchiveImportError('工程 Ruby 导唱所属词不存在')
             nodes = [node for node in word.iter() if node.get(tts+'ruby') == 'text']
         ids = [identity(node) for node in nodes]
         if not any(left == anchor['leftId'] and right == anchor['rightId'] for left,right in zip(ids,ids[1:])):
-            raise ValueError('工程导唱锚点引用或相邻关系无效')
+            raise ArchiveImportError('工程导唱锚点引用或相邻关系无效')
 
 
 def build_archive_router(db, root, *, auth, write, project_exists):
@@ -177,8 +181,16 @@ def build_archive_router(db, root, *, auth, write, project_exists):
                         out.write(chunk)
                 try:
                     return await run_in_threadpool(install, path, stage)
-                except (ValueError, KeyError, TypeError, zipfile.BadZipFile, RuntimeError, MediaError) as exc:
+                except ArchiveImportError as exc:
                     raise HTTPException(422, f'无法导入工程：{exc}') from exc
+                except zipfile.BadZipFile as exc:
+                    raise HTTPException(422, '无法导入工程：文件不是有效的工程 ZIP 包或内容已损坏') from exc
+                except MediaError as exc:
+                    raise HTTPException(422, '无法导入工程：源音频无效或无法解码') from exc
+                except ValidationError as exc:
+                    raise HTTPException(422, '无法导入工程：工程清单或文档结构无效') from exc
+                except (ValueError, KeyError, TypeError, RuntimeError) as exc:
+                    raise HTTPException(422, '无法导入工程：工程文档或媒体内容无效') from exc
         finally:
             await file.close()
     return router

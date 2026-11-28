@@ -148,3 +148,21 @@ def test_archive_stream_digest_is_verified_once_and_reused(tmp_path, monkeypatch
         assert rejected.status_code == 422 and 'SHA-256' in rejected.text
         assert calls == [digest, digest, digest]
         assert client.get('/api/v1/projects').json() == before
+
+
+def test_import_error_summaries_are_concise_and_hide_raw_payloads(tmp_path):
+    with TestClient(create_app(tmp_path, Settings(None, True))) as client:
+        _, data = no_audio(client)
+        files = entries(data)
+        bad_zip = upload(client, b'not a zip')
+        assert 'ZIP' in bad_zip.json()['message']
+        manifest = json.loads(files['manifest.json'])
+        manifest['version'] = 'private-payload-' * 2000
+        files['manifest.json'] = json.dumps(manifest)
+        malformed = upload(client, pack(files))
+        assert malformed.status_code == 422
+        detail = malformed.json()['message']
+        assert detail == '无法导入工程：工程清单或文档结构无效'
+        assert 'private-payload' not in detail
+        assert len(detail) < 80
+        assert not list(tmp_path.glob('studio-import-*'))

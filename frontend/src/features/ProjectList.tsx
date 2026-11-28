@@ -1,7 +1,8 @@
 import { isBrowserRuntime } from '../adapters/runtime';
 import { DesktopDownloadLink, DesktopOnlyDialog } from '../shared/DesktopOnlyNotice';
 import { errorMessage, message } from '../domain/messages';
-import { useMessageText } from '../shared/useMessageText';
+import { useNotice } from '../shared/MessageBar';
+import { useTrayEntry } from './FloatingTray';
 import { i18n, formatDate, formatMessage } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '../shared/Controls';
@@ -28,7 +29,8 @@ export function ProjectList() {
   const archiveNotice = desktopOnly && <DesktopOnlyDialog close={() => setDesktopOnly(false)}/>;
   const archiveInput = useRef<HTMLInputElement>(null);
   const [archiveBusy, setArchiveBusy] = useState<string | null>(null);
-  const [archiveError, setArchiveError] = useMessageText('');
+  const [archiveError, setArchiveError] = useNotice();
+  useTrayEntry('project-archive-error', archiveError ? {kind:'notice',notice:archiveError} : null);
   const importControl = <>
     <button data-role="secondary" disabled={!!archiveBusy} onClick={()=>isBrowserRuntime ? setDesktopOnly(true) : archiveInput.current?.click()}>{archiveBusy==='import'?t('projects.importing'):t('projects.import')}</button>
     <input ref={archiveInput} hidden type="file" accept=".lazp" aria-label={t('projects.archive')} onChange={async event=>{
@@ -62,7 +64,8 @@ export function ProjectList() {
   );
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadMoreError, setLoadMoreError] = useState(false);
-  const [deleteError, setDeleteError] = useMessageText("");
+  const [deleteError, setDeleteError] = useNotice();
+  useTrayEntry('project-delete-error', deleteError ? {kind:'notice',notice:deleteError} : null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const projects = [...(query.data?.items ?? []), ...extra];
   const visible = useMemo(
@@ -99,7 +102,7 @@ export function ProjectList() {
         <strong>{t('projects.empty')}</strong>
         {archiveNotice}
         {isBrowserRuntime ? <p className={styles.demoHelp}>{t('demo.emptyHelp')}</p> : <p className={styles.muted}>{t('projects.emptyHelp')}</p>}
-        {archiveError && <p role="alert">{archiveError}</p>}
+
         <div className={styles.emptyActions}>
           <CreateProject onCreated={onCreated} />
           {importControl}
@@ -141,8 +144,8 @@ export function ProjectList() {
           <option value="name">{t('projects.name')}</option>
         </Select>
       </div>
-      {archiveError && <p role="alert">{archiveError}</p>}
-      {deleteError && <p role="alert">{deleteError}</p>}
+
+
       {visible.length ? (
         <section className={styles.projectList} aria-label={t('projects.list')}>
           {visible.map((project) => (

@@ -1,3 +1,5 @@
+import { useNotice } from '../shared/MessageBar';
+import { useTrayEntry } from './FloatingTray';
 import { useShortcuts, matchesBinding, shortcutInput } from './shortcuts';
 import { useKaraokeProject } from './KaraokeContext';
 import { SettingField } from '../shared/SettingsFields';
@@ -47,14 +49,16 @@ export function KaraokeTools({project,apply}: {project:ProjectDocument;apply:(co
   useTranslation();
  const {selection,selectedCue}=useEditorSelection()!;
  const [dialog,setDialog]=useState<'groups'|'defaults'|'auto'|'singers'|'sug-singers'|null>(null), [error,setError]=useMessageText('');
+ const [notice,publish]=useNotice();
+ useTrayEntry('karaoke-tools-error',notice&&!dialog?{kind:'notice',notice}:null);
  const [activeMenuId,setActiveMenuId]=useState<string|null>(null);
  const [autoGroups,setAutoGroups]=useState<string[]|null>(null);
- const command=(c:KaraokeCommand)=>{try{apply({type:'karaoke',command:c});setError('');return true;}catch(e){setError(errorMessage(e));return false;}};
+ const command=(c:KaraokeCommand)=>{try{apply({type:'karaoke',command:c});setError('');return true;}catch(e){if(dialog)setError(errorMessage(e));else publish(errorMessage(e));return false;}};
  return <><div className={editorStyles.ribbon} aria-label={t('karaoke.actions')}>
  <SelectionSummary selection={selection} selectedCue={selectedCue} />
  <TopMenu id="cue-tools" title={t('karaoke.guides')} className={editorStyles.ribbonMenu} activeMenuId={activeMenuId} onMenuChange={setActiveMenuId}><button data-role="inline" onClick={()=>(setError(''),setDialog('auto'))}>{t('karaoke.autoInsert')}</button><button data-role="inline" onClick={()=>(setError(''),setDialog('defaults'))}>{t('karaoke.defaults')}</button></TopMenu>
  <button data-role="secondary" onClick={()=>(setError(''),setDialog('groups'))}>{t('karaoke.groups')}</button><button data-role="secondary" onClick={()=>(setError(''),setDialog('singers'))}>{t('karaoke.singerMarkers')}</button><button data-role="secondary" onClick={()=>(setError(''),setDialog('sug-singers'))}>{t('karaoke.sugSingers')}</button></div>
- {error&&!dialog&&<p role="alert">{error}</p>}
+
  {dialog==='sug-singers'&&<SugSingersDialog error={error} project={project} close={()=>setDialog(null)} apply={command}/>}
  {dialog==='singers'&&<SingerMarkersDialog error={error} project={project} close={()=>setDialog(null)} apply={command}/>}
  {dialog==='auto'&&<AutoInsertDialog initialGroups={autoGroups} rememberGroups={setAutoGroups} error={error} project={project} close={()=>setDialog(null)} apply={command}/>}

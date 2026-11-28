@@ -1,3 +1,5 @@
+import { useNotice } from '../shared/MessageBar';
+import { useTrayEntry } from './FloatingTray';
 import {useTimelineSwapWheel, useTimelineVisibility, timelineLayers} from '../adapters/timeline-preferences';
 import { retainProjectMedia } from '../adapters/http/media-lifetime';
 import { isBrowserRuntime } from '../adapters/runtime';
@@ -143,7 +145,8 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
     el?.pause();setLoadingSource(true);setPlaybackVocal(next);
   },[playbackChoice,vocalId,playbackVocal,stopFrameLoop]);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [timelineError, setTimelineError] = useMessageText('');
+  const [timelineError, setTimelineError] = useNotice();
+  useTrayEntry('timeline-error', timelineError ? {kind:'notice',notice:timelineError} : null);
   const [timelinePreview, publishTimelinePreview] = useState<TimelinePreview>(null);
   const clock = useRef<HTMLSpanElement>(null);
   const slider = useRef<HTMLDivElement>(null);
@@ -715,7 +718,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
         }} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={cancelPan} onLostPointerCapture={cancelPan}>
         <div className={styles.timelineTools}><strong>{t('media.timeline')}</strong><label>BPM <input type="number" min="30" max="300" value={bpm} onChange={(event) => { const value = Number(event.target.value); if (value >= 30 && value <= 300) setBpm(value); }} /></label>
           <button data-role="secondary" onClick={tapBpm}>Tap</button><button data-role="secondary" disabled={!asset} onClick={() => void autoBpm()}>{t('media.autoBpm')}</button><label><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} /> {t('media.snap')}</label><label><input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} /> {t('media.follow')}</label>{bpmStatus && <small role="status">{bpmStatus}</small>}</div>
-      {timelineError && <p role="alert" className={styles.error}>{timelineError}</p>}
+
       {timelineHost && <div className={styles.header}>{viewportTools}</div>}
 
       <div data-timeline-plot-area className={styles.plotArea}>

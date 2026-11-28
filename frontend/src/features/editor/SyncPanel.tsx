@@ -1,4 +1,5 @@
-import { useMessageText } from '../../shared/useMessageText';
+import { useNotice } from '../../shared/MessageBar';
+import { useTrayEntry } from '../FloatingTray';
 import { message as describeMessage, errorMessage } from '../../domain/messages';
 import { i18n } from '../../i18n';
 import { useTranslation } from 'react-i18next';
@@ -32,7 +33,8 @@ export function SyncPanel({ progress, onProgress, document, lineOrder, cursor, t
   const { completed, consumed: emptyBeats } = progress;
   const keys = useShortcuts();
   const [offsetMs, setOffsetMs] = usePreference<number>(`studio:sync-offset:${preferenceScope}`, 0, (v): v is number => Number.isSafeInteger(v));
-  const [error, setError] = useMessageText('');
+  const [error, setError] = useNotice();
+  useTrayEntry('sync-panel-error', error ? {kind:'notice',notice:error} : null);
   const index = syncIndex(units, cursor);
   const active = index >= 0 ? units[index] : null;
   const line = document.lines.find((item) => item.id === active?.lineId);
@@ -151,7 +153,7 @@ export function SyncPanel({ progress, onProgress, document, lineOrder, cursor, t
     <label>{t('sync.offsetMs')}<input type="number" value={offsetMs} onChange={(event) => setOffsetMs(Math.round(Number(event.target.value)))} /></label>
     <button data-role="secondary" disabled={beginMs === null || !transport?.current} onClick={() => { if (beginMs !== null && transport?.current) setOffsetMs(Math.round((beginMs - transport.current.getPositionMs()) )); }}>{t('sync.calibrate')}</button>
     </div>}
-    {error && <p role="alert">{error}</p>}
+
   </section>;
 }
 

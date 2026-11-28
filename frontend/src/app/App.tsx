@@ -1,3 +1,4 @@
+import { FloatingTrayProvider } from '../features/FloatingTray';
 import { errorMessage } from '../domain/messages';
 import { useMessageText } from '../shared/useMessageText';
 import { message, type Message } from '../domain/messages';
@@ -252,7 +253,7 @@ function ApplicationHeader({ready = false}: {ready?: boolean}) {
 function ApplicationFrame({children}: {children: ReactNode}) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [projectHeader, setProjectHeader] = useState(false);
-  return <ApplicationHeaderContext value={{host, setProjectHeader}}><div className={styles.applicationHeader}><div ref={setHost}/>{!projectHeader && <ApplicationHeader ready/>}</div>{children}</ApplicationHeaderContext>;
+  return <FloatingTrayProvider><ApplicationHeaderContext value={{host, setProjectHeader}}><div className={styles.applicationHeader}><div ref={setHost}/>{!projectHeader && <ApplicationHeader ready/>}</div>{children}</ApplicationHeaderContext></FloatingTrayProvider>;
 }
 function WorkspaceRoute() {
   useTranslation();

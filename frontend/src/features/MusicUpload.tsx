@@ -1,5 +1,6 @@
 import { isBrowserRuntime } from '../adapters/runtime';
-import { useMessageText } from '../shared/useMessageText';
+import { useNotice } from '../shared/MessageBar';
+import { useTrayEntry } from './FloatingTray';
 import { message, messageList, errorMessage } from '../domain/messages';
 import { i18n } from '../i18n';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +17,8 @@ export function MusicUpload({projectId,assetId,openRequest,prepare,accepted,stop
   const handlers=useRef({prepare,accepted,stop});handlers.current={prepare,accepted,stop};
   const input=useRef<HTMLInputElement>(null), controller=useRef<AbortController|null>(null);
   const pending=useRef<{request:Parameters<typeof studioApi.attachMusic>[1];release:()=>void}|null>(null);
-  const [progress,setProgress]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useMessageText('');
+  const [progress,setProgress]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useNotice();
+  useTrayEntry('music-upload-error', error ? {kind:'notice',notice:error} : null);
   const [uncertain,setUncertain]=useState(false),[cleanup,setCleanup]=useState(false);
   const unavailable=busy||uncertain||cleanup||!!disabled;
   useEffect(()=>{onBusyChange?.(busy||uncertain||cleanup);},[busy,uncertain,cleanup,onBusyChange]);
@@ -59,11 +61,11 @@ export function MusicUpload({projectId,assetId,openRequest,prepare,accepted,stop
       if(staged&&!pending.current)await studioApi.discardUpload(staged.id);
     } finally {setBusy(false);controller.current=null;}
   };
-  return <footer hidden={!!assetId && !busy && !error && !uncertain && !cleanup} className={styles.musicUpload} aria-label={t('music.project')}>
+  return <footer hidden={!!assetId && !busy && !uncertain && !cleanup} className={styles.musicUpload} aria-label={t('music.project')}>
     {!assetId&&<><span>{t('music.empty')}</span><button data-role="secondary" disabled={unavailable} onClick={()=>input.current?.click()}>{t('menu.importAudio')}</button></>}
     <input hidden ref={input} aria-label={t('music.file')} type="file" accept="audio/*,video/mp4,.m4a" disabled={unavailable} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void upload(file);}}/>
     {busy&&<><progress aria-label={t('music.progress')} value={progress} max={1}/><span>{pending.current?t('music.switching'):t(isBrowserRuntime?'demo.processing':'music.uploading')}</span><button data-role="secondary" disabled={!!pending.current} onClick={()=>controller.current?.abort()}>{t('common.cancel')}</button></>}
-    {error&&<span role="alert">{error}</span>}
+
     {(uncertain||cleanup)&&<button data-role="secondary" disabled={busy} onClick={()=>void confirm()}>{cleanup?t('music.cleanupRetry'):t('music.confirm')}</button>}
   </footer>;
 }

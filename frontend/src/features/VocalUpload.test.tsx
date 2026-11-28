@@ -1,3 +1,4 @@
+import {FloatingTrayProvider} from './FloatingTray';
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {VocalUpload} from './VocalUpload';
@@ -7,7 +8,7 @@ afterEach(()=>{cleanup();vi.clearAllMocks();});
 function mount(duration=120000){
  vi.mocked(uploadMusic).mockResolvedValue({id:'upload',duration_ms:duration} as never);
  const submit=vi.fn().mockResolvedValue(true);
- const view=render(<VocalUpload projectId="p" sourceAssetId="source" durationMs={120000} available={false} disabled={false} submit={submit}/>);
+ const view=render(<FloatingTrayProvider><VocalUpload projectId="p" sourceAssetId="source" durationMs={120000} available={false} disabled={false} submit={submit}/></FloatingTrayProvider>);
  fireEvent.change(view.container.querySelector('input[type=file]')!,{target:{files:[new File(['audio'],'external.wav')]}});
  return {submit,view};
 }

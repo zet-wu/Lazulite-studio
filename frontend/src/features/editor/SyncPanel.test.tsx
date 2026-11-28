@@ -1,3 +1,4 @@
+import {FloatingTrayProvider} from '../FloatingTray';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, expect, it } from 'vitest';
@@ -30,7 +31,7 @@ function setup(background = false, audio = true, skip = false, style = 'amll') {
       <button onClick={() => { state = undoProjectCommand(state); setProject(state.present); setVersion(v => v + 1); }}>undo</button>
     </ProjectEditingContext>;
   }
-  render(<Harness />);
+  render(<FloatingTrayProvider><Harness /></FloatingTrayProvider>);
   return { state: () => state, time: (ms: number) => { timeMs = ms; }, progress: () => JSON.parse(screen.getByTestId('progress').textContent!) };
 }
 const stamp = (label: string) => fireEvent.click(screen.getByRole('button', { name: label }));

@@ -1,10 +1,11 @@
+import {useTrayEntry} from './FloatingTray';
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {studioApi as api, uploadMusic, vocalApi} from '../adapters/http/client';
 import type {Asset} from '../adapters/http/client';
 import {SettingsDialog} from './editor/SettingsDialog';
 import {SettingField} from '../shared/SettingsFields';
-import {MessageBar, useNotice} from '../shared/MessageBar';
+import {useNotice} from '../shared/MessageBar';
 import {errorMessage, message} from '../domain/messages';
 import fields from '../shared/settings-fields.module.css';
 
@@ -19,6 +20,7 @@ export function VocalUpload({projectId, sourceAssetId, durationMs, available, di
   const [upload,setUpload]=useState<Asset|null>(null), [offset,setOffset]=useState('0');
   const [reading,setReading]=useState(false), [calculating,setCalculating]=useState(false), [applying,setApplying]=useState(false);
   const [notice,publish]=useNotice();
+  useTrayEntry('vocal-upload-error',notice?{kind:'notice',notice}:null);
   const close=()=>{++version.current;request.current?.abort();request.current=null;setCalculating(false);setReading(false);setUpload(null);if(staged.current){void api.discardUpload(staged.current.id).catch(e=>publish(errorMessage(e)));staged.current=null;}};
   useEffect(()=>()=>{++version.current;request.current?.abort();if(staged.current)void api.discardUpload(staged.current.id).catch(()=>undefined);},[sourceAssetId]);
   const select=async(file:File)=>{
@@ -42,7 +44,7 @@ export function VocalUpload({projectId, sourceAssetId, durationMs, available, di
       <p>{t('vocal.durations',{source:((durationMs??0)/1000).toFixed(3),uploaded:((upload.duration_ms??0)/1000).toFixed(3)})}</p>
       <SettingField label={t('vocal.offsetMs')} description={t('vocal.offsetHelp')}><input data-initial-focus name="vocal-offset" autoComplete="off" type="number" step="any" value={offset} disabled={applying} onChange={e=>{++editVersion.current;setOffset(e.target.value);}}/></SettingField>
       <div className={fields.actions}><button data-role="secondary" disabled={calculating||applying} onClick={()=>void calculate()}>{t(calculating?'vocal.calculatingOffset':'vocal.calculateOffset')}</button></div>
-      <MessageBar notice={notice}/>
+
     </SettingsDialog>}
-    {!upload&&<MessageBar notice={notice}/>}</>;
+</>;
 }
