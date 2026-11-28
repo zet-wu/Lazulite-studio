@@ -15,7 +15,7 @@
 .newRange { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb,var(--vocal-fill) 65%,transparent); pointer-events: none; }
 .segmentTools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
 .energy { display: block; width: 100%; height: 55px; }
-.veil { position: fixed; inset: 0; z-index: 100; background: #7775; backdrop-filter: blur(3px); pointer-events:none; animation: vocalFade .16s ease-out; transition:opacity .16s ease-out; }
+.veil { position: fixed; inset: 0; z-index: calc(var(--z-drag) + 5); background: #7775; backdrop-filter: blur(3px); pointer-events:none; animation: vocalFade .16s ease-out; transition:opacity .16s ease-out; }
 @keyframes vocalFade { from { opacity:0; } to { opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .veil { animation:none; transition:none; } }
 .error { border: 2px solid #c62828; padding: 5px; }

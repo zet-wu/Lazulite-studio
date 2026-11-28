@@ -57,6 +57,14 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   --space-sm: 8px;
   --space-md: 12px;
   --space-lg: 20px;
+  --z-menu: 20;
+  --z-chrome: 30;
+  --z-tray: 40;
+  --z-drag: 90;
+  --z-dialog: 100;
+  --z-context-menu: 200;
+  --z-popover: 250;
+  --z-tooltip: 300;
 }
 :root[data-theme='dark'] {
   --surface-container: #222e40;
@@ -76,7 +84,7 @@ button[data-role='danger-primary'][data-role] { background-color:var(--danger); 
 button[aria-pressed='true'] { box-shadow:inset 0 -2px var(--blue); }
 button.icon-button[data-role][data-role] { position:relative; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:30px; height:30px; padding:0; flex-shrink:0; line-height:1; }
 .icon-button > svg { display:block; flex-shrink:0; }
-.icon-button:focus-visible::after { content:attr(data-tooltip); position:absolute; z-index:20; bottom:100%; right:0; width:max-content; max-width:220px; padding:5px 8px; color:var(--ink); background:var(--surface-high); border:1px solid var(--line); border-radius:4px; font:12px system-ui; pointer-events:none; }
+.icon-button:focus-visible::after { content:attr(data-tooltip); position:absolute; z-index:var(--z-menu); bottom:100%; right:0; width:max-content; max-width:220px; padding:5px 8px; color:var(--ink); background:var(--surface-high); border:1px solid var(--line); border-radius:4px; font:12px system-ui; pointer-events:none; }
 input[type='checkbox'] { appearance:none; display:inline-grid; place-content:center; width:18px; height:18px; min-width:18px; padding:0; margin:0; border:2px solid var(--muted); border-radius:3px; background:transparent; vertical-align:middle; cursor:pointer; }
 input[type='checkbox']:checked,input[type='checkbox']:indeterminate { background:var(--blue); border-color:var(--blue); }
 input[type='checkbox']:checked::before { content:''; width:8px; height:4px; border:solid var(--on-primary); border-width:0 0 2px 2px; transform:rotate(-45deg); }

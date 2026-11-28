@@ -35,6 +35,8 @@
 .panel { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; }
 .panelHeader { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .panelHeader h3 { margin:0; font-size:14px; }
+.panelFeedback { display:flex; flex-direction:column; border:1px solid var(--line); border-radius:var(--control-radius); overflow:hidden; }
+.panelFeedback :global(.message-bar:last-child) { border-bottom:0; }
 .panelActions { display:flex; justify-content:flex-end; gap:8px; margin-top:8px; }
 @container settings-content (max-width:480px) {
   .row { grid-template-columns:minmax(0,1fr); gap:8px; }

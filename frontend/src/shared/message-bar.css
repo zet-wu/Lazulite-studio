@@ -1,6 +1,58 @@
-.message-bar { display:flex; align-items:center; gap:12px; padding:4px 16px; color:var(--ink); background:var(--surface-high); border-bottom:1px solid var(--line); font-size:12px; }
-.message-bar > span { flex:1; min-width:0; overflow-wrap:anywhere; }
-.message-bar > [role="alert"] { color:var(--danger); }
+.message-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 8px 14px 8px 13px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--blue) 8%, var(--panel));
+  border-left: 3px solid var(--blue);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--label-size);
+  line-height: 1.45;
+  user-select: text;
+}
 
-.message-bar { flex-wrap: wrap; }
-.message-bar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.message-bar[data-tone="alert"] {
+  background: color-mix(in srgb, var(--danger) 8%, var(--panel));
+  border-left-color: var(--danger);
+}
+
+.message-bar[data-tone="warning"] {
+  background: color-mix(in srgb, var(--warning) 9%, var(--panel));
+  border-left-color: var(--warning);
+}
+
+:root[data-theme="dark"] .message-bar {
+  background: color-mix(in srgb, var(--blue) 14%, var(--panel));
+}
+
+:root[data-theme="dark"] .message-bar[data-tone="alert"] {
+  background: color-mix(in srgb, var(--danger) 14%, var(--panel));
+}
+
+:root[data-theme="dark"] .message-bar[data-tone="warning"] {
+  background: color-mix(in srgb, var(--warning) 16%, var(--panel));
+}
+
+.message-bar > span {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.message-bar[data-tone="alert"] > span {
+  color: var(--danger);
+}
+
+.message-bar[data-tone="warning"] > span {
+  color: var(--warning);
+}
+
+.message-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}

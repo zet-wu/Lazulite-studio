@@ -1,0 +1,108 @@
+.dialogBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+  background: #0009;
+  padding: 12px;
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: min(700px, 100%);
+  max-height: min(88dvh, 850px, 100%);
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border-radius: var(--surface-radius);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 12px 36px #0005;
+}
+
+.dialogCompact {
+  width: min(440px, 100%);
+}
+
+.dialogWide {
+  width: min(976px, 100%);
+}
+
+.dialogHeader,
+.dialogActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dialogHeader {
+  flex: none;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-container);
+}
+
+.dialogHeader h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.dialogHeader > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dialogHeader > button {
+  margin-left: auto;
+}
+
+.dialogFeedback {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.dialogBody {
+  container: settings-content / inline-size;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px;
+  font-size: var(--body-size);
+  user-select: text;
+}
+
+.dialog button {
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--blue);
+  padding: 5px 9px;
+  cursor: pointer;
+}
+
+.dialog button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dialogActions {
+  flex: none;
+  margin: 0;
+  padding: 12px 20px;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  background: var(--surface-container);
+}
+
+.dialogActions > button {
+  min-height: 32px;
+  padding: 6px 14px;
+}

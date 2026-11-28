@@ -6,7 +6,7 @@
 .actions { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; min-width: 0; gap: 6px; }
 .settingsMenu { position: relative; }
 .settingsMenu summary { cursor: pointer; list-style: none; border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; background: var(--panel); }
-.settingsMenu > div { position: absolute; right: 0; top: 100%; z-index: 12; display: grid; min-width: 130px; padding: 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); box-shadow: 0 5px 16px #0003; }
+.settingsMenu > div { position: absolute; right: 0; top: 100%; z-index: var(--z-menu); display: grid; min-width: 130px; padding: 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); box-shadow: 0 5px 16px #0003; }
 .actions select { border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--ink); padding: 5px; }
 .actions button, .actions label, .line button, .inspector button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 5px; padding: 5px 8px; cursor: pointer; }
 .actions label { display: inline-flex; align-items: center; }
@@ -19,7 +19,7 @@
 .ribbonMenu { position: relative; }
 .ribbonMenu summary { cursor: pointer; list-style: none; border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; }
 .settingsMenu summary::-webkit-details-marker, .ribbonMenu summary::-webkit-details-marker { display: none; }
-.ribbonMenu > div { position: absolute; top: 100%; left: 0; z-index: 12; display: grid; min-width: 190px; padding: 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); box-shadow: 0 5px 16px #0003; }
+.ribbonMenu > div { position: absolute; top: 100%; left: 0; z-index: var(--z-menu); display: grid; min-width: 190px; padding: 5px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); box-shadow: 0 5px 16px #0003; }
 .layout { flex: 1; display: grid; grid-template-columns: 190px minmax(0,1fr) 250px; min-width: 0; min-height: 0; overflow: hidden; }
 .outline, .inspector { min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--panel); padding: 0; border-right: 1px solid var(--line); }
 .inspector { border-right: 0; border-left: 1px solid var(--line); }
@@ -77,15 +77,7 @@
 .auxiliaryPlaceholder { flex: 1; min-height: 0; overflow-y: auto; padding: 28px; }
 .error { margin: 0; padding: 8px 16px; background: #fff0ed; color: #a32b20; }
 :global([data-theme='dark']) .error { background: #4b292b; color: #ffd3ce; }
-.dialogBackdrop { position: fixed; inset: 0; z-index: 110; display: grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); place-items: center; background: #0009; padding: 12px; }
-.dialog { box-sizing: border-box; width: min(700px, 100%); max-height: min(88dvh, 850px, 100%); max-width:100%; min-width:0; overflow: hidden; display: flex; flex-direction: column; padding: 0; border-radius: var(--surface-radius); background: var(--panel); color: var(--ink); box-shadow: 0 12px 36px #0005; }
-.dialogHeader, .dialogActions, .dialogTabs, .inlineFields { display: flex; align-items: center; gap: 8px; }
-.dialogHeader { flex: none; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--surface-container); }
-.dialogHeader h2 { margin: 0; font-size: 17px; font-weight: 600; }
-.dialogHeader > span { color: var(--muted); font-size: 12px; }
-.dialogHeader > button { margin-left: auto; }
-.dialog button { border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--ink); padding: 5px 9px; cursor: pointer; }
-.dialog button:disabled { opacity: .5; cursor: default; }
+.dialogTabs, .inlineFields { display: flex; align-items: center; gap: 8px; }
 .dialogTabs { margin: 14px 0; flex-wrap: wrap; }
 .dialogTabs .activeTab { border-color: var(--blue); background: var(--blue-soft); }
 .dialogControls { display: grid; gap: 9px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
@@ -98,7 +90,6 @@
 .manualGraphemes > span { display: inline-flex; align-items: center; }
 .manualGraphemes button { margin: 0 2px; padding: 3px !important; min-width: 17px; font-size: 14px; }
 .manualGraphemes button[aria-pressed="true"] { color: var(--blue); border-color: var(--blue); }
-.dialogActions { flex: none; margin: 0; padding: 12px 20px; justify-content: flex-end; border-top: 1px solid var(--line); background: var(--surface-container); }
 .romanizationPreview { display: grid; gap: 8px; max-height: 45dvh; overflow: auto; }
 .romanizationPreview > div { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(145px, 2fr) minmax(120px, 1fr); gap: 5px 10px; align-items: center; border-top: 1px solid var(--line); padding: 7px 0; }
 .romanizationPreview small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -158,9 +149,7 @@
 .outlineText:has(small) { padding-left: 8px; }
 .outlineText small, .fieldContext { color: var(--muted); font-size: var(--label-size); }
 .appendLine { display: flex; align-items:center; justify-content:center; width: 100%; min-height: 40px; margin: 0 0 10px; border: 0; border-radius: var(--control-radius); background: var(--surface-high); color: var(--blue); font-size: 24px; }
-.dialogBody { container:settings-content / inline-size; min-height: 0; overflow: auto; overscroll-behavior:contain; padding: 16px 20px; font-size: var(--body-size); }
-.dialog button, .line button, .inspector button { border-color: transparent; background: transparent; color: var(--blue); border-radius: var(--control-radius); }
-.dialogActions > button { min-height: 32px; padding: 6px 14px; }
+.line button, .inspector button { border-color: transparent; background: transparent; color: var(--blue); border-radius: var(--control-radius); }
 .dialogTabs button { background: var(--surface-container); }
 .dialogTabs .activeTab { background: var(--blue-soft); color: var(--blue); }
 .settingsMenu summary, .ribbonMenu summary { border: 0; background: transparent; color: var(--ink); border-radius: var(--control-radius); }
@@ -177,16 +166,14 @@
 .wordMain input { font-size: var(--lyric-size); line-height: 1.45; }
 .sourceChoices summary { cursor: pointer; padding: 6px 0; color: var(--muted); }
 .sourceChoices fieldset { margin-top: 6px; }
-.dialog:has(.rubyGenerationRowsVirtual) .dialogBody { overflow: auto; }
-
 /* Native selection is disabled only on sortable surfaces, never on text editors. */
 .line, .outlineRow, .word, .rubyTile, .romanizationRow, .romanizationUnit { user-select: none; }
-.line input, .line textarea, .line [contenteditable], .dialogBody { user-select: text; }
+.line input, .line textarea, .line [contenteditable] { user-select: text; }
 .page[data-object-drag], .page[data-object-drag] * { cursor: grabbing !important; }
 .page [data-drag-placeholder] { opacity: .45; }
-.dragInsertion { position: fixed; pointer-events: none; z-index: 101; background: var(--blue); border-radius: 2px; }
+.dragInsertion { position: fixed; pointer-events: none; z-index: calc(var(--z-drag) + 1); background: var(--blue); border-radius: 2px; }
 /* Clones retain source classes (e.g. syncWord); overlay geometry must outrank them. */
-.dragGhost.dragGhost { position: fixed; top: 0; left: 0; z-index: 100; pointer-events: none; opacity: .85; margin: 0; box-shadow: 0 10px 28px #0004; max-height: 65vh; overflow: hidden; cursor: grabbing; }
+.dragGhost.dragGhost { position: fixed; top: 0; left: 0; z-index: var(--z-drag); pointer-events: none; opacity: .85; margin: 0; box-shadow: 0 10px 28px #0004; max-height: 65vh; overflow: hidden; cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) { .page * { scroll-behavior: auto; } }
 
 .page { font-size: var(--body-size); }
@@ -253,7 +240,6 @@ textarea.romanPreviewInput { width: 100%; resize: none; overflow: hidden; min-he
 .rubyGeneration :is(input, textarea).romanPreviewInput:hover, .rubyGeneration :is(input, textarea).romanPreviewInput:focus { border-color: var(--line); background: var(--panel); outline: none; }
 .rubyGeneration :is(input, textarea).romanPreviewInput.romanPreviewHint { border: 1px dashed var(--danger); }
 .rubyGeneration :is(input, textarea).romanPreviewInput.romanPreviewHint:hover, .rubyGeneration :is(input, textarea).romanPreviewInput.romanPreviewHint:focus { border-color: var(--danger); }
-.romanGenerationError { border: 1px solid var(--danger); padding: 8px; border-radius: 4px; color: var(--danger); }
 
 .romanGenerationRow { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
 
@@ -397,7 +383,7 @@ textarea.romanPreviewInput { width: 100%; resize: none; overflow: hidden; min-he
 .deviceSettingsMenu > div button { white-space: normal; }
 
 .readingHint { position: relative; }
-.readingHint:focus-within:not(:has([aria-expanded="true"]))::after { content: attr(data-tooltip); position: absolute; z-index: 20; top: 100%; left: 0; width: max-content; max-width: 260px; padding: 5px 8px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 2px 8px #0002; font: 12px system-ui; pointer-events: none; }
+.readingHint:focus-within:not(:has([aria-expanded="true"]))::after { content: attr(data-tooltip); position: absolute; z-index: var(--z-menu); top: 100%; left: 0; width: max-content; max-width: 260px; padding: 5px 8px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; box-shadow: 0 2px 8px #0002; font: 12px system-ui; pointer-events: none; }
 
 .romanTrackOptions { display:flex; align-items:center; gap:16px; width:100%; min-width:0; }
 .romanTrackOptions > label:first-child { flex:1; min-width:0; }
