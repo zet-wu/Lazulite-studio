@@ -57,6 +57,9 @@ it('routes desktop history shortcuts only outside inputs, dialogs and IME compos
   fireEvent.keyDown(screen.getByRole('dialog', { name: '歌词元数据' }), { key: 'z', code:'KeyZ', ctrlKey: true });
   expect(undo).toHaveBeenCalledOnce();
   fireEvent.keyDown(line, { key: 's', code:'KeyS', ctrlKey: true });
+  expect(onSave).not.toHaveBeenCalled();
+  fireEvent.keyDown(screen.getByRole('dialog', {name:'歌词元数据'}), {key:'Escape'});
+  fireEvent.keyDown(line, { key: 's', code:'KeyS', ctrlKey: true });
   expect(onSave).toHaveBeenCalledOnce();
 });
 

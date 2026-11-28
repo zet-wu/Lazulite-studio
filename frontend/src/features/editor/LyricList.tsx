@@ -20,7 +20,7 @@ type Props = {
   locate: { id: string; serial: number; focus?: string; selector?: string; nearest?: boolean } | null;
 };
 
-/** Only explicit requests scroll this container. At most two measured corrections. */
+/** Only explicit requests scroll this container; virtual jumps settle against measured DOM. */
 type ListProps = Props & { handled: RefObject<number | null> };
 
 function useLocate(scrollRef: RefObject<HTMLDivElement | null>, { lines, locate, handled }: ListProps, mountTarget?: (index: number | null, nearest?: boolean) => void) {
@@ -31,7 +31,7 @@ function useLocate(scrollRef: RefObject<HTMLDivElement | null>, { lines, locate,
     if (index < 0) return;
     const mounted = [...scroller.querySelectorAll<HTMLElement>('[data-line-id]')].some(node => node.dataset.lineId === locate.id);
     if (!locate.nearest || !mounted) mountTarget?.(index, locate.nearest);
-    let frame = 0, attempts = 0, corrections = 0, previous = NaN, stable = 0, settledAt = 0;
+    let frame = 0, attempts = 0, previous = NaN, stable = 0, smoothUntil = 0, mountedTarget = false;
     const reduced = locate.nearest || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let focused = false;
     const targetTop = () => {
@@ -48,19 +48,21 @@ function useLocate(scrollRef: RefObject<HTMLDivElement | null>, { lines, locate,
     const measure = (now: number) => {
       const top = targetTop();
       if (top !== null) {
-        stable = Math.abs(top - previous) < 1 ? stable + 1 : 0;
-        previous = top;
-        if (corrections === 0 && (stable >= 2 || attempts >= 12)) {
-          mountTarget?.(null); // Supersede the virtualizer's coarse index reconciliation.
-          scroller.scrollTo({ top, behavior: reduced ? 'instant' : 'smooth' });
-          handled.current = locate.serial;
-          corrections++; settledAt = now + (reduced ? 32 : 650);
-        } else if (corrections === 1 && now >= settledAt) {
-          if (Math.abs(scroller.scrollTop - top) > 1) scroller.scrollTo({ top, behavior: reduced ? 'instant' : 'smooth' });
-          return;
+        if (!mountedTarget) {
+          mountTarget?.(null); // Release the coarse index reconciliation before DOM calibration.
+          mountedTarget = true;
+          if (!mountTarget && !reduced) { scroller.scrollTo({top, behavior:'smooth'}); smoothUntil = now + 650; }
+        }
+        if (now >= smoothUntil) {
+          const error = Math.abs(scroller.scrollTop - top);
+          stable = error <= 2 && Math.abs(top - previous) <= 2 ? stable + 1 : 0;
+          if (error > 2) scroller.scrollTo({top, behavior:'instant'});
+          previous = top;
+          if (stable >= 2) { handled.current = locate.serial; return; }
         }
       }
-      if (++attempts < 90) frame = requestAnimationFrame(measure);
+      if (++attempts < 60) frame = requestAnimationFrame(measure);
+      else handled.current = locate.serial;
     };
     frame = requestAnimationFrame(measure);
     const key = (event: KeyboardEvent) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) cancel(); };
@@ -100,7 +102,7 @@ function VirtualLyricList(props: ListProps) {
     getScrollElement: () => scrollRef.current,
     getItemKey: index => lines[index].id,
     estimateSize: () => props.advanced ? 320 : 180,
-    overscan: props.advanced ? 2 : 4,
+    overscan: 4,
     rangeExtractor: range => {
       const visible = defaultRangeExtractor(range);
       const pinned = lines.flatMap((line, index) => props.pinnedLineIds?.includes(line.id) || index === focusedIndex ? [index] : []);
