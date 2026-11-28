@@ -2,7 +2,9 @@
 
 `mcp/` 为外部大语言模型与支持 MCP（Model Context Protocol）的客户端提供语义工具层与 MCP Server，直接复用 `frontend/src/domain/` 与无浏览器依赖的 `frontend/src/adapters/`，通过 `/api/v1` 与 Lazulite Studio 后端通信。
 
-当前共注册 41 个工具、2 个工作流 Prompt（`full_lyric_workflow`、`refine_alignment_anomalies`）与 1 份参数说明资源（`lazulite://guides/alignment-and-segmentation`），覆盖项目与歌词读取、结构／时间／附属轨道编辑、分词与自动注音、人声分离、全局与局部自动对齐、异常行筛查、局部声谱图生成及音频切片听审。所有写入与结果应用均复用前端领域命令并通过 `If-Match` 乐观锁（CAS）提交保存，浏览器工作台可通过 SSE 实时同步并支持一步撤销。
+当前共注册 42 个工具、3 个工作流 Prompt（`full_lyric_workflow`、`refine_alignment_anomalies`、`visual_refine_song`）与 1 份参数说明资源（`lazulite://guides/alignment-and-segmentation`），覆盖项目与歌词读取、结构／时间／附属轨道编辑、分词与自动注音、人声分离、全局与局部自动对齐、异常行筛查、局部声谱图生成及音频切片听审。所有写入与结果应用均复用前端领域命令并通过 `If-Match` 乐观锁（CAS）提交保存，浏览器工作台可通过 SSE 实时同步并支持一步撤销。
+
+默认工作流按异常与重点风险行复核；`visual_refine_song` 供用户显式选择较高 token 成本的全曲视觉精调。参数资源包含短间隙建议、长音／促音声学定界、读音核对、背景人声回退及 AMLL 纯空白正文词说明。
 
 ## 模块划分
 

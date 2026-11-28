@@ -71,6 +71,22 @@ inspect_alignment_anomalies is an auxiliary screen for short units/same-vowel im
 
 Image review and direct edit_timing are useful for an isolated onset/tail; cross-model recomputation suits a row with compressed or displaced units. Reinspect the changed revision, and report uncertainty requiring listening or human review.
 
+## Low-cost visual boundary rules (M10)
+
+Recommend explicit merge_short_gaps=true, gap_threshold_ms=100 on start_alignment for whole-song and local tasks with either NextFire or MMS_FA. These are recommendations; the tool schema defaults remain false / 500. At completion inspect positive inline gaps <100 ms; preview batch_edit_lyrics(smooth, threshold_ms=99), including include_non_cjk=true for Western readings when appropriate, before applying.
+
+- Continuous long notes / identical vowels: use an actual renewed onset when present. Without a renewed onset, prefer a pitch/harmonic transition, then a local RMS minimum while avoiding grossly imbalanced durations. Do not mechanically bisect or pick the minimum across the entire window.
+- Sokuon っ/ッ: distinguish a beat-bearing consonant from a short pause. For a short pause, begin after the preceding vowel nucleus and cover the following consonant onset; the next unit may begin at its vowel nucleus. Give the sokuon positive duration without consuming that next nucleus.
+- Cross-check dictionary readings against acoustic onsets/vowel-nucleus counts. Resolve jukujikun/ateji, polyphonic words, rendaku or mixed-language pronunciation before re-previewing alignment.
+- Include background_of rows and parenthesized backing vocals. If BS Karaoke suppresses weak/distant reverberant backing voices and produces large drift, select Demucs dry vocals (or inspect source='original') for local recomputation and image review.
+- Avoid over-adjustment: duration imbalance alone cannot override acoustic evidence. Distinguish phrase-final breaths/pure reverb from real vowel harmonics. Preserve timings already consistent with the spectrogram.
+
+Default full_lyric_workflow and refine_alignment_anomalies remain anomaly/risk-driven. Full-song row-by-row visual review has a higher token cost and is explicitly opt-in through visual_refine_song; do not invoke it automatically.
+
+## AMLL whitespace body separators
+
+Untimed whitespace-only body words with no ruby or empty beats come from the AMLL TTML ecosystem to preserve inter-word spacing. They do not participate in timing, automatic alignment, anomaly scans or syllable smoothing. Keep them untimed; do not turn them into independent whitespace ruby. TTML exports them as bare untimed text whitespace nodes; LRC/NICOKARA and related exports attach spacing to neighboring valid words. For multi-word readings such as my patient, attach spaces to nonblank reading text (my + trailing space, then patient), compatible with the AMLL player.
+
 ## Default segmentation and reading correspondence
 
 | Input | Body and ruby |
@@ -90,7 +106,7 @@ edit_lyrics(delete_ruby) removes one reading leaf. edit_timing set_*_time with b
 `;
 
 export function registerGuidance(server: McpServer) {
-  server.registerResource('alignment-and-segmentation',ALIGNMENT_GUIDE_URI,{description:'Language/model parameters, M1–M9 evidence, default segmentation and M8 cross-model refinement rules.',mimeType:'text/markdown'},async uri=>({contents:[{uri:uri.href,mimeType:'text/markdown',text:ALIGNMENT_GUIDE}]}));
+  server.registerResource('alignment-and-segmentation',ALIGNMENT_GUIDE_URI,{description:'Language/model parameters, M1–M10 evidence, default segmentation, AMLL spacing and visual boundary rules.',mimeType:'text/markdown'},async uri=>({contents:[{uri:uri.href,mimeType:'text/markdown',text:ALIGNMENT_GUIDE}]}));
   server.registerPrompt('full_lyric_workflow',{
     description:'Complete lyric preparation, language-aware alignment and cross-model review workflow.',
     argsSchema:{project_id:z.string().min(1),language:z.enum(['ja','zh','yue','teochew','mixed','en']).optional(),quality:z.enum(['fast','high']).optional()},
@@ -113,4 +129,15 @@ export function registerGuidance(server: McpServer) {
 4. list_alignment_models and choose a ready MMS_FA ID. preview_alignment(scope_line_ids=[...],model_id=<catalog MMS_FA ID>); then start_alignment with the same scope/revision/model_preview, smart_extend=true, audio_source='vocals',crop_vocals=true,latin_normalize=true,line_blank=false,rest_blank=false,rest_token=false. Use the same normalization options for preview and start. Re-preview after any edit.
 5. Every local scope is one continuous [min, max] window. Split discontiguous targets into independent tasks covering one row or consecutive adjacent rows. Check preview envelope_ms/warnings, submit, poll get_job_status, apply_alignment_result and fetch the new revision before previewing the next scope. Never perform same-model local recomputation or same-model original/vocal retries.
 6. Reinspect get_timeline_visual against its numbered units mapping, get_acoustics and get_audio_excerpt for listening when supported. Report repaired rows and unresolved issues; stop repeated refinement on the same model.`}}]}));
+  server.registerPrompt('visual_refine_song', {
+    description:'Explicit opt-in, high-token-cost whole-song visual refinement for users requesting high precision and full coverage.',
+    argsSchema:{project_id:z.string().min(1),language:z.enum(['ja','zh','yue','teochew','mixed','en']).optional()},
+  },async({project_id,language})=>({messages:[{role:'user',content:{type:'text',text:`Perform explicitly requested high-precision whole-song visual refinement for project_id=${JSON.stringify(project_id)}, language=${language??'infer from lyrics'}. This mode has a high token cost; default workflows remain anomaly/risk-driven.
+1. Read get_project_summary/get_lyrics and ${ALIGNMENT_GUIDE_URI}. Verify body/reading correspondence, dictionary readings and predicted mora against actual onsets. Keep English western='word' unless syllables were requested. Include background_of rows and parenthesized backing vocals.
+2. Establish or inspect the first-pass alignment. Recommend explicit merge_short_gaps=true, gap_threshold_ms=100 for every whole-song/local start_alignment with NextFire or MMS_FA; preview matching options/scopes/revision first, poll and apply explicitly.
+3. On the current saved revision generate a whole-song complementary MMS_FA candidate with smart_extend=true, without applying it. compare_alignment_results across every row and every part of long rows in windows <=15 seconds; use get_timeline_visual and get_acoustics with numbered unit mappings. After a saved edit, candidates on the prior revision must be regenerated before further comparison.
+4. Selectively apply the chosen candidate or edit_timing exact boundaries. Repair displaced rows using a different local model, scope_line_ids or scope_word_ids; every scope is one continuous [min, max] envelope, so split discontiguous targets into independent tasks. Never repeat same-model local alignment. Check sustained units >1,000 ms, overlap/reverb, silence/interlude and multilingual readings.
+5. Use actual renewed onsets; otherwise prefer pitch/harmonic transitions then local RMS minima for continuous vowels, avoiding mechanical halves/global minima. Distinguish beat-bearing っ/ッ from a short pause after the preceding vowel nucleus and through the following consonant onset, preserving the next vowel nucleus. Fix jukujikun/polyphonic/rendaku/mixed-language readings before re-previewing. If BS Karaoke suppresses weak backing vocals, switch to Demucs dry vocals or inspect source='original'. Avoid over-adjustment from duration imbalance alone; exclude breaths/pure reverb and keep already-correct boundaries.
+6. Reinspect every row on the resulting revision, preview positive inline gaps <100 ms using batch_edit_lyrics(smooth, threshold_ms=99), and apply only after checking the preview. Preserve AMLL untimed whitespace body separators. Save using expected_revision, report applied revisions and unresolved listening/human checks.`}}]}));
+
 }
