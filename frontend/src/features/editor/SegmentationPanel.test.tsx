@@ -88,3 +88,20 @@ it('shares an exclusive ruby selection, with editor Ctrl toggling and Shift rang
  click('x',{metaKey:true});expect(selected()).toEqual(['x','y']);
  click('x');expect(selected()).toEqual(['x']);
 });
+
+it('keeps retry available and avoids false computing status after dismissing an advanced rule error',async()=>{
+ const document=createLyricDocument('hello');
+ render(<SegmentationPanel document={document} wordIds={[document.lines[0].words[0].id]} apply={vi.fn(()=>true)} close={()=>{}}/>);
+ fireEvent.change(screen.getByLabelText('模式'),{target:{value:'advanced'}});
+ fireEvent.change(screen.getByLabelText('自定义规则（每行 原文=部分|部分）'),{target:{value:'invalid-rule'}});
+ expect(await screen.findByRole('alert')).toBeVisible();
+ expect(screen.getByRole('button',{name:'重试'})).toBeVisible();
+
+ fireEvent.click(screen.getByRole('button',{name:'关闭提示'}));
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(screen.getByRole('button',{name:'重试'})).toBeVisible();
+ expect(screen.queryByText('正在计算分词结果…')).toBeNull();
+
+ fireEvent.click(screen.getByRole('button',{name:'重试'}));
+ expect(await screen.findByRole('alert')).toBeVisible();
+});

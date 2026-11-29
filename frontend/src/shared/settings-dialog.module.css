@@ -67,6 +67,9 @@
   flex: none;
   display: flex;
   flex-direction: column;
+  max-height: min(32dvh, 220px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .dialogBody {

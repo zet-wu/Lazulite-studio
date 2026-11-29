@@ -173,3 +173,89 @@ test('long-content dialog keeps top feedback bar pinned in viewport after scroll
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
 });
+
+test('R22 review fixes: 401 link focus return, post-cancel cleanup tray, and long-error height constraint', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/projects');
+  const longDetail = '详细报错信息'.repeat(600);
+  await page.evaluate(async (detail) => {
+    const browser = '/src/mocks/browser.ts';
+    const msw = '/node_modules/.vite/deps/msw.js';
+    const { worker } = await import(browser);
+    const { http, HttpResponse } = await import(msw);
+    let createCalls = 0;
+    worker.use(
+      http.post('/api/v1/uploads', () =>
+        HttpResponse.json({
+          schema_version: 'studio-asset-v1',
+          id: 'b'.repeat(32),
+          filename: 'song.wav',
+          content_type: 'audio/wav',
+          size_bytes: 100,
+          duration_ms: 120000,
+          source_duration_ms: 120000,
+          status: 'ready',
+          asset_hash: 'upload',
+          source_start_ms: 0,
+          proxy_offset_ms: 0,
+        }),
+      ),
+      http.post('/api/v1/projects', () => {
+        createCalls += 1;
+        if (createCalls === 1) {
+          return HttpResponse.json({ code: 'unauthorized', message: 'Unauthorized', request_id: 'r401', retryable: false }, { status: 401 });
+        }
+        return HttpResponse.json({ code: 'internal', message: detail, request_id: 'r500', retryable: true }, { status: 500 });
+      }),
+      http.delete('/api/v1/uploads/:id', () =>
+        HttpResponse.json({ code: 'discard_failed', message: '清理未提交音频失败', request_id: 'rdel', retryable: true }, { status: 500 }),
+      ),
+    );
+  }, longDetail);
+
+  // R22-1: 401 with login link -> dismiss via keyboard -> focus stays inside dialog -> Escape closes dialog
+  await page.getByRole('button', { name: '新建项目' }).click();
+  let dialog = page.getByRole('dialog', { name: '新建项目' });
+  await dialog.getByRole('textbox', { name: '项目名称' }).fill('Focus Check');
+  await dialog.getByRole('button', { name: '创建项目' }).click();
+  await expect(dialog.getByRole('link', { name: '重新登录' })).toBeVisible();
+  const dismissBtn = dialog.locator('[data-dialog-feedback]').getByRole('button', { name: '关闭提示' });
+  await dismissBtn.focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.locator('[data-dialog-feedback]')).toHaveCount(0);
+  const activeInDialog = await page.evaluate(() => {
+    const dlg = document.querySelector('[role="dialog"]');
+    return Boolean(dlg && document.activeElement && dlg.contains(document.activeElement) && document.activeElement !== document.body);
+  });
+  expect(activeInDialog).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // R22-4 & R22-2: long 3600-char error stays bounded with visible close & actions; cancel routes discardUpload failure to FloatingTray
+  await page.getByRole('button', { name: '新建项目' }).click();
+  dialog = page.getByRole('dialog', { name: '新建项目' });
+  await dialog.locator('input[type="file"]').setInputFiles({ name: 'song.wav', mimeType: 'audio/wav', buffer: Buffer.from('fixture') });
+  await dialog.getByRole('button', { name: '上传并创建' }).click();
+  const feedback = dialog.locator('[data-dialog-feedback]');
+  await expect(feedback.getByRole('alert')).toContainText('详细报错信息');
+  const layout = await page.evaluate(() => {
+    const dlg = document.querySelector('[role="dialog"]')!.getBoundingClientRect();
+    const fb = document.querySelector('[data-dialog-feedback]')!.getBoundingClientRect();
+    const closeBtn = document.querySelector('[data-dialog-feedback] button[aria-label="关闭提示"]')!.getBoundingClientRect();
+    const actions = document.querySelector('[data-dialog-actions]')!.getBoundingClientRect();
+    return {
+      dialogHeight: dlg.height,
+      feedbackHeight: fb.height,
+      closeVisible: closeBtn.top >= 0 && closeBtn.bottom <= window.innerHeight,
+      actionsVisible: actions.top >= 0 && actions.bottom <= window.innerHeight && actions.bottom <= dlg.bottom + 1,
+    };
+  });
+  expect(layout.feedbackHeight).toBeLessThanOrEqual(260);
+  expect(layout.closeVisible).toBe(true);
+  expect(layout.actionsVisible).toBe(true);
+
+  // Cancel triggers discardUpload 500 -> routed to FloatingTray
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: '消息与处理队列' }).getByRole('alert')).toContainText('清理未提交音频失败');
+});

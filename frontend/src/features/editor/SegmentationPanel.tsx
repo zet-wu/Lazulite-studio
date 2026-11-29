@@ -48,6 +48,9 @@ export function SegmentationPanel({ document, wordIds, apply, close, navigation,
   const inputs = useMemo(() => ({}), [document, wordIds.join(), options, ignoreText, ruleText, mode, editing, composing, retry]);
   const [result, setResult] = useState<{ inputs: object; items: PreviewItem[] } | null>(null);
   const [error, setError] = useMessageText('');
+  const [errorDismissed, setErrorDismissed] = useState(false);
+  const [computing, setComputing] = useState(false);
+  const showError = (value: Parameters<typeof setError>[0]) => { setError(value); setErrorDismissed(false); };
   const [drafts, setDrafts] = useState<Record<string, LyricWord[]>>(() => {
     if (!singleWord) return {};
     const word = document.lines.flatMap(line=>line.words).find(word=>wordIds.includes(word.id));
@@ -75,14 +78,14 @@ export function SegmentationPanel({ document, wordIds, apply, close, navigation,
       const divide = config.western === 'syllable' ? await loadSyllableDivider(config.language) : undefined;
       if (version !== testVersion.current) return;
       setTestOutput(segmentText(testInput, config, divide));
-      setError('');
-    } catch (cause) { if (version === testVersion.current) { setTestOutput([]); setError(errorMessage(cause)); } }
+      showError('');
+    } catch (cause) { if (version === testVersion.current) { setTestOutput([]); showError(errorMessage(cause)); } }
   };
   useEffect(() => {
-    setError('');
-    if (mode === 'manual') return;
+    showError('');
+    if (mode === 'manual' || composing) { setComputing(false); return; }
     let active = true;
-    if (composing) return;
+    setComputing(true);
     const timer = setTimeout(() => { void (async () => {
       try {
         const ids = wordIds;
@@ -91,9 +94,10 @@ export function SegmentationPanel({ document, wordIds, apply, close, navigation,
         const divide = config.western === 'syllable' ? await loadSyllableDivider(config.language) : undefined;
         const items = segmentationPreview(document, ids, config, divide, editing).map(({lineId, word, blocked, parts}) => ({lineId, word, blocked, words: blocked ? [word] : distributeSegmentTime(word, parts, config.punctuationWeight, editing)}));
         if (active) setResult({ inputs, items });
-      } catch (cause) { if (active) { setResult(null); setError(errorMessage(cause)); } }
+      } catch (cause) { if (active) { setResult(null); showError(errorMessage(cause)); } }
+      finally { if (active) setComputing(false); }
     })(); }, mode === 'advanced' ? 200 : 0);
-    return () => { active = false; clearTimeout(timer); };
+    return () => { active = false; clearTimeout(timer); setComputing(false); };
   }, [inputs]);
   const commit = () => {
     try {
@@ -102,9 +106,9 @@ export function SegmentationPanel({ document, wordIds, apply, close, navigation,
       const changes = changed.map((item) => ({ lineId: item.lineId, wordId: item.word.id,
         words: item.words }));
       if (apply({ type: 'segment-words', changes })) close();
-    } catch (cause) { setError(errorMessage(cause)); }
+    } catch (cause) { showError(errorMessage(cause)); }
   };
-  return <SettingsDialog title={t(singleWord ? 'editor.splitWord' : 'batch.title')} feedback={error?{id:'segment-error',text:error,onDismiss:()=>setError('')}:null} close={close} actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button>{mode !== 'manual' && error && <button data-role="secondary" onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</button>}<button data-role="primary" disabled={composing || !preview.some((item) => item.words.length > 1 && !item.blocked)} onClick={commit}>{t('edit.applyUndo')}</button></>}>
+  return <SettingsDialog title={t(singleWord ? 'editor.splitWord' : 'batch.title')} feedback={error && !errorDismissed ? { id: 'segment-error', text: error, onDismiss: () => setErrorDismissed(true) } : null} close={close} actions={<><button data-dialog-close data-role="secondary" onClick={close}>{t('common.cancel')}</button>{mode !== 'manual' && error && <button data-role="secondary" onClick={() => setRetry(value => value + 1)}>{t('common.retry')}</button>}<button data-role="primary" disabled={composing || !preview.some((item) => item.words.length > 1 && !item.blocked)} onClick={commit}>{t('edit.applyUndo')}</button></>}>
       {navigation}
       {!singleWord && <SettingField label={t('segment.mode')}><Select value={mode} onChange={event=>setMode(event.target.value as typeof mode)}>{(['manual','auto','advanced'] as const).map(value=><option key={value} value={value}>{t(`segment.${value}`)}</option>)}</Select></SettingField>}
       {scopeControl}
@@ -126,7 +130,7 @@ export function SegmentationPanel({ document, wordIds, apply, close, navigation,
         </>}
       </div>}
 
-      {mode !== 'manual' && result?.inputs !== inputs && !error && <p role="status">{t('segment.computing')}</p>}
+      {mode !== 'manual' && computing && <p role="status">{t('segment.computing')}</p>}
       <div className={styles.segmentManual}>{displayedLines.map(line => <section key={line.id}>
         {displayedLines.length > 1 && <h3>{`L${mainNumbers.get(line.backgroundOf ?? line.id)}`}{line.backgroundOf && ` · ${t('editor.background')}`}</h3>}
         <div className={styles.segmentLine}>{line.words.filter(word => !singleWord || wordIds.includes(word.id)).map(word => {

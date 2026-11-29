@@ -36,7 +36,17 @@ export function MessageBar({ notice, actions }: { notice: Notice | null; actions
       if (origin?.isConnected && !origin.closest('[data-message-bar]') && (!dialog || dialog.contains(origin)) && origin.matches(focusableSelector)) {
         origin.focus();
       } else if (dialog) {
-        const fallback = dialog.querySelector<HTMLElement>(`[data-dialog-body] [data-initial-focus]:not(:disabled), [data-dialog-body] ${focusableSelector}, [data-dialog-actions] button:not(:disabled)`);
+        const body = dialog.querySelector<HTMLElement>('[data-dialog-body]');
+        const actions = dialog.querySelector<HTMLElement>('[data-dialog-actions]');
+        const firstFocusable = (container: HTMLElement | null) =>
+          Array.from(container?.querySelectorAll<HTMLElement>(focusableSelector) ?? []).find(
+            el => !root.current?.contains(el) && !el.closest('[data-message-bar]') && !el.matches(':disabled'),
+          );
+        const initial = body?.querySelector<HTMLElement>('[data-initial-focus]');
+        const fallback =
+          (initial && !initial.matches(':disabled') ? initial : undefined) ??
+          firstFocusable(body) ??
+          firstFocusable(actions);
         (fallback ?? dialog).focus();
       } else {
         root.current.closest('main, [data-workspace]')?.querySelector<HTMLElement>('nav button[aria-current="page"], button:not(:disabled), [tabindex="0"]')?.focus();

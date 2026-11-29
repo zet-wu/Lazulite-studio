@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CreateProject } from './CreateProject';
-import { ApiError, studioApi } from '../adapters/http/client';
+import { FloatingTrayProvider } from './FloatingTray';
+import { ApiError, studioApi, uploadMusic } from '../adapters/http/client';
 
 vi.mock('../adapters/http/client', () => {
   class MockApiError extends Error {
@@ -47,6 +48,10 @@ it('uses SettingsDialog, focuses project name, shows top feedback with login lin
   fireEvent.click(within(dialog).getByRole('button', { name: '创建项目' }));
   expect(await within(dialog).findByRole('alert')).toBeVisible();
   expect(within(dialog).getByRole('link', { name: '重新登录' })).toHaveAttribute('href', '/login');
+  const dismiss401 = within(dialog).getByRole('button', { name: '关闭提示' });
+  dismiss401.focus();
+  fireEvent.click(dismiss401);
+  expect(dialog.contains(document.activeElement)).toBe(true);
 
   // While creating, Escape and close button cannot close the dialog
   let resolveCreate!: (project: { id: string }) => void;
@@ -59,4 +64,31 @@ it('uses SettingsDialog, focuses project name, shows top feedback with login lin
   await act(async () => resolveCreate({ id: 'p-1' }));
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith('p-1'));
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('routes post-cancel discardUpload failure to FloatingTray without polluting a reopened dialog', async () => {
+  let rejectDiscard!: (reason: Error) => void;
+  vi.mocked(uploadMusic).mockResolvedValueOnce({ id: 'asset-1' } as never);
+  vi.mocked(studioApi.createProject).mockRejectedValueOnce(new Error('创建失败'));
+  vi.mocked(studioApi.discardUpload).mockImplementationOnce(() => new Promise((_, reject) => { rejectDiscard = reject; }));
+
+  render(<FloatingTrayProvider><CreateProject onCreated={vi.fn()} /></FloatingTrayProvider>);
+  fireEvent.click(screen.getByRole('button', { name: '新建项目' }));
+  const dialog = screen.getByRole('dialog', { name: '新建项目' });
+  const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+  fireEvent.change(fileInput, { target: { files: [new File(['audio'], 'song.mp3', { type: 'audio/mpeg' })] } });
+  fireEvent.click(within(dialog).getByRole('button', { name: '上传并创建' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('创建失败');
+
+  fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  // Reopen a fresh dialog before the previous async discard fails
+  fireEvent.click(screen.getByRole('button', { name: '新建项目' }));
+  const reopened = screen.getByRole('dialog', { name: '新建项目' });
+
+  await act(async () => rejectDiscard(new Error('清理临时音频失败')));
+  expect(within(reopened).queryByRole('alert')).toBeNull();
+  const tray = await screen.findByRole('complementary', { name: '消息与处理队列' });
+  expect(within(tray).getByRole('alert')).toHaveTextContent('清理临时音频失败');
 });

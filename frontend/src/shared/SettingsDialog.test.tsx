@@ -75,3 +75,44 @@ it('renders feedback slot in embedded SettingsPanel', () => {
   fireEvent.click(screen.getByRole('button', { name: '关闭提示' }));
   expect(dismiss).toHaveBeenCalledTimes(1);
 });
+
+it('returns focus inside dialog when dismissing feedback containing an action link or when body inputs are disabled', () => {
+  function ActionLinkHarness({ disableBody = false }: { disableBody?: boolean }) {
+    const [error, setError] = useState('登录状态已失效');
+    return (
+      <SettingsDialog
+        title="新建项目"
+        close={() => undefined}
+        feedback={[
+          { id: 'keep', text: '附加提示', dismissible: false },
+          error && {
+            id: 'auth',
+            text: error,
+            onDismiss: () => setError(''),
+            actions: <a href="/login">重新登录</a>,
+          },
+        ]}
+        actions={<button data-role="secondary">取消</button>}
+      >
+        <input data-initial-focus aria-label="项目名称" disabled={disableBody} />
+      </SettingsDialog>
+    );
+  }
+
+  const view = render(<ActionLinkHarness />);
+  const dialog = screen.getByRole('dialog', { name: '新建项目' });
+  const dismiss = screen.getByRole('button', { name: '关闭提示' });
+  dismiss.focus();
+  fireEvent.click(dismiss);
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  expect(screen.getByRole('textbox', { name: '项目名称' })).toHaveFocus();
+
+  view.unmount();
+  render(<ActionLinkHarness disableBody />);
+  const lockedDialog = screen.getByRole('dialog', { name: '新建项目' });
+  const lockedDismiss = screen.getByRole('button', { name: '关闭提示' });
+  lockedDismiss.focus();
+  fireEvent.click(lockedDismiss);
+  expect(lockedDialog.contains(document.activeElement)).toBe(true);
+  expect(screen.getByRole('button', { name: '取消' })).toHaveFocus();
+});

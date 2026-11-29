@@ -4,7 +4,9 @@ import { useMessageText } from '../shared/useMessageText';
 import { i18n } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '../shared/Icon';
+import { useNotice } from '../shared/MessageBar';
 import { SettingsDialog } from '../shared/SettingsDialog';
+import { useTrayEntry } from './FloatingTray';
 import { useEffect, useId, useRef, useState } from "react";
 import {
   ApiError,
@@ -37,6 +39,8 @@ export function CreateProject({
   const [error, setError] = useMessageText("");
   const [sessionExpired, setSessionExpired] = useState(false);
   const [key, setKey] = useState("");
+  const [trayNotice, publishTray] = useNotice();
+  useTrayEntry("create-project-cleanup-error", trayNotice ? { kind: "notice", notice: trayNotice } : null);
 
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -64,7 +68,7 @@ export function CreateProject({
   };
   const close = () => {
     if (status === "creating") return;
-    if (asset) void studioApi.discardUpload(asset.id).catch(() => undefined);
+    if (asset) void studioApi.discardUpload(asset.id).catch((caught) => publishTray(errorMessage(caught)));
     if (status === "uploading") cancelUpload();
     setIsOpen(false);
   };
