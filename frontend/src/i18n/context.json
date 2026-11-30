@@ -11501,5 +11501,15 @@
     "source": "请输入新词正文",
     "params": [],
     "parameterNotes": {}
+  },
+  "preferences.validationFailed": {
+    "context": "Preference validation detail returned by the server.",
+    "source": "{{detail}}",
+    "params": [
+      "detail"
+    ],
+    "parameterNotes": {
+      "detail": "后端返回的具体校验原因，原样显示。"
+    }
   }
 }

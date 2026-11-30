@@ -8,6 +8,24 @@ let pending = Promise.resolve();
 export const libraryIdentity = () => isBrowserRuntime ? 'browser-v1' : current?.library_id ?? 'legacy';
 export const scopedSessionKey = (key: string) => `${libraryIdentity()}:${key}`;
 
+export class PreferenceSaveError extends MessageError {
+  constructor(detail: ConstructorParameters<typeof MessageError>[0], readonly requiresRefresh = false) {
+    super(detail);
+  }
+}
+
+async function saveError(response: Response): Promise<PreferenceSaveError> {
+  if (response.status === 409) return new PreferenceSaveError(message('preferences.conflict'), true);
+  if (response.status === 422) {
+    // Proxies may return text or an empty response instead of FastAPI's JSON detail.
+    const body = await response.json().catch(() => null) as {detail?: unknown} | null;
+    if (typeof body?.detail === 'string' && body.detail.trim()) {
+      return new PreferenceSaveError(message('preferences.validationFailed', {detail: body.detail}));
+    }
+  }
+  return new PreferenceSaveError(message('preferences.saveFailed'));
+}
+
 async function read(): Promise<Preferences> {
   const response = await fetch('/api/v1/settings', { headers: requestHeaders(), cache: 'no-store' });
   if (!response.ok) throw new MessageError(message('preferences.portableReadFailed'));
@@ -48,9 +66,9 @@ export function savePreference(key: string, value: string | null): Promise<void>
   const operation = pending.then(async () => {
     // Read a fresh version so disjoint changes in other tabs are preserved.
     const latest = await read();
-    if (latest.values[key] !== before && latest.values[key] !== (value ?? undefined)) throw new MessageError(message('preferences.changed'));
+    if (latest.values[key] !== before && latest.values[key] !== (value ?? undefined)) throw new PreferenceSaveError(message('preferences.changed'), true);
     const response = await patch(latest, { [key]: value });
-    if (!response.ok) throw new MessageError(message(response.status===409?'preferences.conflict':'preferences.saveFailed'));
+    if (!response.ok) throw await saveError(response);
     const saved = await response.json() as Preferences;
     if (current) current.revision = saved.revision;
   }).catch(error => {
@@ -87,12 +105,12 @@ export function writeLibraryPreference(key:string,value:string):Promise<void> {
       const latest=await read();
       const response=await patch(latest,{[key]:value});
       if(response.status===409)continue;
-      if(!response.ok)throw new MessageError(message('preferences.saveFailed'));
+      if(!response.ok)throw await saveError(response);
       const saved=await response.json() as Preferences;
       if(current){current.revision=saved.revision;current.values[key]=saved.values[key];}else current=saved;
       return;
     }
-    throw new MessageError(message('preferences.saveConflict'));
+    throw new PreferenceSaveError(message('preferences.saveConflict'), true);
   });
   pending=operation.catch(()=>undefined);
   return operation;

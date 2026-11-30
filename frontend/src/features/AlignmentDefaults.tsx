@@ -15,7 +15,7 @@ export function AlignmentDefaults() {
   const [gap,setGap]=useState(String(options.gap_threshold_ms)),[error,setError]=useState('');
   const catalog=useQuery({queryKey:['alignment-models'],queryFn:()=>alignmentApi.models()});
   const [model,setModel]=usePreference('studio:alignment-model','');
-  const choose=(key:keyof AlignmentOptions,value:boolean|number|string)=>{const {model_preview:_preview,scope_ids:_scope,convert_particles:_particles,...defaults}=options;setRaw(JSON.stringify({...defaults,[key]:value}));};
+  const choose=(key:keyof AlignmentOptions,value:boolean|number|string)=>{const {model_preview:_preview,scope_ids:_scope,scope_envelope_ids:_envelope,convert_particles:_particles,...defaults}=options;setRaw(JSON.stringify({...defaults,[key]:value}));};
   const selected=model?JSON.parse(model):null;
   const valid=catalog.data?.items.find(item=>item.name===selected?.name&&item.type===selected?.type&&item.status==='ready');
   const descriptions:Partial<Record<keyof AlignmentOptions,string>>={clear_unmatched:'alignment.clearHelp',smart_extend:'alignment.smartExtendHelp',use_hints:'alignment.startsHelp',line_blank:'alignment.blankHelp',rest_blank:'alignment.restBlankHelp',rest_token:'alignment.restTokenHelp'};

@@ -531,6 +531,7 @@
   "packaging.uploadHelp": "Upload audio to embed lyrics into a music file.",
   "preferences.changed": "This preference changed in another page. Reload and retry.",
   "preferences.conflict": "Preferences conflict with another update. Reload and retry.",
+  "preferences.validationFailed": "{{detail}}",
   "preferences.saveFailed": "Could not save preferences. Please retry.",
   "preferences.initUnsaved": "The initial preferences have not been saved.",
   "preferences.initConflict": "Another page changed preferences during initialization.",

@@ -527,6 +527,7 @@
   "packaging.uploadHelp": "上傳音訊後可將歌詞寫入音樂檔案。",
   "preferences.changed": "此偏好已在另一頁面修改，請重新載入後重試",
   "preferences.conflict": "偏好設定發生衝突，請重新載入後重試",
+  "preferences.validationFailed": "{{detail}}",
   "preferences.saveFailed": "偏好設定儲存失敗，請重試",
   "preferences.initUnsaved": "偏好初始化尚未儲存",
   "preferences.initConflict": "偏好初始化發生並行衝突",

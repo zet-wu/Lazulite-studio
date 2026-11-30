@@ -1,5 +1,6 @@
 """Library identity and field-level portable preferences, outside project history."""
 import json
+import math
 import re
 import threading
 import uuid
@@ -19,7 +20,7 @@ PREFERENCE_KEYS = {
     'studio:sync-style', 'studio:sync-mode', 'studio:sync-offset',
     'studio:timeline-layers', 'studio:staging-ignored-characters',
     'studio:timeline-swap-wheel', 'studio:timeline-swap-boundary-drag', 'studio:timeline-auto-expand', 'studio:spectrum-height',
-    'studio:reading-dictionary', 'studio:ui-language',
+    'studio:reading-dictionary', 'studio:ui-language', 'studio:quick-split',
 }
 PROJECT_KEY = re.compile(r'^(?:lazulite-romanization-mode|studio:sync-offset|studio:download|studio:packaging|studio:workspace-mode):project:([a-zA-Z0-9_-]+)$')
 
@@ -72,6 +73,36 @@ class RuntimeSettings:
                     layers = json.loads(value)
                     if not isinstance(layers, dict) or set(layers) - {'line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'spectrum', 'energy', 'segments', 'staging'} or any(type(v) is not bool for v in layers.values()):
                         raise ValueError('时间轴图层偏好无效')
+                if value is not None and key == 'studio:quick-split':
+                    options = json.loads(value)
+                    flags = {'splitCjk', 'japaneseMora'}
+                    enums = {
+                        'western': {'word', 'syllable'},
+                        'language': {'en-us', 'de', 'fr', 'es', 'id', 'it', 'pt', 'ru'},
+                        'punctuation': {'merge', 'separate'},
+                        'whitespace': {'separate', 'previous', 'next'},
+                    }
+                    if not isinstance(options, dict) or set(options) - (flags | enums.keys() | {'punctuationWeight', 'ignore', 'rules'}):
+                        raise ValueError('快捷拆分默认参数必须为有效的 JSON 对象')
+                    if any(type(v) is not bool for k, v in options.items() if k in flags):
+                        raise ValueError('快捷拆分开关必须为布尔值')
+                    if any(not isinstance(options[k], str) or options[k] not in allowed for k, allowed in enums.items() if k in options):
+                        raise ValueError('快捷拆分模式或语言无效')
+                    weight = options.get('punctuationWeight', 0.2)
+                    if type(weight) not in (int, float) or not math.isfinite(weight) or weight < 0:
+                        raise ValueError('标点权重必须为非负有限数值')
+                    ignored, rules = options.get('ignore', []), options.get('rules', [])
+                    if not isinstance(ignored, list) or any(not isinstance(term, str) for term in ignored):
+                        raise ValueError('快捷拆分忽略词必须为字符串列表')
+                    if not isinstance(rules, list) or any(
+                        not isinstance(rule, dict) or set(rule) != {'source', 'parts'}
+                        or not isinstance(rule['source'], str) or not rule['source']
+                        or not isinstance(rule['parts'], list) or len(rule['parts']) < 2
+                        or any(not isinstance(part, str) or not part for part in rule['parts'])
+                        or ''.join(rule['parts']) != rule['source']
+                        for rule in rules
+                    ):
+                        raise ValueError('快捷拆分规则需要原文及可还原原文的拆分片段')
                 if value is not None and key == 'studio:alignment-defaults':
                     defaults = json.loads(value)
                     flags = {'crop_vocals', 'latin_normalize', 'strip_tone_digits', 'use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched', 'smart_extend', 'merge_short_gaps'}
