@@ -42,10 +42,11 @@ export function Workspace({ projectId }: { projectId: string }) {
   useEffect(() => isBrowserRuntime ? retainProjectMedia(projectId, cause => setCleanupError(errorMessage(cause))) : undefined, [projectId, setCleanupError]);
   const envelope = useQuery({ queryKey: ['document-envelope', projectId], queryFn: () => studioApi.getDocumentEnvelope(projectId), refetchOnMount: 'always', refetchOnWindowFocus: false });
   const project = useQuery({ queryKey: ['project', projectId], queryFn: ({ signal }) => studioApi.getProject(projectId, signal), ...(isBrowserRuntime ? { gcTime: 0, staleTime: 0, refetchOnWindowFocus: false, refetchOnMount: 'always' as const } : {}) });
-  const paired=useRef(false);
+  const pairedProjectId=useRef<string | null>(null);
   const mismatch=!!envelope.data&&!!project.data&&envelope.data.source_asset_id!==(project.data.asset?.id??null);
-  useEffect(()=>{if(mismatch&&!paired.current){void envelope.refetch();void project.refetch();}},[mismatch]);
-  if(envelope.data&&project.data&&!mismatch)paired.current=true;
+  if(envelope.data&&project.data&&!mismatch)pairedProjectId.current=projectId;
+  const isPaired=pairedProjectId.current===projectId;
+  useEffect(()=>{if(mismatch&&!isPaired){void envelope.refetch();void project.refetch();}},[projectId,mismatch,isPaired,envelope.refetch,project.refetch]);
   useTrayEntry('workspace-cleanup-pending', project.data?.music_cleanup_pending ? {
     kind: 'notice', tone: 'alert',
     notice: {text: describeMessage('workspace.cleanupPending'), role: 'alert', origin: null, dismissible: false},
@@ -60,12 +61,12 @@ export function Workspace({ projectId }: { projectId: string }) {
     text: describeMessage(browserAudioKey), role: 'status' as const, origin: null, dismissible: true,
   } : null, [browserAudioKey, projectId, project.data?.asset?.id]);
   useTrayEntry('workspace-browser-audio', browserAudioNotice ? {kind: 'notice', tone: 'warning', notice: browserAudioNotice} : null);
-  if(!paired.current&&mismatch)return <main>{t('workspace.sourceChanging')}</main>;
-  if (envelope.isLoading || project.isLoading) return <main>{t('workspace.loading')}</main>;
+  if (envelope.isPending || project.isPending) return <main>{t('workspace.loading')}</main>;
   const loadError = project.error ?? envelope.error;
-  if (project.isError || envelope.isError || !envelope.data) return <main><p role="alert">{(loadError as {status?:number})?.status === 404 ? t('workspace.missing') : isBrowserRuntime && loadError ? formatMessage(errorMessage(loadError)) : t('workspace.openFailed')}</p><button data-role="secondary" onClick={() => { void envelope.refetch(); void project.refetch(); }}>{t('common.retry')}</button></main>;
-  return <SelectionProvider><AudioReviewProvider><ProjectEditor key={projectId} projectId={projectId} title={project.data?.name ?? t('workspace.defaultName')} initialSnapshot={envelope.data.document}
-    initialRevision={envelope.data.revision ?? ''} asset={project.data?.asset ?? null} /></AudioReviewProvider></SelectionProvider>;
+  if (project.isError || envelope.isError || !envelope.data || !project.data) return <main><p role="alert">{(loadError as {status?:number})?.status === 404 ? t('workspace.missing') : isBrowserRuntime && loadError ? formatMessage(errorMessage(loadError)) : t('workspace.openFailed')}</p><button data-role="secondary" onClick={() => { void envelope.refetch(); void project.refetch(); }}>{t('common.retry')}</button></main>;
+  if(!isPaired&&mismatch)return <main>{t('workspace.sourceChanging')}</main>;
+  return <SelectionProvider><AudioReviewProvider><ProjectEditor key={projectId} projectId={projectId} title={project.data.name} initialSnapshot={envelope.data.document}
+    initialRevision={envelope.data.revision ?? ''} asset={project.data.asset ?? null} /></AudioReviewProvider></SelectionProvider>;
 }
 
 function ProjectEditor({ projectId, title, initialSnapshot, initialRevision, asset }: { projectId: string; title: string; initialSnapshot: ProjectSnapshot; initialRevision: string; asset: Asset | null }) {

@@ -158,7 +158,7 @@ function Settings() {
       <h1>{t('menu.settings')}</h1>
       <button data-role="secondary" onClick={()=>setOpen(true)}>{t('settings.openStudio')}</button>
       {open&&<StudioSettings initial="models" close={()=>setOpen(false)}/>}
-      {query.isLoading ? (
+      {query.isPending ? (
         <p>{t('app.capabilitiesLoading')}</p>
       ) : query.isError ? (
         <>
@@ -214,11 +214,11 @@ function SessionGate({ children }: { children: ReactNode }) {
     queryFn: studioApi.getSession,
     retry: false,
   });
-  if (query.isLoading)
+  if (query.isPending)
     return <><ApplicationHeader ready={false}/><main className={styles.centerState}>{t('app.sessionLoading')}</main></>;
   if (query.error && (query.error as { status?: number }).status === 401)
     return <Login />;
-  if (query.error)
+  if (query.error || !query.data)
     return (
       <><ApplicationHeader ready={false}/><main className={styles.centerState}>
         <strong>{t('app.unavailable')}</strong>
@@ -226,8 +226,8 @@ function SessionGate({ children }: { children: ReactNode }) {
         <button data-role="secondary" onClick={() => query.refetch()}>{t('common.retry')}</button>
       </main></>
     );
-  if (query.data && !query.data.authenticated) return <Login />;
-  if (query.data?.mode === "local" && window.location.pathname === "/login") return <Navigate to="/projects" replace />;
+  if (!query.data.authenticated) return <Login />;
+  if (query.data.mode === "local" && window.location.pathname === "/login") return <Navigate to="/projects" replace />;
   return <PreferenceGate>{children}</PreferenceGate>;
 }
 function PreferenceGate({ children }: { children: ReactNode }) {

@@ -81,7 +81,7 @@ export function ProjectList() {
         ),
     [projects, search, sort],
   );
-  if (query.isLoading)
+  if (query.isPending)
     return (
       <main className={styles.centerState}>
         <span className={styles.spinner} />
