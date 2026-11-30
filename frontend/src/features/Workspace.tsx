@@ -21,7 +21,7 @@ import { retainProjectMedia } from '../adapters/http/media-lifetime';
 import { studioApi, type Asset } from '../adapters/http/client';
 import { subscribeProjectEvents } from '../adapters/http/events';
 import { jobsApi } from '../adapters/http/jobs';
-import { DocumentOutputError, type OutputIssue } from '../adapters/output-validation';
+import { DocumentOutputError } from '../adapters/output-validation';
 import { exportLyricFile, type LyricFormat } from '../adapters/lyric-formats';
 import type { ProjectSnapshot } from '../domain/project-document';
 import { downloadBlob } from '../shared/download';
@@ -46,11 +46,25 @@ export function Workspace({ projectId }: { projectId: string }) {
   const mismatch=!!envelope.data&&!!project.data&&envelope.data.source_asset_id!==(project.data.asset?.id??null);
   useEffect(()=>{if(mismatch&&!paired.current){void envelope.refetch();void project.refetch();}},[mismatch]);
   if(envelope.data&&project.data&&!mismatch)paired.current=true;
+  useTrayEntry('workspace-cleanup-pending', project.data?.music_cleanup_pending ? {
+    kind: 'notice', tone: 'alert',
+    notice: {text: describeMessage('workspace.cleanupPending'), role: 'alert', origin: null, dismissible: false},
+    actions: <button data-role="secondary" onClick={() => void studioApi.cleanupMusic(projectId)
+      .then(() => { setCleanupError(null); return project.refetch(); })
+      .catch(cause => setCleanupError(errorMessage(cause)))}>{t('music.cleanupRetry')}</button>,
+  } : null);
+  const browserAudioKey = isBrowserRuntime && project.data?.asset &&
+    (isEphemeralAsset(project.data.asset) || !getAudioObjectUrl(projectId, project.data.asset.id))
+    ? getAudioObjectUrl(projectId, project.data.asset.id) ? 'demo.ephemeral' : 'demo.audioMissing' : null;
+  const browserAudioNotice = useMemo(() => browserAudioKey ? {
+    text: describeMessage(browserAudioKey), role: 'status' as const, origin: null, dismissible: true,
+  } : null, [browserAudioKey, projectId, project.data?.asset?.id]);
+  useTrayEntry('workspace-browser-audio', browserAudioNotice ? {kind: 'notice', tone: 'warning', notice: browserAudioNotice} : null);
   if(!paired.current&&mismatch)return <main>{t('workspace.sourceChanging')}</main>;
   if (envelope.isLoading || project.isLoading) return <main>{t('workspace.loading')}</main>;
   const loadError = project.error ?? envelope.error;
   if (project.isError || envelope.isError || !envelope.data) return <main><p role="alert">{(loadError as {status?:number})?.status === 404 ? t('workspace.missing') : isBrowserRuntime && loadError ? formatMessage(errorMessage(loadError)) : t('workspace.openFailed')}</p><button data-role="secondary" onClick={() => { void envelope.refetch(); void project.refetch(); }}>{t('common.retry')}</button></main>;
-  return <SelectionProvider><AudioReviewProvider>{isBrowserRuntime && project.data?.asset && (isEphemeralAsset(project.data.asset) || !getAudioObjectUrl(projectId, project.data.asset.id)) && <aside role="status">{t(getAudioObjectUrl(projectId, project.data.asset.id) ? 'demo.ephemeral' : 'demo.audioMissing')}</aside>}{project.data?.music_cleanup_pending&&<aside role="alert">{t('workspace.cleanupPending')}<button data-role="secondary" onClick={()=>void studioApi.cleanupMusic(projectId).then(()=>project.refetch()).catch(cause=>setCleanupError(errorMessage(cause)))}>{t('music.cleanupRetry')}</button></aside>}<ProjectEditor key={projectId} projectId={projectId} title={project.data?.name ?? t('workspace.defaultName')} initialSnapshot={envelope.data.document}
+  return <SelectionProvider><AudioReviewProvider><ProjectEditor key={projectId} projectId={projectId} title={project.data?.name ?? t('workspace.defaultName')} initialSnapshot={envelope.data.document}
     initialRevision={envelope.data.revision ?? ''} asset={project.data?.asset ?? null} /></AudioReviewProvider></SelectionProvider>;
 }
 
@@ -389,7 +403,6 @@ function ProjectEditor({ projectId, title, initialSnapshot, initialRevision, ass
     return ()=>{active=false;};
   },[asset?.id,projectId]);
 
-  const [outputIssues,setOutputIssues] = useState<OutputIssue[]>([]);
   const [playheadLineId, setPlayheadLineId] = useState<string | null>(null);
   const playheadTracker = useMemo(() => createActiveLineTracker(editor.document.lines, true), [editor.document.lines]);
   const handlePosition = useCallback((positionMs: number) => {
@@ -404,10 +417,34 @@ function ProjectEditor({ projectId, title, initialSnapshot, initialRevision, ass
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [editor.dirty, editor.saving, editor.conflict]);
-  if (editor.deleted) return <main><p role="alert">{t('workspace.deleted')}</p><a href="/projects">{t('workspace.back')}</a></main>;
   const exportFormat = (format: LyricFormat, content = exportLyricFile(editor.document, format, editor.project.editing)) => {
     downloadBlob(content, `${title}.${format === 'elrc' ? 'extended.lrc' : format}`, format === 'ttml' ? 'application/ttml+xml' : 'text/plain;charset=utf-8');
   };
+  useTrayEntry('workspace-recovery', editor.recovery.available ? {
+    kind: 'notice', tone: 'warning',
+    notice: {text: describeMessage('workspace.recoveryFound'), role: 'status', origin: null, dismissible: false},
+    actions: <>
+      <button data-role="secondary" onClick={() => void editor.restore().catch(error => setMessage(errorMessage(error)))}>{t('workspace.restore')}</button>
+      <button data-role="secondary" onClick={() => void editor.discardRecovery().catch(error => setMessage(errorMessage(error)))}>{t('workspace.discard')}</button>
+    </>,
+  } : null);
+  useTrayEntry('workspace-conflict', editor.conflict ? {
+    kind: 'notice', tone: 'alert',
+    notice: {text: describeMessage('workspace.newRevision'), role: 'alert', origin: null, dismissible: false},
+    actions: <>
+      <button data-role="secondary" onClick={() => {
+        try { exportFormat('ttml'); }
+        catch (error) {
+          setMessage(error instanceof DocumentOutputError ? describeMessage('workspace.issueCount', {count: error.issues.length}) : errorMessage(error));
+        }
+      }}>{t('workspace.localTtml')}</button>
+      <button data-role="secondary" onClick={() => {
+        if (window.confirm(t('workspace.reloadConfirm'))) void editor.discardRecovery()
+          .then(() => window.location.reload()).catch(error => setMessage(errorMessage(error)));
+      }}>{t('workspace.reloadServer')}</button>
+    </>,
+  } : null);
+  if (editor.deleted) return <main><p role="alert">{t('workspace.deleted')}</p><a href="/projects">{t('workspace.back')}</a></main>;
   return <KaraokeContext value={{project:editor.project,locked:editor.editingLocked,apply:command=>{if(editor.conflict)throw new MessageError(describeMessage('workspace.conflict'));editor.applyProject(command);}}}><ProjectEditingContext value={editor.project.editing}><div className={styles.editorShell} onKeyDown={event=>{
     if(event.defaultPrevented||event.nativeEvent.isComposing||window.document.querySelector('[role="dialog"], [role="menu"], details[data-top-menu][open]'))return;
     if(matchesBinding(event.nativeEvent,keys.save)){event.preventDefault();if(!editor.saving)void editor.save();return;}
@@ -419,19 +456,17 @@ function ProjectEditor({ projectId, title, initialSnapshot, initialRevision, ass
     onSave={() => void editor.save()}
     saveForPackaging={editor.saveForPackaging}
     selectedLineId={selectedLineId} playheadLineId={playheadLineId} transport={asset ? transport : undefined} />
-    {editor.recovery.available && <aside>{t('workspace.recoveryFound')}<div className={styles.recoveryActions}><button data-role="secondary" onClick={() => void editor.restore().catch((error) => setMessage(errorMessage(error)))}>{t('workspace.restore')}</button><button data-role="secondary" onClick={() => void editor.discardRecovery().catch((error) => setMessage(errorMessage(error)))}>{t('workspace.discard')}</button></div></aside>}
-    {editor.conflict && <aside role="alert">{t('workspace.newRevision')}<div className={styles.recoveryActions}><button data-role="secondary" onClick={() => { setOutputIssues([]); try { exportFormat('ttml'); } catch(e) { if(e instanceof DocumentOutputError)setOutputIssues(e.issues); else setMessage(errorMessage(e)); } }}>{t('workspace.localTtml')}</button>{outputIssues.length>0 && <p>{t('workspace.issueCount',{count:outputIssues.length})}</p>}<button data-role="secondary" onClick={() => { if (window.confirm(t('workspace.reloadConfirm'))) void editor.discardRecovery().then(() => window.location.reload()); }}>{t('workspace.reloadServer')}</button></div></aside>}
     {asset ? <MediaTransport key={asset.id} editingLocked={editor.editingLocked} timelineHost={timelineHost} acoustics={editor.project.acoustics} onAcoustics={acoustics=>{if(editor.conflict)throw new MessageError(describeMessage('workspace.conflict'));editor.applyProject({type:'acoustics',acoustics});}} onAssign={(lineId,segment)=>{
       try { if(!editor.apply(assignVocalSegmentCommand(editor.project,lineId,segment)))throw new MessageError(describeMessage('workspace.conflict'));setAssignmentError(null); }
       catch(e){if(e instanceof AssignmentError)setAssignmentError(e);throw e;}
     }} ref={transport} projectId={projectId} selectedLine={line ? { begin_ms: line.beginMs, end_ms: line.endMs } : undefined} asset={asset}
       document={editor.document} selectedLineId={line?.id ?? null} onTimelineCommand={(command) => { if (!editor.apply(command)) throw new MessageError(describeMessage('workspace.conflict')); }}
-      onPosition={handlePosition} /> : null}<MusicUpload disabled={editor.editingLocked||editor.saving} onBusyChange={setAudioImportBusy} projectId={projectId} assetId={asset?.id??null} openRequest={importRequest}
+      onPosition={handlePosition} /> : null}</div><MusicUpload disabled={editor.editingLocked||editor.saving} onBusyChange={setAudioImportBusy} projectId={projectId} assetId={asset?.id??null} openRequest={importRequest}
     prepare={async()=>{if(!prepareAudioImport.current?.())throw new MessageError(describeMessage('editor.fixInput'));return latestEditor.current.prepareSource();}} stop={()=>transport.current?.pause()} accepted={async result=>{
       await editor.acceptSource(result.asset.id,result.revision);knownSource.current=result.asset.id;
       query.setQueryData(['project',projectId],(previous:object|undefined)=>({...previous,asset:result.asset}));
       await refreshMedia();announceSourceChanged(projectId);
-    }}/></div></ProjectEditingContext></KaraokeContext>;
+    }}/></ProjectEditingContext></KaraokeContext>;
 }
 
 const t=i18n.t.bind(i18n);

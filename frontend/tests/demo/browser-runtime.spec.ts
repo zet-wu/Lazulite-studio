@@ -171,23 +171,30 @@ test('desktop-guidance-and-settings', async ({ page }) => {
 
 test('audio-quota-session-fallback', async ({ page }) => {
   await page.addInitScript(() => {
+    const control = window as Window & {failAudioWrites?: boolean};
+    control.failAudioWrites = true;
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
-      if (this.name === 'assets' && value && typeof value === 'object' && 'blob' in value) throw new DOMException('Quota full', 'QuotaExceededError');
+      if (control.failAudioWrites && this.name === 'assets' && value && typeof value === 'object' && 'blob' in value) throw new DOMException('Quota full', 'QuotaExceededError');
       return put.call(this, value, key);
     };
   });
   await create(page);
-  await expect(page.getByText(/当前音频仅保留在本次会话中/)).toBeVisible();
+  const tray = page.locator('[data-floating-tray]');
+  await expect(tray.getByText(/当前音频仅保留在本次会话中/)).toBeVisible();
+  await tray.getByRole('button', { name: '关闭提示' }).click();
+  await expect(tray).toHaveCount(0);
   await expect.poll(() => page.locator('audio').evaluate((element: HTMLAudioElement) => element.readyState)).toBeGreaterThanOrEqual(1);
   await screenshot(page, '05-quota-fallback.png');
   await page.reload();
-  await expect(page.getByText('此音频未保存在浏览器中，请重新选择本地音频。', { exact: true })).toBeVisible();
+  await expect(tray.getByText('此音频未保存在浏览器中，请重新选择本地音频。', { exact: true })).toBeVisible();
+  await page.evaluate(() => { (window as Window & {failAudioWrites?: boolean}).failAudioWrites = false; });
   await expect(page.getByRole('button', { name: '播放', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '音频处理', exact: true }).click();
   await page.getByRole('button', { name: '替换音频', exact: true }).click();
   await page.locator('input[aria-label="导入音频文件"]').setInputFiles(wave());
   await expect.poll(() => page.locator('audio').evaluate((element: HTMLAudioElement) => element.readyState)).toBeGreaterThanOrEqual(1);
+  await expect(tray.getByText(/当前音频仅保留在本次会话中|此音频未保存在浏览器中/)).toHaveCount(0);
 });
 
 for (const theme of ['light', 'dark']) test(`preferences-${theme}-1024`, async ({ page }) => {
