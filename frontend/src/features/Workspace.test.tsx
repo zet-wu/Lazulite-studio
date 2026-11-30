@@ -31,7 +31,7 @@ it.each([false,true])('waits for project data while pending with no fetch (offli
   await act(async()=>{client.setQueryData(['project','one'],sampleProject);});
   await waitFor(()=>expect(screen.getByTestId('editor')).toHaveAttribute('data-source','sample-asset'));
 });
-it('pairs each project before its editor mounts while preserving real source changes after pairing',async()=>{
+it('pairs each project before its editor mounts after route parameter changes',async()=>{
   const client=new QueryClient({defaultOptions:{queries:{enabled:false,retry:false}}});
   client.setQueryData(['document-envelope','one'],envelope);
   client.setQueryData(['project','one'],sampleProject);
@@ -48,4 +48,21 @@ it('pairs each project before its editor mounts while preserving real source cha
   expect(getDocument).toHaveBeenCalledWith('two');
   await act(async()=>client.setQueryData(['document-envelope','two'],{...envelope,source_asset_id:'new'}));
   await waitFor(()=>expect(screen.getByTestId('editor')).toHaveAttribute('data-source','new'));
+});
+it('rechecks pairing when returning from a project that never finished pairing',async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{enabled:false,retry:false}}});
+  client.setQueryData(['document-envelope','one'],envelope);
+  client.setQueryData(['project','one'],sampleProject);
+  client.setQueryData(['document-envelope','two'],{...envelope,source_asset_id:'old'});
+  client.setQueryData(['project','two'],{...sampleProject,asset:{...sampleProject.asset,id:'new'}});
+  vi.spyOn(studioApi,'getProject').mockImplementation(()=>new Promise(()=>{}));
+  vi.spyOn(studioApi,'getDocumentEnvelope').mockImplementation(()=>new Promise(()=>{}));
+  const {rerender,view}=mount(client);
+  await waitFor(()=>expect(screen.getByTestId('editor')).toBeVisible());
+  rerender(view('two'));
+  expect(screen.queryByTestId('editor')).toBeNull();
+  await act(async()=>client.setQueryData(['document-envelope','one'],{...envelope,source_asset_id:'replacement'}));
+  rerender(view('one'));
+  expect(screen.queryByTestId('editor')).toBeNull();
+  expect(screen.getByText('音源正在改变，正在重新读取项目…')).toBeVisible();
 });

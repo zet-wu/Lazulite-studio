@@ -83,3 +83,25 @@ test('both audio entries share busy state while changing modes during upload',as
  await expect(page.getByRole('button',{name:'替换音频',exact:true})).toBeEnabled();
  await expect(page.getByRole('button',{name:'导入音频',exact:true})).toHaveCount(0);
 });
+
+test('another editor follows a real audio replacement while retaining its lyrics',async({page,context})=>{
+ const headers={origin:'http://127.0.0.1:5175'};
+ const pid=(await(await page.request.post('/api/v1/projects',{headers,data:{name:'cross-window source'}})).json()).id;
+ const path=`/api/v1/projects/${pid}`;
+ await page.goto(`/projects/${pid}/edit`);
+ await page.getByLabel('导入音频文件').setInputFiles({name:'first.wav',mimeType:'audio/wav',buffer:wav()});
+ await expect.poll(async()=>((await(await page.request.get(path)).json()).asset?.id)).toBeTruthy();
+ const first=await(await page.request.get(path)).json();
+ const lyrics=(await(await page.request.get(path+'/document')).json()).document.lyrics;
+ const other=await context.newPage();
+ try {
+  await other.goto(`/projects/${pid}/edit`);
+  await expect(other.locator('audio')).toHaveAttribute('src',new RegExp(first.asset.id));
+  await page.getByLabel('导入音频文件').setInputFiles({name:'second.wav',mimeType:'audio/wav',buffer:wav(2)});
+  await expect.poll(async()=>((await(await page.request.get(path)).json()).asset?.id)).not.toBe(first.asset.id);
+  const replaced=await(await page.request.get(path)).json();
+  await expect(other.locator('audio')).toHaveAttribute('src',new RegExp(replaced.asset.id));
+  await expect(other.getByText('已保存',{exact:true})).toBeVisible();
+  expect((await(await page.request.get(path+'/document')).json()).document.lyrics).toEqual(lyrics);
+ } finally {await other.close();}
+});

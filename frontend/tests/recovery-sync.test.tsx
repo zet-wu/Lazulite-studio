@@ -78,3 +78,14 @@ it('reports a failed recovery probe and does not apply an automatic remote updat
   expect(result.current.revision).toBe('r1');
   expect(adapter.clear).not.toHaveBeenCalled();
 });
+it('discarding old recovery preserves new unsaved session edits and the external update choice',async()=>{
+  const {result}=mount();
+  await act(async()=>result.current.syncExternalRevision('r2'));
+  act(()=>result.current.apply({type:'set-metadata',key:'title',values:['session edits']}));
+  await act(async()=>result.current.discardRecovery());
+  expect(result.current.recovery.available).toBe(false);
+  expect(result.current.document.metadata.title).toEqual(['session edits']);
+  expect(result.current.dirty).toBe(true);
+  expect(result.current.externalUpdate?.revision).toBe('r2');
+  expect(result.current.revision).toBe('r1');
+});

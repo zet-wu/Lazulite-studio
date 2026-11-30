@@ -42,10 +42,11 @@ export function Workspace({ projectId }: { projectId: string }) {
   useEffect(() => isBrowserRuntime ? retainProjectMedia(projectId, cause => setCleanupError(errorMessage(cause))) : undefined, [projectId, setCleanupError]);
   const envelope = useQuery({ queryKey: ['document-envelope', projectId], queryFn: () => studioApi.getDocumentEnvelope(projectId), refetchOnMount: 'always', refetchOnWindowFocus: false });
   const project = useQuery({ queryKey: ['project', projectId], queryFn: ({ signal }) => studioApi.getProject(projectId, signal), ...(isBrowserRuntime ? { gcTime: 0, staleTime: 0, refetchOnWindowFocus: false, refetchOnMount: 'always' as const } : {}) });
-  const pairedProjectId=useRef<string | null>(null);
+  const pairing=useRef({projectId,paired:false});
+  if(pairing.current.projectId!==projectId)pairing.current={projectId,paired:false};
   const mismatch=!!envelope.data&&!!project.data&&envelope.data.source_asset_id!==(project.data.asset?.id??null);
-  if(envelope.data&&project.data&&!mismatch)pairedProjectId.current=projectId;
-  const isPaired=pairedProjectId.current===projectId;
+  if(envelope.data&&project.data&&!mismatch)pairing.current.paired=true;
+  const isPaired=pairing.current.paired;
   useEffect(()=>{if(mismatch&&!isPaired){void envelope.refetch();void project.refetch();}},[projectId,mismatch,isPaired,envelope.refetch,project.refetch]);
   useTrayEntry('workspace-cleanup-pending', project.data?.music_cleanup_pending ? {
     kind: 'notice', tone: 'alert',
