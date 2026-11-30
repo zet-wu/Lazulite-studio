@@ -1,15 +1,14 @@
-import { FloatingTrayProvider } from '../features/FloatingTray';
-import { errorMessage } from '../domain/messages';
+import { FloatingTrayProvider, useTrayEntry } from '../features/FloatingTray';
+import { errorMessage, message } from '../domain/messages';
 import { useMessageText } from '../shared/useMessageText';
-import { message, type Message } from '../domain/messages';
 import { useTranslation } from 'react-i18next';
 import { initializeLanguage, i18n } from '../i18n';
 import { ApplicationHeaderContext } from '../shared/ApplicationHeaderContext';
 import headerStyles from '../features/editor/semantic-editor.module.css';
 import { EditorMenu } from '../features/editor/EditorMenu';
 import { StudioSettings } from '../features/editor/StudioSettings';
-import { loadPreferences, preferences } from '../adapters/preferences';
-import { Component, useState, useEffect, type ErrorInfo, type ReactNode } from "react";
+import { loadPreferences, preferences, reportPreferenceError, type PreferenceFailure } from '../adapters/preferences';
+import { Component, useState, useEffect, useMemo, useCallback, type ErrorInfo, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -234,26 +233,43 @@ function SessionGate({ children }: { children: ReactNode }) {
 function PreferenceGate({ children }: { children: ReactNode }) {
   useTranslation();
   const mock = import.meta.env.DEV && import.meta.env.VITE_ENABLE_MOCKS === 'true';
-  const query = useQuery({ queryKey: ['preferences'], queryFn: async()=>{const value=await loadPreferences();try{await initializeLanguage();}catch{window.dispatchEvent(new CustomEvent('studio-preference-error',{detail:message('language.initFailed')}));}return value;}, enabled: !mock, staleTime: Infinity, retry: false });
-  const [error, setError] = useMessageText('');
+  const query = useQuery({ queryKey: ['preferences'], queryFn: async()=>{const value=await loadPreferences();try{await initializeLanguage();}catch(error){reportPreferenceError(error, true);}return value;}, enabled: !mock, staleTime: Infinity, retry: false });
+  const [error, setError] = useState<PreferenceFailure | null>(null);
+  const dismissError = useCallback(() => setError(null), []);
   useEffect(() => {
-    const report = (event: Event) => setError((event as CustomEvent<string|Message>).detail);
+    const report = (event: Event) => setError(event.defaultPrevented ? null : (event as CustomEvent<PreferenceFailure>).detail);
+    const clear = () => setError(null);
     window.addEventListener('studio-preference-error', report);
-    return () => window.removeEventListener('studio-preference-error', report);
+    window.addEventListener('studio-preference-saved', clear);
+    return () => {
+      window.removeEventListener('studio-preference-error', report);
+      window.removeEventListener('studio-preference-saved', clear);
+    };
   }, []);
   useEffect(() => { if (mock || query.isSuccess) document.documentElement.dataset.theme = preferences.getItem('lazulite-editor-theme') === 'dark' ? 'dark' : 'light'; }, [mock, query.isSuccess]);
   if (!mock && query.isPending) return <><ApplicationHeader ready={false}/><main className={styles.centerState}>{t('app.preferencesLoading')}</main></>;
   if (!mock && query.isError) return <><ApplicationHeader ready={false}/><main className={styles.centerState}>{t('app.preferencesFailed')}<button data-role="secondary" onClick={() => query.refetch()}>{t('common.retry')}</button></main></>;
-  return <ApplicationFrame>{error && <div role="alert" className={styles.preferenceError}><span>{error}</span><button data-role="secondary" onClick={() => location.reload()}>{t('app.preferencesRefresh')}</button></div>}{children}</ApplicationFrame>;
+  return <ApplicationFrame preferenceError={error} dismissPreferenceError={dismissError}>{children}</ApplicationFrame>;
 }
 function ApplicationHeader({ready = false}: {ready?: boolean}) {
   const [activeMenuId, onMenuChange] = useState<string | null>(null);
   return ready ? <EditorMenu activeMenuId={activeMenuId} onMenuChange={onMenuChange}/> : <header className={headerStyles.header}><span className={headerStyles.brand}>Lazulite Studio</span><button data-role="secondary" disabled>{t('menu.settings')}</button></header>;
 }
-function ApplicationFrame({children}: {children: ReactNode}) {
+function ApplicationFrame({children, preferenceError, dismissPreferenceError}: {children: ReactNode; preferenceError: PreferenceFailure | null; dismissPreferenceError: () => void}) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [projectHeader, setProjectHeader] = useState(false);
-  return <FloatingTrayProvider><ApplicationHeaderContext value={{host, setProjectHeader}}><div className={styles.applicationHeader}><div ref={setHost}/>{!projectHeader && <ApplicationHeader ready/>}</div>{children}</ApplicationHeaderContext></FloatingTrayProvider>;
+  return <FloatingTrayProvider><PreferenceErrorTray failure={preferenceError} dismiss={dismissPreferenceError}/><ApplicationHeaderContext value={{host, setProjectHeader}}><div className={styles.applicationHeader}><div ref={setHost}/>{!projectHeader && <ApplicationHeader ready/>}</div>{children}</ApplicationHeaderContext></FloatingTrayProvider>;
+}
+function PreferenceErrorTray({failure, dismiss}: {failure: PreferenceFailure | null; dismiss: () => void}) {
+  const notice = useMemo(() => failure ? {
+    text: failure.text, role: 'alert' as const, origin: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    dismissible: true, onDismiss: dismiss,
+  } : null, [failure, dismiss]);
+  useTrayEntry('preference-error', notice ? {
+    kind: 'notice', tone: 'alert', notice,
+    actions: failure?.requiresRefresh ? <button data-role="secondary" onClick={() => location.reload()}>{t('app.preferencesRefresh')}</button> : undefined,
+  } : null);
+  return null;
 }
 function WorkspaceRoute() {
   useTranslation();

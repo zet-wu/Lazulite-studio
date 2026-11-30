@@ -1,4 +1,4 @@
-import {message, MessageError, errorMessage} from '../domain/messages';
+import {message, MessageError, errorMessage, type Message} from '../domain/messages';
 import { requestHeaders } from './http/client';
 import { isBrowserRuntime } from './runtime';
 
@@ -12,6 +12,20 @@ export class PreferenceSaveError extends MessageError {
   constructor(detail: ConstructorParameters<typeof MessageError>[0], readonly requiresRefresh = false) {
     super(detail);
   }
+}
+
+export type PreferenceFailure = {text: Message; requiresRefresh: boolean};
+export function reportPreferenceError(error: unknown, initialization = false) {
+  document.dispatchEvent(new CustomEvent<PreferenceFailure>('studio-preference-error', {
+    bubbles: true, cancelable: true,
+    detail: {
+      text: initialization ? message('language.initFailed') : errorMessage(error),
+      requiresRefresh: initialization || error instanceof PreferenceSaveError && error.requiresRefresh,
+    },
+  }));
+}
+function preferenceSaved() {
+  window.dispatchEvent(new Event('studio-preference-saved'));
 }
 
 async function saveError(response: Response): Promise<PreferenceSaveError> {
@@ -57,6 +71,7 @@ export function savePreference(key: string, value: string | null): Promise<void>
   if (!current) {
     if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
     window.dispatchEvent(new Event('studio-preference-change'));
+    preferenceSaved();
     return Promise.resolve();
   }
   const before = current.values[key];
@@ -71,6 +86,7 @@ export function savePreference(key: string, value: string | null): Promise<void>
     if (!response.ok) throw await saveError(response);
     const saved = await response.json() as Preferences;
     if (current) current.revision = saved.revision;
+    preferenceSaved();
   }).catch(error => {
     if (current && current.values[key] === (value ?? undefined)) {
       if (before === undefined) delete current.values[key]; else current.values[key] = before;
@@ -79,7 +95,7 @@ export function savePreference(key: string, value: string | null): Promise<void>
     throw error;
   });
   pending = operation.catch((error: unknown) => {
-    window.dispatchEvent(new CustomEvent('studio-preference-error', { detail: errorMessage(error) }));
+    reportPreferenceError(error);
   });
   return operation;
 }
@@ -108,6 +124,7 @@ export function writeLibraryPreference(key:string,value:string):Promise<void> {
       if(!response.ok)throw await saveError(response);
       const saved=await response.json() as Preferences;
       if(current){current.revision=saved.revision;current.values[key]=saved.values[key];}else current=saved;
+      preferenceSaved();
       return;
     }
     throw new PreferenceSaveError(message('preferences.saveConflict'), true);

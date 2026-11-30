@@ -23,13 +23,28 @@ import {usePreference} from '../../adapters/studio-preferences';
 import {normalizeKanaHighlight, defaultKanaHighlight} from './kana-highlight';
 import {readColumnPreferences, COLUMN_STORAGE, COLUMN_DEFAULTS} from './column-preferences';
 import {formatMessage} from '../../i18n';
+import {type PreferenceFailure} from '../../adapters/preferences';
+import {useMessageText} from '../../shared/useMessageText';
 import {errorMessage} from '../../domain/messages';
 import styles from './studio-settings.module.css';
 
 export function StudioSettings({close, amll, locked=false, initial='appearance'}:{close:()=>void; amll?:ReactNode; locked?:boolean; initial?:string}) {
   const {t}=useTranslation();
-  const [saveError,setSaveError]=useState('');
-  useEffect(()=>{const failed=(event:Event)=>setSaveError(formatMessage((event as CustomEvent).detail));window.addEventListener('studio-preference-error',failed);return()=>window.removeEventListener('studio-preference-error',failed);},[]);
+  const [saveError,setSaveError]=useMessageText('');
+  useEffect(() => {
+    // Capture claims the error before the application listener sees it.
+    const failed = (event: Event) => {
+      event.preventDefault();
+      setSaveError((event as CustomEvent<PreferenceFailure>).detail.text);
+    };
+    const clear = () => setSaveError('');
+    window.addEventListener('studio-preference-error', failed, {capture: true});
+    window.addEventListener('studio-preference-saved', clear);
+    return () => {
+      window.removeEventListener('studio-preference-error', failed, {capture: true});
+      window.removeEventListener('studio-preference-saved', clear);
+    };
+  }, []);
   const [autoExpand,setAutoExpand]=useTimelineAutoExpand();
   const [spectrumHeight,setSpectrumHeight]=useSpectrumHeight();
   const [heightDraft,setHeightDraft]=useState(String(spectrumHeight));
