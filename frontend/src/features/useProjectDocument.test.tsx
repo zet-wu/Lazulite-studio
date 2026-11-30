@@ -20,6 +20,8 @@ vi.mock("../adapters/recovery", () => ({
   createRecoveryAdapter: () => recovery,
 }));
 
+beforeEach(() => { recovery.readCheckpoint.mockResolvedValue(null); });
+
 const XML =
   '<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p xml:id="a" begin="0s" end="1s">A</p></div></body></tt>';
 const hook = () =>

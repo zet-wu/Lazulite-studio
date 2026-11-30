@@ -23,6 +23,8 @@ type Load = () => Promise<{
   document: ProjectSnapshot;
   source_asset_id: string | null;
 }>;
+type RecoveryState = { available: boolean; baseRevision?: string };
+
 export function useProjectDocument(
   projectId: string,
   initialSnapshot: ProjectSnapshot,
@@ -66,10 +68,13 @@ export function useProjectDocument(
   const selfCommittedRevisions = useRef(new Set<string>([initialRevision]));
   const pendingExternalCheck = useRef<string | null>(null);
   const syncInFlight = useRef(false);
-  const [recovery, setRecovery] = useState<{
-    available: boolean;
-    baseRevision?: string;
-  }>({ available: false });
+  const [recovery, setRecoveryState] = useState<RecoveryState>({ available: false });
+  const recoveryRef = useRef(recovery);
+  const recoveryReadyRef = useRef<Promise<void>>(Promise.resolve());
+  const setRecovery = useCallback((next: RecoveryState) => {
+    recoveryRef.current = next;
+    setRecoveryState(next);
+  }, []);
   const sequence = useRef(0);
   const inFlight = useRef(false);
   const pending = useRef<{
@@ -275,8 +280,10 @@ export function useProjectDocument(
     syncInFlight.current = true;
     try {
       const envelope = await loadDocument();
+      // Early SSE/focus events must wait for the initial IndexedDB decision.
+      await recoveryReadyRef.current;
       if (
-        deletedRef.current ||
+        !mountedRef.current || deletedRef.current ||
         selfCommittedRevisions.current.has(envelope.revision) ||
         envelope.revision === revisionRef.current
       ) {
@@ -287,7 +294,7 @@ export function useProjectDocument(
         return;
       }
       const hasLocalChanges =
-        dirtyRef.current ||
+        recoveryRef.current.available || dirtyRef.current ||
         sequence.current !== savedSequence.current ||
         !!pending.current ||
         inFlight.current;
@@ -403,32 +410,30 @@ export function useProjectDocument(
   }, [projectId, revision]);
   useEffect(() => {
     let active = true;
-    void createRecoveryAdapter()
-      .readCheckpoint(projectId)
-      .then((record) => {
-        if (active && record)
-          setRecovery({ available: true, baseRevision: record.baseRevision });
-      })
-      .catch((caught) => {
-        if (active)
-          setError(
-            errorMessage(caught),
-          );
-      });
+    const ready = enqueueRecovery(async () => {
+      const record = await createRecoveryAdapter().readCheckpoint(projectId);
+      if (active) setRecovery(record ? { available: true, baseRevision: record.baseRevision } : { available: false });
+    });
+    recoveryReadyRef.current = ready;
+    // Keep the rejection on ready so automatic sync also waits for a successful probe.
+    void ready.catch(caught => {
+      if (active) setError(errorMessage(caught));
+    });
     return () => {
       active = false;
     };
-  }, [projectId]);
+  }, [enqueueRecovery, projectId, setError, setRecovery]);
   const discardRecovery = useCallback(async () => {
     cancelPendingCheckpoint();
     await enqueueRecovery(() => createRecoveryAdapter().clear(projectId));
     setRecovery({ available: false });
-  }, [cancelPendingCheckpoint, enqueueRecovery, projectId]);
+    if (externalUpdate) await syncExternalRevision(externalUpdate.revision);
+  }, [cancelPendingCheckpoint, enqueueRecovery, externalUpdate, projectId, setRecovery, syncExternalRevision]);
   const restore = useCallback(async () => {
     const ok = await recover();
     if (ok) setRecovery({ available: false });
     return ok;
-  }, [recover]);
+  }, [recover, setRecovery]);
   useEffect(() => listenProjectDeletion(projectId, () => {
     deletedRef.current = true; setDeleted(true);
   }), [projectId]);
