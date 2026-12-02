@@ -202,7 +202,7 @@ function createAlignmentServerMock() {
             { object_id: 'r1', word_id: 'w1', line_id: lineId, kind: 'ruby', target_ids: ['u1'] },
             { object_id: 'r2', word_id: 'w1', line_id: lineId, kind: 'ruby', target_ids: ['u2'] },
           ],
-          acoustics: {
+          acoustics: {backingAnalysisId:null,backingSegments:[],
             analysisId: 'vocal-1',
             segments: [{ id: 'seg-1', beginMs: 400, endMs: 1600, confidence: 0.9 }],
           },

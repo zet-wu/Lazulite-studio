@@ -219,7 +219,7 @@ describe('Milestone 3 tools: metadata, singers, search, fetch, embedded, import'
   it('searches online sources, auto-resolves QQ mid on fetch, reads embedded, and imports with mode safety', async () => {
     const registry = createToolRegistry();
     const initial = createProjectDocument(createLyricDocument(''));
-    initial.acoustics = { analysisId: 'ana-keep', segments: [{ id: 's1', beginMs: 0, endMs: 1000 }] };
+    initial.acoustics = {backingAnalysisId:null,backingSegments:[], analysisId: 'ana-keep', segments: [{ id: 's1', beginMs: 0, endMs: 1000 }] };
     const state = createStatefulServerClient(initial);
 
     const search = (await registry.call(

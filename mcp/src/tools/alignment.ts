@@ -136,6 +136,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
     inputSchema: {
       project_id: z.string().min(1).describe('Target project ID.'),
       model_id: z.string().min(1).describe('Alignment model ID returned by list_alignment_models.'),
+      vocal_result_id: id().optional().describe('Explicit ready vocal or backing result for this source; preserves saved acoustic slots.'),
       ...scopeSchema(),
       revision: z
         .string()
@@ -149,7 +150,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       strip_tone_digits: z.boolean().default(false).describe('Strip tone digits from pinyin/romanized tokens.'),
     },
     execute: async (
-      { project_id, model_id, revision, convert_particles, latin_normalize, strip_tone_digits, detail, line_ids, ...selection },
+      { project_id, model_id, revision, convert_particles, latin_normalize, strip_tone_digits, detail, line_ids, vocal_result_id, ...selection },
       { client },
     ) => {
       const targetRevision = revision ?? (await client.getDocumentEnvelope(project_id)).revision;
@@ -159,6 +160,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
         latin_normalize,
         strip_tone_digits,
         ...scope,
+        ...(vocal_result_id ? {vocal_result_id} : {}),
       });
       const { inputs = [], ...counts } = summary;
       let allowed: Set<string> | undefined;
@@ -170,7 +172,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
         allowed = new Set(doc.lyrics.lines.filter(line => line_ids.includes(line.id)).flatMap(line => line.words.flatMap(word => [word.id, ...word.rubyUnits.map(unit => unit.id)])));
       }
       const issues = inputs.filter(input => input.problem || input.unknown_characters?.length);
-      return { project_id, revision: targetRevision, model_id, ...scope, ...counts,
+      return { project_id, revision: targetRevision, model_id, ...scope, ...counts, ...(vocal_result_id ? {vocal_result_id} : {}),
         ...(scope.scope_ids ? {envelope_ms, ...(warnings.length ? {warnings} : {})} : {}),
         ...(detail === 'summary' ? { issues: issues.map(({ object_id, problem, unknown_characters }) => ({ object_id, problem, unknown_characters })) }
           : { inputs: (detail === 'full' ? inputs : issues).filter(input => !allowed || allowed.has(input.object_id)) }),
@@ -206,6 +208,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       strip_tone_digits: z.boolean().default(false),
       audio_source: z.enum(['vocals','original']).default('vocals').describe('Audio waveform source; original with crop_vocals=false skips separation.'),
       crop_vocals: z.boolean().default(true).describe('Intersect the selected envelope with vocal analysis segments.'),
+      vocal_result_id: id().optional().describe('Explicit ready vocal or backing result for this source; preserves saved acoustic slots.'),
       ...scopeSchema(),
       use_hints: z.boolean().default(false),
       line_blank: z.boolean().default(false),
@@ -217,6 +220,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       gap_threshold_ms: z.number().int().min(1).default(500),
     },
     execute: async (args, { client }) => {
+      if (args.vocal_result_id && args.audio_source !== 'vocals') invalid('vocal_result_id requires audio_source=vocals.');
       const targetRevision = args.revision ?? (await client.getDocumentEnvelope(args.project_id)).revision;
       const { options: scope } = await resolveScope(client,args.project_id,targetRevision,args);
       let modelPreview = args.model_preview;
@@ -233,6 +237,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
           latin_normalize: args.latin_normalize,
           strip_tone_digits: args.strip_tone_digits,
           ...scope,
+          ...(args.vocal_result_id ? {vocal_result_id:args.vocal_result_id} : {}),
         });
         if (!summary.emitting_count) {
           throw toolError(
@@ -267,6 +272,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
 
       const options: AlignmentOptions = {
         audio_source:args.audio_source, crop_vocals:args.crop_vocals,...scope,
+        ...(args.vocal_result_id ? {vocal_result_id:args.vocal_result_id} : {}),
         convert_particles: args.convert_particles,
         latin_normalize: args.latin_normalize,
         strip_tone_digits: args.strip_tone_digits,

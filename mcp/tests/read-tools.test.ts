@@ -47,7 +47,7 @@ function buildFixtureSnapshot() {
   project.lineOrder = ['line-1', 'line-1-bg', 'line-2'];
   project.editing.skippedAlignmentLineIds = ['line-1-bg'];
   project.editing.emptyBeats = { 'r-1': { kind: 'ruby', count: 1 } };
-  project.acoustics = { analysisId: 'ana-1', segments: [{ id: 'seg-1', beginMs: 900, endMs: 5100 }] };
+  project.acoustics = {backingAnalysisId:null,backingSegments:[], analysisId: 'ana-1', segments: [{ id: 'seg-1', beginMs: 900, endMs: 5100 }] };
   return serializeProject(project);
 }
 

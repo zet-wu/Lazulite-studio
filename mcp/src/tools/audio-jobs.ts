@@ -17,6 +17,7 @@ const projectPath = (projectId: string) => `/projects/${encodeURIComponent(proje
 type VocalResult = {
   id: string; source_asset_id: string; duration_ms: number; status: string; audio_state: string; audio_id: string;
   model_name?: string; model?: string | { name?: string; model_name?: string; model?: string };
+  track_role?: 'vocal'|'backing'; backing_config?: {lead_model:string;vocal_model:string;stft_mid:boolean;mid_weight:number};
   segments?: unknown[]; created_at?: string;
 };
 function post(body: unknown, key?: string): RequestInit { return { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) }, body: JSON.stringify(body) }; }
@@ -32,7 +33,7 @@ async function fetchExcerpt(args:ExcerptArgs,client:StudioClient,maxWindow:numbe
       if (args.source === 'vocal') {
         const { items } = await client.json<{ items: VocalResult[] }>(`${projectPath(args.project_id)}/vocals`);
         const selectedId = args.vocal_result_id ?? snapshot?.acoustics.analysisId;
-        const result = items.find(item => (!selectedId || item.id === selectedId) && item.source_asset_id === project.asset!.id && item.audio_state === 'current' && ['ready','separated'].includes(item.status));
+        const result = items.find(item => (selectedId ? item.id === selectedId : item.track_role !== 'backing') && item.source_asset_id === project.asset!.id && item.audio_state === 'current' && ['ready','separated'].includes(item.status));
         if (!result) invalid('No available vocal result for the current source. Separate vocals first or request source=original.');
         resultId = result.id; resultStatus = result.status; duration = result.duration_ms;
       }
@@ -73,6 +74,9 @@ function alignmentModelName(job: StudioJob, result: AlignmentResult): string | n
   const backend = (result.alignment as { execution?: { backend?: { model_name?: string } } }).execution?.backend;
   return model?.alignment?.name ?? model?.alignment?.id ?? backend?.model_name ?? null;
 }
+function visualDocument(doc:ProjectDocument, resultId:string|undefined):ProjectDocument {
+  return resultId && resultId===doc.acoustics.backingAnalysisId ? {...doc,acoustics:{...doc.acoustics,analysisId:resultId,segments:doc.acoustics.backingSegments}} : doc;
+}
 export function registerAudioJobTools(registry: ToolRegistry) {
   registry.register({ name: 'list_vocal_models', description: 'List installed vocal separation models, availability, selected model and usable devices from the desktop backend catalog. Use the returned ID as start_vocal_separation.model_id.', annotations: read,
     inputSchema: { refresh: z.boolean().default(false) }, execute: async ({ refresh }, { client }) => client.json(`/vocal-models?refresh=${refresh}`),
@@ -84,13 +88,15 @@ export function registerAudioJobTools(registry: ToolRegistry) {
         client.json<{ items: VocalResult[] }>(`${projectPath(project_id)}/vocals`),
         client.getDocumentEnvelope(project_id),
       ]);
-      const activeId = parseProject(envelope.document).acoustics.analysisId;
+      const acoustics = parseProject(envelope.document).acoustics;
+      const activeId = acoustics.analysisId;
       return { ...results, items: results.items.map(item => {
         const is_active_in_project = item.id === activeId;
-        if (detail === 'full') return { ...item, is_active_in_project };
+        const role = {track_role:item.track_role ?? 'vocal',backing_config:item.backing_config ?? null,is_active_backing_in_project:item.id===acoustics.backingAnalysisId};
+        if (detail === 'full') return { ...item, ...role, is_active_in_project };
         return {
           id: item.id, source_asset_id: item.source_asset_id, status: item.status,
-          audio_id: item.audio_id, audio_state: item.audio_state, is_active_in_project,
+          audio_id: item.audio_id, audio_state: item.audio_state, is_active_in_project, ...role,
           duration_ms: item.duration_ms,
           model_name: item.model_name ?? (typeof item.model === 'string' ? item.model : item.model?.name ?? item.model?.model_name ?? item.model?.model ?? null),
           segment_count: Array.isArray(item.segments) ? item.segments.length : 0,
@@ -99,11 +105,11 @@ export function registerAudioJobTools(registry: ToolRegistry) {
       }) };
     },
   });
-  registry.register({ name: 'start_vocal_separation', description: 'Start independent vocal separation using optional model_id (demucs or bs-karaoke), otherwise the desktop preference. Explicit model selection only reuses results from the same model. Reuses existing audio unless force_separation=true. Use demucs for speed or ready bs-karaoke for strong lead/backing overlap. Returns a background job immediately; poll status, then list_vocal_results(detail=full) and edit_acoustics(analysis_id,replace_segments) to select it before alignment. A busy queue is retryable.', annotations: write,
-    inputSchema: { project_id: id(), force_separation: z.boolean().default(false), model_id: z.enum(['demucs','bs-karaoke']).optional(), idempotency_key: id().optional() },
-    execute: async ({ project_id, force_separation, model_id, idempotency_key }, { client }) => {
+  registry.register({ name: 'start_vocal_separation', description: 'Start independent vocal separation using optional model_id (demucs or bs-karaoke), otherwise the desktop preference. Explicit model selection only reuses results from the same model. Reuses existing audio unless force_separation=true. Use demucs for speed or ready bs-karaoke for strong lead/backing overlap. Returns a background job immediately; poll status, then list_vocal_results(detail=full) and edit_acoustics(analysis_id,replace_segments) to select it before alignment. Set extract_backing=true for reverse lead→karaoke→vocal cascade; backing_stft_mid/weight reuse raw backing audio. Adopt backing with edit_acoustics(track=backing), and pass its vocal_result_id explicitly for local alignment. A busy queue is retryable.', annotations: write,
+    inputSchema: { project_id: id(), force_separation: z.boolean().default(false), model_id: z.enum(['demucs','bs-karaoke']).optional(), extract_backing:z.boolean().default(false),backing_lead_model:z.enum(['bs-karaoke','demucs']).default('bs-karaoke'),backing_vocal_model:z.enum(['demucs','bs-karaoke']).default('demucs'),backing_stft_mid:z.boolean().default(true),backing_mid_weight:z.number().finite().min(0).max(3).default(1), idempotency_key: id().optional() },
+    execute: async ({ project_id, force_separation, model_id, idempotency_key, ...backing }, { client }) => {
       const project = await client.getProject(project_id); if (!project.asset) invalid('Upload source audio before separating vocals.');
-      try { return jobSummary(await client.json<StudioJob>(`${projectPath(project_id)}/jobs/vocal`, post({ params: { asset_id: project.asset.id, force_separation, ...(model_id ? { model_id } : {}) } }, idempotency_key))); }
+      try { return jobSummary(await client.json<StudioJob>(`${projectPath(project_id)}/jobs/vocal`, post({ params: { asset_id: project.asset.id, force_separation, ...backing, ...(model_id ? { model_id } : {}) } }, idempotency_key))); }
       catch (error) { if (error instanceof StudioHttpError && error.status === 409) { const jobs = await client.listJobs(project_id); const active = jobs.items.find(job => ['queued','running','cancel_requested'].includes(job.status)); if (active) throw new StudioHttpError(409, { code: 'job_slot_busy', message: `Wait for or cancel active job ${active.id} before starting separation.`, retryable: true, params: { active_job_id: active.id } }); } throw error; }
     },
   });
@@ -119,39 +125,45 @@ export function registerAudioJobTools(registry: ToolRegistry) {
     inputSchema: { job_id: id(), state: z.enum(['applied','dismissed']) }, execute: async ({ job_id, state }, { client }) => jobSummary(await client.acknowledgeJob(job_id, state)),
   });
   registry.register({ name: 'get_acoustics', description: 'Read saved vocal acoustic segments, silent gaps, and optionally bounded downsampled energy. Gaps indicate model segmentation and need listening review.', annotations: read,
-    inputSchema: { project_id: id(), start_ms: z.number().int().nonnegative().optional(), end_ms: z.number().int().positive().optional(), include_energy: z.boolean().default(false), vocal_result_id: id().optional(), energy_buckets: z.number().int().positive().max(500).default(100) },
+    inputSchema: { project_id: id(), track:z.enum(['vocal','backing']).default('vocal'), start_ms: z.number().int().nonnegative().optional(), end_ms: z.number().int().positive().optional(), include_energy: z.boolean().default(false), vocal_result_id: id().optional(), energy_buckets: z.number().int().positive().max(500).default(100) },
     execute: async (args, { client }) => {
       const [envelope, project] = await Promise.all([client.getDocumentEnvelope(args.project_id), client.getProject(args.project_id)]), doc = parseProject(envelope.document);
+      const selectedSegments = args.track === 'backing' ? doc.acoustics.backingSegments : doc.acoustics.segments;
+      const selectedId = args.track === 'backing' ? doc.acoustics.backingAnalysisId : doc.acoustics.analysisId;
       const duration = project.asset?.source_duration_ms ?? project.asset?.duration_ms ?? null;
-      const start = args.start_ms ?? 0, end = args.end_ms ?? duration ?? Math.max(0,...doc.acoustics.segments.map(s => s.endMs));
+      const start = args.start_ms ?? 0, end = args.end_ms ?? duration ?? Math.max(0,...selectedSegments.map(s => s.endMs));
       if (end < start || args.end_ms !== undefined && end <= start || duration !== null && end > duration) invalid('Acoustic time window is outside the source audio.');
-      const segments = doc.acoustics.segments.filter(s => s.endMs > start && s.beginMs < end).map(s => ({ segment_id: s.id, begin_ms: s.beginMs, end_ms: s.endMs }));
+      const segments = selectedSegments.filter(s => s.endMs > start && s.beginMs < end).map(s => ({ segment_id: s.id, begin_ms: s.beginMs, end_ms: s.endMs }));
       const gaps: { begin_ms: number; end_ms: number; duration_ms: number }[] = []; let cursor = start;
       for (const s of [...segments].sort((a,b) => a.begin_ms - b.begin_ms)) { const begin = Math.max(start, s.begin_ms); if (begin > cursor) gaps.push({ begin_ms: cursor, end_ms: begin, duration_ms: begin-cursor }); cursor = Math.max(cursor, Math.min(end,s.end_ms)); }
       if (end > cursor) gaps.push({ begin_ms: cursor, end_ms: end, duration_ms: end-cursor });
       let energy: unknown;
       if (args.include_energy) {
-        const resultId = args.vocal_result_id ?? doc.acoustics.analysisId; if (!resultId) invalid('No acoustic analysis; separate/analyze vocals first.');
+        const resultId = args.vocal_result_id ?? selectedId; if (!resultId) invalid('No acoustic analysis; separate/analyze vocals first.');
         if (end <= start) invalid('Energy requires a positive audio window.');
         energy = await client.json(`${projectPath(args.project_id)}/vocals/${encodeURIComponent(resultId)}/energy?${new URLSearchParams({ start_ms: String(start), end_ms: String(end), buckets: String(args.energy_buckets) })}`);
       }
-      return { revision: envelope.revision, analysis_id: doc.acoustics.analysisId, duration_ms: duration, range_ms: [start,end], segments, gaps, gap_count: gaps.length, total_gap_ms: gaps.reduce((n,gap) => n+gap.duration_ms,0), ...(energy !== undefined ? { energy } : {}) };
+      return { revision: envelope.revision, analysis_id: selectedId, track:args.track, backing_analysis_id:doc.acoustics.backingAnalysisId, backing_segments:doc.acoustics.backingSegments.filter(s=>s.endMs>start&&s.beginMs<end).map(s=>({segment_id:s.id,begin_ms:s.beginMs,end_ms:s.endMs})), duration_ms: duration, range_ms: [start,end], segments, gaps, gap_count: gaps.length, total_gap_ms: gaps.reduce((n,gap) => n+gap.duration_ms,0), ...(energy !== undefined ? { energy } : {}) };
     },
   });
-  registry.register({name:'edit_acoustics',description:'Atomically insert/update/delete/replace saved acoustic segments using shared project commands and If-Match CAS. Times must be within source audio and segments must not overlap. Optional analysis_id selects or clears a vocal result binding; omit to preserve it. Adopt a ready result using list_vocal_results(detail=full) then replace_segments plus analysis_id; the backend verifies its source at CAS save.',annotations:write,
-    inputSchema:{...writeSchema(),analysis_id:id().nullable().optional(),operations:z.array(z.discriminatedUnion('op',[
+  registry.register({name:'edit_acoustics',description:'Atomically insert/update/delete/replace saved acoustic segments using shared project commands and If-Match CAS. Times must be within source audio and segments must not overlap. track=backing edits the independent backing slot; backing_analysis_id/backing_segments also target that slot. Optional analysis_id selects or clears the selected track binding; omit to preserve it. Adopt a ready result using list_vocal_results(detail=full) then replace_segments plus analysis_id; the backend verifies its source at CAS save.',annotations:write,
+    inputSchema:{...writeSchema(),track:z.enum(['vocal','backing']).default('vocal'),backing_analysis_id:id().nullable().optional(),backing_segments:z.array(z.object({id:id().optional(),begin_ms:z.number().int().nonnegative(),end_ms:z.number().int().positive()})).optional(),analysis_id:id().nullable().optional(),operations:z.array(z.discriminatedUnion('op',[
       z.object({op:z.literal('insert_segment'),begin_ms:z.number().int().nonnegative(),end_ms:z.number().int().positive(),client_ref:id().optional()}),
       z.object({op:z.literal('update_segment'),segment_id:id(),begin_ms:z.number().int().nonnegative().optional(),end_ms:z.number().int().positive().optional()}),
       z.object({op:z.literal('delete_segment'),segment_id:id()}),
       z.object({op:z.literal('replace_segments'),segments:z.array(z.object({id:id().optional(),begin_ms:z.number().int().nonnegative(),end_ms:z.number().int().positive()}))}),
-    ])).min(1)},
+    ])).default([])},
     execute:async(args,{client})=>{
+      const backing=args.track==='backing'||args.backing_analysis_id!==undefined||args.backing_segments!==undefined;
+      if(!args.operations.length&&args.backing_segments===undefined&&args.analysis_id===undefined&&args.backing_analysis_id===undefined)invalid('Provide operations or an analysis binding.');
+      if(args.analysis_id!==undefined&&args.backing_analysis_id!==undefined)invalid('Provide only one analysis binding.');
+      const operations=args.backing_segments ? [{op:'replace_segments' as const,segments:args.backing_segments},...args.operations] : args.operations;
       const project=await client.getProject(args.project_id),duration=project.asset?.source_duration_ms??project.asset?.duration_ms;
       if(duration===undefined||duration===null)invalid('Source audio duration is required to edit acoustic segments.');
       return mutateProjectDocument(client,args.project_id,{expectedRevision:args.expected_revision,idempotencyKey:args.idempotency_key},(doc,envelope)=>{
         if(envelope.source_asset_id!==project.asset!.id) throw new StudioHttpError(409,{code:'source_asset_changed',message:'Source audio changed while reading its duration; reload before editing acoustic segments.',retryable:false});
-        let segments=doc.acoustics.segments.map(segment=>({...segment}));const refs:Record<string,string>=Object.create(null);
-        args.operations.forEach((op,index)=>withOperationContext(op,index,envelope.revision,()=>{
+        let segments=(backing?doc.acoustics.backingSegments:doc.acoustics.segments).map(segment=>({...segment}));const refs:Record<string,string>=Object.create(null);
+        operations.forEach((op,index)=>withOperationContext(op,index,envelope.revision,()=>{
           if(op.op==='replace_segments')segments=op.segments.map(segment=>({id:segment.id??crypto.randomUUID(),beginMs:segment.begin_ms,endMs:segment.end_ms}));
           else if(op.op==='insert_segment'){const segment={id:crypto.randomUUID(),beginMs:op.begin_ms,endMs:op.end_ms};remember(refs,op.client_ref,segment.id);segments.push(segment);}
           else {
@@ -163,9 +175,10 @@ export function registerAudioJobTools(registry: ToolRegistry) {
         validateSegments(segments);
         const sorted=[...segments].sort((a,b)=>a.beginMs-b.beginMs);
         if(sorted.some((segment,index)=>segment.endMs>duration||index>0&&sorted[index-1].endMs>segment.beginMs))invalid('Acoustic segments must stay within source duration and must not overlap.');
-        const acoustics={analysisId:args.analysis_id===undefined?doc.acoustics.analysisId:args.analysis_id,segments};
+        const analysisId=args.backing_analysis_id!==undefined?args.backing_analysis_id:args.analysis_id;
+        const acoustics={...doc.acoustics,...(backing?{backingAnalysisId:analysisId===undefined?doc.acoustics.backingAnalysisId:analysisId,backingSegments:segments}:{analysisId:analysisId===undefined?doc.acoustics.analysisId:analysisId,segments})};
         const next=JSON.stringify(acoustics)===JSON.stringify(doc.acoustics)?doc:executeProjectCommand(createProjectEditorState(doc),{type:'acoustics',acoustics}).present;
-        return {nextDoc:next,summary:{created_refs:refs,segment_count:segments.length,operations_applied:args.operations.length}};
+        return {nextDoc:next,summary:{created_refs:refs,segment_count:segments.length,operations_applied:operations.length,track:backing?'backing':'vocal'}};
       });
     },
   });
@@ -175,7 +188,7 @@ export function registerAudioJobTools(registry: ToolRegistry) {
       const envelope=await client.getDocumentEnvelope(args.project_id),doc=parseProject(envelope.document);
       const {bytes,actual,resultId,resultStatus}=await fetchExcerpt(args,client,15000,doc,envelope.source_asset_id);
       const energyResult=await fetchVisualEnergy(client,args.project_id,args.source,resultId,resultStatus,actual);
-      const {png,energy,...metadata}=renderTimelineVisual(bytes,doc,actual,energyResult.data);
+      const {png,energy,...metadata}=renderTimelineVisual(bytes,visualDocument(doc,resultId),actual,energyResult.data);
       const energyMeta={...energy,vocal_result_id:energyResult.vocal_result_id,...(!energy.included&&energyResult.reason?{reason:energyResult.reason}:{})};
       return contentPayload([{type:'text',text:JSON.stringify({project_id:args.project_id,revision:envelope.revision,source:args.source,vocal_result_id:resultId??null,actual_range_ms:actual,duration_ms:actual[1]-actual[0],energy:energyMeta,...metadata})},{type:'image',data:png.toString('base64'),mimeType:'image/png'}]);
     },
@@ -244,6 +257,7 @@ export function registerAudioJobTools(registry: ToolRegistry) {
           job_id:job.id,
           model:modelName,
           audio_source:job.request.audio_source??'vocals',
+          vocal_result_id:job.request.vocal_result_id??null,
           crop_vocals:job.request.crop_vocals??true,
           smart_extend:Boolean(job.request.smart_extend),
           clear_unmatched:clearUnmatched,
@@ -263,13 +277,13 @@ export function registerAudioJobTools(registry: ToolRegistry) {
           merged_gaps:merged.mergedGaps,
         });
       }
-      const comparedConditionKeys=['model','audio_source','crop_vocals','smart_extend','clear_unmatched','merge_short_gaps','gap_threshold_ms','use_hints','convert_particles','latin_normalize','strip_tone_digits','scope_kind','scope_unit_count','acoustics_updated'] as const;
+      const comparedConditionKeys=['model','audio_source','vocal_result_id','crop_vocals','smart_extend','clear_unmatched','merge_short_gaps','gap_threshold_ms','use_hints','convert_particles','latin_normalize','strip_tone_digits','scope_kind','scope_unit_count','acoustics_updated'] as const;
       const condition_differences=conditions.length===2
         ? comparedConditionKeys.filter(key=>JSON.stringify(conditions[0][key])!==JSON.stringify(conditions[1][key]))
         : [];
       const {bytes,actual,resultId,resultStatus}=await fetchExcerpt(args,client,15000,doc,envelope.source_asset_id);
       const energyResult=await fetchVisualEnergy(client,args.project_id,args.source,resultId,resultStatus,actual);
-      const {png,energy,...visual}=renderComparisonVisual(bytes,doc,candidates,actual,{energy:energyResult.data,divergenceThresholdMs:args.divergence_threshold_ms});
+      const {png,energy,...visual}=renderComparisonVisual(bytes,visualDocument(doc,resultId),candidates,actual,{energy:energyResult.data,divergenceThresholdMs:args.divergence_threshold_ms});
       const energyMeta={...energy,vocal_result_id:energyResult.vocal_result_id,...(!energy.included&&energyResult.reason?{reason:energyResult.reason}:{})};
       return contentPayload([
         {type:'text',text:JSON.stringify({

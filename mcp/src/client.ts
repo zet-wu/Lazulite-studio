@@ -118,6 +118,7 @@ export type AlignmentPreviewSummary = {
 };
 
 export type AlignmentOptions = {
+  vocal_result_id?: string;
   audio_source: 'vocals' | 'original';
   crop_vocals: boolean;
   scope_ids: string[] | null;
@@ -555,7 +556,7 @@ export class StudioClient {
     projectId: string,
     revision: string,
     model: string,
-    options: Pick<AlignmentOptions, 'convert_particles' | 'latin_normalize' | 'strip_tone_digits'> & {scope_ids?:string[]|null;scope_envelope_ids?:string[]|null},
+    options: Pick<AlignmentOptions, 'convert_particles' | 'latin_normalize' | 'strip_tone_digits'> & {scope_ids?:string[]|null;scope_envelope_ids?:string[]|null;vocal_result_id?:string},
   ): Promise<AlignmentPreviewSummary> {
     const query = new URLSearchParams({
       revision,
@@ -564,6 +565,7 @@ export class StudioClient {
       latin_normalize: String(options.latin_normalize),
       strip_tone_digits: String(options.strip_tone_digits),
     });
+    if (options.vocal_result_id) query.set('vocal_result_id',options.vocal_result_id);
     for (const id of options.scope_ids ?? []) query.append('scope_ids',id);
     for (const id of options.scope_envelope_ids ?? []) query.append('scope_envelope_ids',id);
     return this.json(`/projects/${encodeURIComponent(projectId)}/alignment-preview?${query.toString()}`);

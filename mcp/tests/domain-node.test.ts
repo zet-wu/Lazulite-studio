@@ -143,7 +143,7 @@ describe('Node 22 domain and adapter compatibility with @xmldom/xmldom', () => {
         { object_id: 'r-1', word_id: 'w-1', line_id: 'line-1', kind: 'ruby', target_ids: ['u1'] },
         { object_id: 'r-2', word_id: 'w-1', line_id: 'line-1', kind: 'ruby', target_ids: ['u2'] },
       ],
-      acoustics: { analysisId: 'ana-1', segments: [{ id: 's1', beginMs: 900, endMs: 2000 }] },
+      acoustics: {backingAnalysisId:null,backingSegments:[], analysisId: 'ana-1', segments: [{ id: 's1', beginMs: 900, endMs: 2000 }] },
     }, 5000, false, 500);
 
     expect(merged.mergedGaps).toBe(1);

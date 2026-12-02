@@ -32,7 +32,7 @@ function decodePngPixels(bytes:Buffer){
 }
 function fixture(audio=wav(),options:{short?:boolean;vocalStatus?:string;actualRange?:[number,number];jobs?:Record<string,{job:Record<string,unknown>;result?:Record<string,unknown>}>}={}){
  const doc=createProjectDocument();doc.lyrics.lines=[{...createLine('','l'),beginMs:1000,endMs:options.short?2000:20000,words:[{...createWord('愛','w'),beginMs:1000,endMs:1800,rubyUnits:[{id:'r1',reading:'あ',beginMs:1000,endMs:1400},{id:'r2',reading:'い',beginMs:1420,endMs:1800}]},{...createWord('love','western'),beginMs:1800,endMs:2000}]}];
- doc.acoustics={analysisId:'selected',segments:[{id:'s',beginMs:900,endMs:1900}]};
+ doc.acoustics={backingAnalysisId:null,backingSegments:[],analysisId:'selected',segments:[{id:'s',beginMs:900,endMs:1900}]};
  const urls:URL[]=[];
  const f=projectFixture(doc,url=>{
   urls.push(url);

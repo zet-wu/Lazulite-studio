@@ -10,7 +10,7 @@ import type { McpToolPayload } from '../src/tools/registry';
 
 it('summarizes vocal results and distinguishes available audio from project selection', async () => {
   const doc = createProjectDocument(); doc.acoustics.analysisId = 'selected';
-  const base = { source_asset_id: 'a', duration_ms: 1000, status: 'ready', audio_id: 'audio', audio_state: 'current' };
+  const base = { track_role:'vocal',backing_config:null,is_active_backing_in_project:false,source_asset_id: 'a', duration_ms: 1000, status: 'ready', audio_id: 'audio', audio_state: 'current' };
   const items = [
     { ...base, id: 'selected', model: { model: 'BS Karaoke', config: { device: 'cuda' }, configuration_yaml: 'large config' }, segments: [{ id: 's1' }, { id: 's2' }], created_at: '2026-11-23' },
     { ...base, id: 'available', model: 'htdemucs' },
@@ -57,7 +57,7 @@ it('passes CPU retry rejection details through the MCP transport', async () => {
 });
 
 it('reads acoustic segments/gaps and bounded energy from the selected analysis', async () => {
-  const doc = createProjectDocument(); doc.acoustics = { analysisId: 'v', segments: [{ id: 's1', beginMs: 100, endMs: 500 }, { id: 's2', beginMs: 1200, endMs: 1500 }] };
+  const doc = createProjectDocument(); doc.acoustics = {backingAnalysisId:null,backingSegments:[], analysisId: 'v', segments: [{ id: 's1', beginMs: 100, endMs: 500 }, { id: 's2', beginMs: 1200, endMs: 1500 }] };
   const f = projectFixture(doc, url => {
     if (url.pathname.endsWith('/energy')) { expect(url.searchParams.get('buckets')).toBe('100'); return Response.json({ start_ms: 0, step_ms: 20, values: [0,1] }); }
     return Response.json({ asset: { duration_ms: 2000, source_duration_ms: 2000 } });
@@ -87,10 +87,10 @@ it('adapts job management calls with bound revision, idempotency and filtered hi
   const registry = createToolRegistry();
   expect(await registry.call('list_jobs', { project_id: 'p', kind: 'vocal' }, { client })).toMatchObject({ items: [{ job_id: 'j', reused_vocal: true }] });
   await registry.call('start_vocal_separation', { project_id: 'p', force_separation: true, idempotency_key: 'separate' }, { client });
-  expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({ params: { asset_id: 'a', force_separation: true } });
+  expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({ params: { asset_id: 'a', force_separation: true,extract_backing:false,backing_lead_model:'bs-karaoke',backing_vocal_model:'demucs',backing_stft_mid:true,backing_mid_weight:1 } });
   expect(new Headers(calls.at(-1)?.init?.headers).get('Idempotency-Key')).toBe('separate');
   await registry.call('start_vocal_separation', { project_id:'p', model_id:'bs-karaoke' }, {client});
-  expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({params:{asset_id:'a',force_separation:false,model_id:'bs-karaoke'}});
+  expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({params:{asset_id:'a',force_separation:false,model_id:'bs-karaoke',extract_backing:false,backing_lead_model:'bs-karaoke',backing_vocal_model:'demucs',backing_stft_mid:true,backing_mid_weight:1}});
   await registry.call('retry_job_cpu', { job_id: 'j', revision: 'r1', idempotency_key: 'retry' }, { client });
   expect(calls.at(-1)?.path).toBe('/api/v1/jobs/j/retry-cpu'); expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({ revision: 'r1' });
   await registry.call('acknowledge_job', { job_id: 'j', state: 'dismissed' }, { client }); expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({ state: 'dismissed' });
