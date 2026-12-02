@@ -542,6 +542,18 @@ def create_app(
         media_lifetime.leave(pid, str(page_id))
         return Response(status_code=204)
 
+    @api.get('/projects/{pid}/audio/file')
+    def audio_file(pid: str, request: Request, _: object = Depends(auth)):
+        from urllib.parse import quote
+        from .project_resources import stream_file
+        with db.project_read(pid):
+            _, source = asset_for(pid)
+            if not source: fail('audio_not_found', 'audio not found', 404)
+            asset = asset_model(source, pid)
+            response = stream_file(asset.path, source[3], request.headers.get('range'), request.headers.get('if-range'))
+            response.headers['Content-Disposition'] = "attachment; filename*=UTF-8''" + quote(source[4], safe='')
+            return response
+
     @api.get("/projects/{pid}/audio")
     def audio(pid: str, request: Request, vocal: str | None = None, source: str | None = None, _: object = Depends(auth)):
         with db.project_read(pid):
@@ -735,11 +747,16 @@ def create_app(
         if kind == 'vocal':
             row = project(pid)
             if not row[2] or params.get('asset_id') != row[2]: fail('job_input_invalid', '人声任务需要当前项目源音频', 422)
-            if set(params) - {'asset_id', 'retry_analysis_id', 'upload_id', 'offset_ms', 'force_separation', 'model_id', 'extract_backing', 'backing_lead_model', 'backing_vocal_model', 'backing_stft_mid', 'backing_mid_weight'}: fail('job_input_invalid', '人声参数由服务配置', 422)
+            if set(params) - {'asset_id', 'retry_analysis_id', 'upload_id', 'offset_ms', 'force_separation', 'model_id', 'extract_backing', 'backing_lead_model', 'backing_vocal_model', 'backing_stft_mid', 'backing_mid_weight', 'track_role'}: fail('job_input_invalid', '人声参数由服务配置', 422)
+            if 'track_role' in params and (params['track_role'] not in ('vocal', 'backing') or not params.get('upload_id')):
+                fail('job_input_invalid', '轨道角色仅用于上传人声或背景', 422)
+            if params.get('track_role') == 'backing' and set(params) & {'extract_backing', 'retry_analysis_id', 'force_separation', 'model_id'}:
+                fail('job_input_invalid', '上传背景不能与分离或重分析参数同时指定', 422)
             if 'force_separation' in params and (type(params['force_separation']) is not bool or params.get('retry_analysis_id') or params.get('upload_id')): fail('job_input_invalid', '重新分离参数无效', 422)
             if 'model_id' in params and (params['model_id'] not in ('demucs', 'bs-karaoke') or params.get('retry_analysis_id') or params.get('upload_id')): fail('job_input_invalid', '人声模型 ID 或请求组合无效', 422)
             if 'offset_ms' in params and 'upload_id' not in params: fail('job_input_invalid', '偏移仅用于上传人声', 422)
             if 'upload_id' in params:
+                params.setdefault('track_role', 'vocal')
                 if params.get('retry_analysis_id'): fail('job_input_invalid', '上传与重试不可同时指定', 422)
                 offset = params.get('offset_ms')
                 if isinstance(offset, bool) or not isinstance(offset, (int, float)) or not math.isfinite(offset): fail('job_input_invalid', '偏移必须为有效毫秒数', 422)

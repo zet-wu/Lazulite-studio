@@ -45,12 +45,10 @@ class VocalRunner:
             result = self._run_in_process(project_id, asset_path, params, job_id, emit, cancelled, media, waveforms)
             if params.get('extract_backing'):
                 backing = self._run_backing(project_id, asset_path, params, job_id + '-backing', emit, cancelled, media, waveforms)
-                result['backing_analysis_id'] = backing['analysis_id']
+                result['backing_analysis_id'] = backing['backing_analysis_id']
                 row, metadata = self.get(project_id, result['analysis_id'])
                 if row['status'] != 'ready':
                     self._analyze(project_id, metadata, self.db.paths.resolve(row['directory']), emit, cancelled, media)
-            else:
-                result['backing_analysis_id'] = None
             return result
 
     def _run_in_process(self, project_id, asset_path, params, job_id, emit, cancelled, media, waveforms):
@@ -130,7 +128,8 @@ class VocalRunner:
                         'track_role': 'vocal', 'analysis_version': 'lazulite-vocal-core-v2-main-rms', 'runtime': {'numpy': np.__version__, 'soundfile': sf.__version__}}
             metadata.update(encoded, audio_result_id=result_id, generation_settings=settings)
             if params.get('upload_id'):
-                metadata.update(source_kind='upload', original_filename=params['upload_name'], offset_ms=params['offset_ms'])
+                metadata.update(source_kind='upload', original_filename=params['upload_name'], offset_ms=params['offset_ms'], track_role=params.get('track_role', 'vocal'))
+                if metadata['track_role'] == 'backing': metadata['backing_config'] = {'stft_mid': False}
                 Path(params['_upload_path']).unlink(missing_ok=True)
             else:
                 metadata['source_kind'] = params.get('_vocal_model', {}).get('type', 'demucs')
@@ -173,7 +172,8 @@ class VocalRunner:
 
     @staticmethod
     def result(project_id, metadata):
-        return {'kind': 'vocal', 'analysis_id': metadata['id'], 'binding': {'project_id': project_id, 'asset_id': metadata['source_asset_id']}, 'engine': metadata['model']}
+        backing = metadata.get('track_role') == 'backing'
+        return {'kind': 'vocal', 'analysis_id': None if backing else metadata['id'], 'backing_analysis_id': metadata['id'] if backing else None, 'binding': {'project_id': project_id, 'asset_id': metadata['source_asset_id']}, 'engine': metadata['model']}
 
     def _find_reusable(self, project_id, asset_id, model_type=None):
         with self.db.connect() as c:

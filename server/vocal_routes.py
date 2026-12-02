@@ -62,8 +62,21 @@ def build_vocal_router(runner, *, auth, project_exists):
             except KeyError: raise HTTPException(404, '人声结果不存在')
             path = runner.audio_path(pid, metadata)
             if not runner.audio_available(pid, metadata): raise HTTPException(404, '人声文件不存在，请重新生成')
-            response = stream_file(path, 'audio/mp4', request.headers.get('range'), request.headers.get('if-range'))
-            response.headers['Content-Disposition'] = 'attachment; filename="vocals.m4a"'
+            backing = metadata.get('track_role') == 'backing'
+            if backing and metadata['backing_config'].get('stft_mid'):
+                media, release = runner.media_lifetime.retain(pid)
+                try:
+                    asset = audio_asset(path, metadata)
+                    proxy = media.playback_proxy(asset)
+                    response = stream_memory(proxy, f'"{asset.content_hash}-pcm-v1"', request.headers.get('range'), request.headers.get('if-range'), release)
+                except BaseException:
+                    release()
+                    raise
+                filename = 'backing.wav'
+            else:
+                response = stream_file(path, 'audio/mp4', request.headers.get('range'), request.headers.get('if-range'))
+                filename = 'backing.m4a' if backing else 'vocals.m4a'
+            response.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
             return response
     return router
 

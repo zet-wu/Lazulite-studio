@@ -95,3 +95,31 @@ def test_uploaded_audio_runs_in_real_worker_process(tmp_path):
         assert result['status']=='succeeded',result
         vocal=client.get(f'/api/v1/projects/{pid}/vocals').json()['items'][0]
         assert vocal['source_kind']=='upload' and vocal['frames']==96000
+
+
+def test_upload_backing_keeps_primary_and_uses_stereo_activity(tmp_path):
+    client,db=setup(tmp_path)
+    samples=.2*np.sin(np.arange(48000)*.1)
+    buf=io.BytesIO();sf.write(buf,np.stack([samples,-samples],axis=1),48000,format='WAV')
+    headers={'origin':'http://studio'}
+    with client:
+        old=client.post('/api/v1/projects/p/jobs/vocal',json={'params':{'asset_id':'p'}},headers=headers).json()
+        assert wait(client,old['id'])['status']=='succeeded'
+        before=client.get('/api/v1/projects/p/vocals').json()['items'][0]
+        uid=client.post('/api/v1/uploads',files={'file':('外部背景.wav',buf.getvalue())},headers=headers).json()['id']
+        params={'asset_id':'p','upload_id':uid,'offset_ms':250,'track_role':'backing'}
+        for extra in ({'extract_backing':False},{'force_separation':False},{'model_id':'demucs'},{'retry_analysis_id':old['id']}):
+            assert client.post('/api/v1/projects/p/jobs/vocal',json={'params':{**params,**extra}},headers=headers).status_code==422
+        assert client.post('/api/v1/projects/p/jobs/vocal',json={'params':{'asset_id':'p','track_role':'backing'}},headers=headers).status_code==422
+        task=client.post('/api/v1/projects/p/jobs/vocal',json={'params':params},headers=headers)
+        assert task.status_code==202,task.text
+        job=task.json()['id'];assert wait(client,job)['status']=='succeeded'
+        assert client.get(f'/api/v1/jobs/{job}/result').json()['analysis_id'] is None
+        assert client.get(f'/api/v1/jobs/{job}/result').json()['backing_analysis_id']==job
+        items=client.get('/api/v1/projects/p/vocals').json()['items']
+        bg=items[0]
+        assert bg['track_role']=='backing' and bg['backing_config']=={'stft_mid':False}
+        assert not bg['analysis_config']['center_bias'] and bg['segments']
+        assert bg['offset_ms']==250 and bg['frames']==96000
+        assert items[1]==before
+        assert 'backing.m4a' in client.get(f'/api/v1/projects/p/vocals/{job}/file').headers['content-disposition']
