@@ -48,9 +48,14 @@ test('adopts both results atomically and selects backing by analysis ID for play
  const dialog=page.getByRole('dialog',{name:'分离人声',exact:true});await dialog.getByRole('switch',{name:'分离背景',exact:true}).check();
  await dialog.getByRole('button',{name:'开始分离',exact:true}).click();await expect(dialog).toHaveCount(0);
  await expect.poll(()=>page.evaluate(async()=>{const data=await(await fetch('/api/v1/projects/sample-project/document')).json();return [data.document.acoustics.analysisId,data.document.acoustics.backingAnalysisId];})).toEqual(['lead','backing-analysis']);
+ await expect(page.getByRole('combobox',{name:'声学轨道',exact:true})).toHaveCount(0);
  const playback=page.getByRole('combobox',{name:'播放音源',exact:true});await playback.selectOption('backing');
  await expect(page.locator('audio')).toHaveAttribute('src',/vocal=backing-analysis/);
- const tracks=page.getByRole('combobox',{name:'声学轨道',exact:true});await tracks.selectOption('backing');
+ const spectrumToggle=page.getByRole('button',{name:'声谱图',exact:true});
+ if((await spectrumToggle.getAttribute('aria-pressed'))!=='true')await spectrumToggle.click();
+ const backingEnergy=page.waitForRequest(request=>request.url().includes('/vocals/backing-analysis/energy'));
+ const tracks=page.getByRole('combobox',{name:'波形／声谱图音源',exact:true});await tracks.selectOption('backing');
+ await backingEnergy;
  await expect(page.locator('[data-segment-id="bg"]')).toBeVisible();
  await page.locator('[data-segment-id="bg"]').click();await expect(page.locator('[data-segment-id="bg"]')).toHaveAttribute('aria-pressed','true');await expect(page.locator('[data-segment-id="bg"]')).toBeFocused();await page.keyboard.press('Delete');await expect(page.locator('[data-segment-id="bg"]')).toHaveCount(0);
  await page.getByRole('button',{name:'保存',exact:true}).click();

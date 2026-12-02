@@ -47,7 +47,8 @@ test('review: archived manual backing segments stay editable without a resource 
  await page.goto('/projects/sample-project/edit');
  await page.getByRole('button',{name:'音频处理',exact:true}).click();
  await expect(page.locator('[data-segment-id="manual-lead"]')).toBeVisible();
- const track=page.getByRole('combobox',{name:'声学轨道',exact:true});
+ await expect(page.getByRole('combobox',{name:'声学轨道',exact:true})).toHaveCount(0);
+ const track=page.getByRole('combobox',{name:'波形／声谱图音源',exact:true});
  console.log('REVIEW ARCHIVE OBSERVATION',JSON.stringify({trackSelectorCount:await track.count(),visibleLead:await page.locator('[data-segment-id="manual-lead"]').count(),visibleBacking:await page.locator('[data-segment-id="manual-backing"]').count()}));
  await expect(track).toBeVisible();
  await track.selectOption('backing');
@@ -61,7 +62,7 @@ for(const lead of [false,true])test(`unbound backing segments support loop, loca
   window.fetch=async(input,init)=>{const response=await original(input,init);if(initial&&String(input).endsWith('/sample-project/document')&&(!init?.method||init.method==='GET')){initial=false;const data=await response.json();data.document.acoustics={analysisId:null,segments:lead?[{id:'manual-lead',beginMs:1000,endMs:2000}]:[],backingAnalysisId:null,backingSegments:[{id:'manual-backing',beginMs:3000,endMs:4000}]};return Response.json(data);}return response;};
  },{lead});
  await page.goto('/projects/sample-project/edit');await page.getByRole('button',{name:'音频处理',exact:true}).click();
- await page.getByRole('combobox',{name:'声学轨道',exact:true}).selectOption('backing');
+ await page.getByRole('combobox',{name:'波形／声谱图音源',exact:true}).selectOption('backing');
  const backing=page.locator('[data-segment-id="manual-backing"]');await backing.click();await expect(backing).toBeFocused();
  await expect(page.getByRole('button',{name:'定位选区',exact:true})).toBeEnabled();await page.getByRole('button',{name:'定位选区',exact:true}).click();
  await expect(page.getByRole('button',{name:'循环选区',exact:true})).toBeEnabled();await page.getByRole('button',{name:'循环选区',exact:true}).click();

@@ -102,7 +102,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const ui=useAudioReview();
   const sharedSelection = useEditorSelection();
   const hasBackingTrack=!!acoustics && (!!acoustics.backingAnalysisId || acoustics.backingSegments.length>0);
-  const acousticSegments = ui.acousticTrack === 'backing' && hasBackingTrack ? acoustics.backingSegments : acoustics?.segments;
+  const acousticSegments = ui?.acousticTrack === 'backing' && hasBackingTrack ? acoustics.backingSegments : acoustics?.segments;
   useEffect(() => {
     if (sharedSelection?.effective?.kind !== 'segments') return;
     const ids = sharedSelection.selectedSegments.filter(id => acousticSegments?.some(segment => segment.id === id));
@@ -125,10 +125,22 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const sourceResults = results.data?.items.filter(r=>r.source_asset_id===asset?.id && r.audio_state!=='missing') ?? [];
   const vocalId = (acoustics ? sourceResults.find(r=>r.id===acoustics.analysisId) : sourceResults.find(r=>r.status==='ready' && r.track_role !== 'backing'))?.id ?? null;
   const backingId = sourceResults.find(r=>r.id===acoustics?.backingAnalysisId)?.id ?? null;
+  const canSelectBacking = !!backingId || hasBackingTrack;
   const [playbackChoice,setPlaybackChoice] = useState<'original'|'vocal'|'backing'>('original');
   const [graphicChoice,setGraphicChoice] = useState<'original'|'vocal'|'backing'>('vocal');
   const [playbackVocal,setPlaybackVocal] = useState<string|null>(null);
   const graphicVocal = graphicChoice === 'backing' ? backingId : graphicChoice === 'vocal' ? vocalId : null;
+  const graphicSelection = graphicChoice === 'backing' && canSelectBacking ? 'backing' : graphicChoice === 'vocal' && vocalId ? 'vocal' : 'original';
+  const graphicResult = graphicVocal ? sourceResults.find(result => result.id === graphicVocal) : undefined;
+  useEffect(() => {
+    if (!ui) return;
+    const nextTrack = graphicSelection === 'backing' ? 'backing' : 'vocal';
+    if (ui.acousticTrack !== nextTrack) {
+      ui.setSelected([]);
+      ui.setAdding(false);
+      ui.setAcousticTrack(nextTrack);
+    }
+  }, [graphicSelection, ui]);
   const switching = useRef<{position:number;playing:boolean} | null>(null);
   const [loadingSource,setLoadingSource] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
@@ -677,7 +689,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const acousticPlots=(<div>
       <div data-wheel-zoom className={styles.ruler} aria-label={t('media.ruler')} data-timeline-pan="seek" tabIndex={-1}><TimelineIndicators /><TimelineContent>{ticks.map((time) => <span data-timeline-text data-tick-ms={Math.round(time * 1e3)} key={time} style={{ left: `${(time - start) / span * 100}%` }}>{fmt(time)}</span>)}</TimelineContent></div>
       <div className={styles.waveRow}>
-        <div className={styles.sourceLabel}><Select aria-label={t('media.graphicSource')} title={t('media.graphicSource')} value={graphicVocal ? graphicChoice : 'original'} onChange={e=>setGraphicChoice(e.target.value as 'original'|'vocal'|'backing')}><option value="original">{t('media.original')}</option>{vocalId && <option value="vocal">{t('media.vocals')}</option>}{backingId && <option value="backing">{t('media.backing')}</option>}</Select></div>
+        <div className={styles.sourceLabel}><Select aria-label={t('media.graphicSource')} title={t('media.graphicSource')} value={graphicSelection} onChange={e=>setGraphicChoice(e.target.value as 'original'|'vocal'|'backing')}><option value="original">{t('media.original')}</option>{vocalId && <option value="vocal">{t('media.vocals')}</option>}{canSelectBacking && <option value="backing">{t('media.backing')}</option>}</Select></div>
       <div
         data-wheel-zoom ref={slider}
         className={styles.waveWrap}
@@ -732,7 +744,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
             visible={visible} externalAnchors={segmentAnchors}
             apply={onTimelineCommand} onLocate={locate} onPan={(nextStartMs) => { setFollow(false); setStart(panViewport({ startMs: 0, spanMs: Math.round(span * 1e3) }, durationMs, nextStartMs).startMs / 1e3); }} onError={setTimelineError} />
         </>}
-        {visible.spectrum && asset && audioAvailable && <SpectrogramCanvas pcmRate={graphicVocal ? sourceResults.find(result=>result.audio_id===graphicVocal)!.sample_rate : isBrowserRuntime ? audioSampleRate(projectId) : 48000} vocal={graphicVocal} assetIdentity={`${asset.id}:${asset.asset_hash}:${graphicVocal}`} projectId={projectId} startMs={startMs} endMs={endMs} durationMs={durationMs} />}
+        {visible.spectrum && asset && audioAvailable && <SpectrogramCanvas pcmRate={graphicVocal ? (graphicResult?.sample_rate ?? 48000) : isBrowserRuntime ? audioSampleRate(projectId) : 48000} vocal={graphicVocal} assetIdentity={`${asset.id}:${asset.asset_hash}:${graphicVocal}`} projectId={projectId} startMs={startMs} endMs={endMs} durationMs={durationMs} />}
       </div>
       </div>
     </TimelineIndicatorContext.Provider>

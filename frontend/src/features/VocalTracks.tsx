@@ -7,7 +7,6 @@ import { useMessageText } from '../shared/useMessageText';
 import { i18n } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { assertChangedTimes } from '../domain/time-boundaries';
-import { Select } from '../shared/Select';
 import { IconButton } from '../shared/Controls';
 import { useEditorSelection } from './editor/SelectionContext';
 import { TimelineIndicators, TimelineIndicatorContext } from './TimelineIndicators';
@@ -28,14 +27,11 @@ type Props = { sourceDurationMs: number | null; locked?: boolean; children: Reac
 type Drag = { viewStartMs: number; error?: string | Message; segment?: VocalSegment; side: 'move'|'beginMs'|'endMs'|'new'; x: number; now: number; width: number; left: number; document: Acoustics; ids: string[]; candidate: VocalSegment };
 export const VOCAL_LINE_MIME = 'application/x-studio-vocal-line';
 export function VocalTracks(props: Props) {
-  const {acousticTrack, setAcousticTrack, toolsHost, setSelected, setAdding} = useAudioReview();
+  const {acousticTrack} = useAudioReview();
   const hasBackingTrack = !!props.acoustics.backingAnalysisId || props.acoustics.backingSegments.length>0;
   const backing = acousticTrack === 'backing' && hasBackingTrack;
   const acoustics = useMemo(() => backing ? {...props.acoustics, analysisId: props.acoustics.backingAnalysisId, segments: props.acoustics.backingSegments} : props.acoustics, [props.acoustics, backing]);
-  return <>
-    {toolsHost && hasBackingTrack && createPortal(<Select aria-label={t('vocal.acousticTrack')} value={backing ? 'backing' : 'vocal'} onChange={event => {setSelected([]); setAdding(false); setAcousticTrack(event.target.value as 'vocal'|'backing');}}><option value="vocal">{t('media.vocals')}</option><option value="backing">{t('media.backing')}</option></Select>, toolsHost)}
-    <VocalTrackContent {...props} acoustics={acoustics} apply={next => props.apply(backing ? {...props.acoustics, backingSegments: next.segments} : next)}/>
-  </>;
+  return <VocalTrackContent {...props} acoustics={acoustics} apply={next => props.apply(backing ? {...props.acoustics, backingSegments: next.segments} : next)}/>;
 }
 function VocalTrackContent(props: Props) {
   useTranslation();
