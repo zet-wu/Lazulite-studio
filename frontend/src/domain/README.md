@@ -23,5 +23,7 @@
 
 ## 兼容与卡拉 OK
 
+- `karaoke-preview.ts`：将正文与按行展平的注音分别解析为预览区间，处理缺失时间附着及正向、瞬时、倒序走字百分比；导唱复用同一求值规则。
+
 - `amll-compatibility.ts`、`preview-adapter.ts`：定义 AMLL 兼容模式检查规则、有效歌手解析与预览组件所需的数据投影。
 - `karaoke.ts`、`singer-markers.ts`：管理行前/词间/注音间导唱符、输出分组（含 `main`/`background` 标准角色）、NicoKara 歌手触发标记、SUG 分轨歌手覆盖名称以及逐文件整数毫秒偏移。

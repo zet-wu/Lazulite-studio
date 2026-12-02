@@ -81,7 +81,7 @@ export function StudioSettings({close, amll, locked=false, initial='appearance'}
   const [karaokeAutoScroll,setKaraokeAutoScroll]=usePreference('studio:karaoke-preview-auto-scroll',true);
   const [fade,setFade]=usePreference('studio:preview-fade',0.5);
   useEffect(()=>{document.documentElement.dataset.theme=theme;},[theme]);
-  const categories=[['appearance','settings.appearance'],['editing','settings.editing'],['sync','editor.sync'],['reading','settings.reading'],['models','settings.modelsCompute'],['timeline','settings.timeline'],['shortcuts','menu.shortcuts'],['preview','preview.title']] as const;
+  const categories=[['appearance','settings.appearance'],['editing','settings.editing'],['sync','editor.sync'],['reading','settings.reading'],['models','settings.modelsCompute'],['timeline','settings.timeline'],['shortcuts','menu.shortcuts'],['preview','settings.preview']] as const;
   const title=page==='amll'?t('menu.amll'):t(categories.find(([key])=>key===page)![1]);
   return <SettingsDialog wide title={t('menu.settings')} feedback={saveError?{id:'save-error',text:saveError,onDismiss:()=>setSaveError('')}:null} close={close}><div className={styles.layout}>
     <nav aria-label={t('menu.settings')} className={`${styles.navigation} ${fields.navigation}`}><strong>{t('settings.studio')}</strong>

@@ -11679,5 +11679,11 @@
     "source": "播放时自动滚动",
     "params": [],
     "parameterNotes": {}
+  },
+  "settings.preview": {
+    "context": "Settings navigation containing AMLL and karaoke preview sections",
+    "source": "预览",
+    "params": [],
+    "parameterNotes": {}
   }
 }

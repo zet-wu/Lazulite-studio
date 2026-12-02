@@ -18,7 +18,7 @@
 
 - **注音与文字工具**：`JapaneseRubyDialog`（智能日文注音）、`DictionaryRubyDialog`（词典注音与聚焦候选浮层）、`RomanizationGenerationDialog`（生成日文罗马字音译）、`RubyGenerationDialog`（从音译生成注音）与 `ShapeConversionDialog`（简繁/中日汉字转换）共用源快照校验与可编辑预览，确认后以单次撤销事务提交。
 - **管理弹窗**：`SingerDialog`（歌手管理）、`TranslationTrackDialog`（翻译/音译轨道管理）、`DictionaryManager`（词典安装）、`DeviceSettings` / `VocalModels` / `AlignmentDefaults`（模型与计算设置）以及 `StudioSettings`（外观、打轴、时间轴、快捷键与语言偏好）。
-- **卡拉 OK**：`KaraokeTools`、`KaraokeTrack`、`SingerMarkersDialog` 与 `SugSingersDialog` 提供分组管理、导唱符编辑、NicoKara 歌手标记和 SUG 歌手名称映射。卡拉 OK 画布沿用简洁编辑的“读音／正文”两行排版，打轴节奏标记与进度仅在打轴界面展示。
+- **卡拉 OK**：`KaraokeTools`、`KaraokeTrack`、`SingerMarkersDialog` 与 `SugSingersDialog` 提供分组管理、导唱符编辑、NicoKara 歌手标记和 SUG 歌手名称映射。卡拉 OK 画布沿用简洁编辑的“读音／正文”两行排版，打轴节奏标记与进度仅在打轴界面展示。工具栏会话预览开关由 `editor/useKaraokePreview` 按播放时钟更新已挂载词、注音及导唱文字的走字变量，保持画布可编辑；播放自动滚动偏好在设置的预览页管理，活动行变化复用列表定位。
 
 ## 歌词获取与导出打包
 

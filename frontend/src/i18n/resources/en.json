@@ -1798,5 +1798,6 @@
   "karaoke.preview": "Preview",
   "settings.amllPreview": "AMLL preview",
   "settings.karaokePreview": "Karaoke preview",
-  "settings.karaokePreviewAutoScroll": "Auto-scroll during playback"
+  "settings.karaokePreviewAutoScroll": "Auto-scroll during playback",
+  "settings.preview": "Preview"
 }

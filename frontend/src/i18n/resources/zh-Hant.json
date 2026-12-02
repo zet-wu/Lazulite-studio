@@ -1784,5 +1784,6 @@
   "karaoke.preview": "預覽",
   "settings.amllPreview": "AMLL 預覽",
   "settings.karaokePreview": "卡拉 OK 預覽",
-  "settings.karaokePreviewAutoScroll": "播放時自動捲動"
+  "settings.karaokePreviewAutoScroll": "播放時自動捲動",
+  "settings.preview": "預覽"
 }

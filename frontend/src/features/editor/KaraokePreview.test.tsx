@@ -45,7 +45,7 @@ it('updates independent body, cross-word ruby and cue clocks while paused, stays
   const view = (projectId: string) => <MemoryRouter><EditorWorkspace title="测试" projectId={projectId} document={lyric} project={project} apply={apply} applyProject={applyProject}
     undo={() => {}} redo={() => {}} canUndo={false} canRedo={false} dirty={false} onSave={() => {}} transport={transport}/></MemoryRouter>;
   const { container, rerender } = render(view('one'));
-  fireEvent.click(screen.getByRole('button', { name: '卡拉 OK', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: '卡拉 OK' }));
   const toggle = container.querySelector<HTMLButtonElement>('button[aria-pressed="false"]')!;
   expect(toggle).toHaveTextContent('预览');
   fireEvent.click(toggle);
@@ -61,7 +61,7 @@ it('updates independent body, cross-word ruby and cue clocks while paused, stays
   expect(ruby('r1')).toHaveStyle('--karaoke-wipe: 0%');
   expect(ruby('r2')).toHaveStyle('--karaoke-wipe: 100%');
   fireEvent.doubleClick(body());
-  const input = screen.getByRole('textbox', { name: '词 歌', exact: true });
+  const input = screen.getByRole('textbox', { name: '词 歌' });
   expect(input.style.getPropertyValue('--karaoke-wipe')).toBe('');
   fireEvent.change(input, { target: { value: '新歌' } }); fireEvent.keyDown(input, { key: 'Enter' });
   expect(apply).toHaveBeenCalledWith({ type: 'edit-word', lineId: line.id, wordId: word.id, text: '新歌' });
@@ -74,7 +74,7 @@ it('updates independent body, cross-word ruby and cue clocks while paused, stays
   expect(body().style.getPropertyValue('--karaoke-wipe')).toBe('');
   fireEvent.click(toggle);
   rerender(view('two'));
-  fireEvent.click(screen.getByRole('button', { name: '卡拉 OK', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: '卡拉 OK' }));
   expect(container.querySelector('main')).not.toHaveAttribute('data-karaoke-preview');
 });
 
