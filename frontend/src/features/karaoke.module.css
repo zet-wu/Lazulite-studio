@@ -33,3 +33,11 @@ button.slot[data-role][data-role] { width:var(--karaoke-slot-width,20px); paddin
 .sugHeading { overflow-wrap:anywhere; }
 .sugNameRow { display:flex; gap:8px; align-items:end; margin-bottom:12px; }
 .sugNameRow label { display:grid; gap:4px; flex:1; min-width:0; overflow-wrap:anywhere; }
+
+.previewToggle { margin-left:auto; }
+[data-karaoke-preview] .cueText {
+  background-image: linear-gradient(90deg, var(--blue) var(--karaoke-wipe, 0%), var(--karaoke-text) var(--karaoke-wipe, 0%));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}

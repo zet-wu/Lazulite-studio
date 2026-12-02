@@ -14,7 +14,7 @@ UI_LANGUAGES = {language['id'] for language in json.loads(Path(__file__).with_na
 PREFERENCE_KEYS = {
     'studio:vocal-model', 'studio:editor-display', 'studio:background-skip-alignment', 'studio:background-skip-sync',
     'studio:convert-particles', 'studio:kana-highlight', 'studio:alignment-defaults', 'studio:alignment-model',
-    'studio:preview-translation', 'studio:preview-romanization', 'studio:preview-hide', 'studio:preview-fade',
+    'studio:karaoke-preview-auto-scroll', 'studio:preview-translation', 'studio:preview-romanization', 'studio:preview-hide', 'studio:preview-fade',
     'lazulite-editor-theme', 'lazulite-shortcuts',
     'lazulite-editor-columns', 'studio.playback-rate',
     'studio:sync-style', 'studio:sync-mode', 'studio:sync-offset',
@@ -61,7 +61,7 @@ class RuntimeSettings:
             for key, value in changes.items():
                 if not allowed_key(key): raise ValueError('不支持的偏好字段')
                 if value is not None and (not isinstance(value, str) or len(value) > 16384): raise ValueError('偏好值无效')
-                if value is not None and key in {'studio:background-skip-alignment', 'studio:background-skip-sync', 'studio:convert-particles', 'studio:preview-translation', 'studio:preview-romanization', 'studio:preview-hide', 'studio:timeline-swap-wheel', 'studio:timeline-swap-boundary-drag'} and value not in {'true', 'false'}:
+                if value is not None and key in {'studio:background-skip-alignment', 'studio:background-skip-sync', 'studio:convert-particles', 'studio:karaoke-preview-auto-scroll', 'studio:preview-translation', 'studio:preview-romanization', 'studio:preview-hide', 'studio:timeline-swap-wheel', 'studio:timeline-swap-boundary-drag'} and value not in {'true', 'false'}:
                     raise ValueError('设置值必须为布尔值')
                 if value is not None and key == 'studio:preview-fade' and not 0.05 <= float(value) <= 1.5:
                     raise ValueError('渐变宽度必须在 0.05 到 1.5 之间')

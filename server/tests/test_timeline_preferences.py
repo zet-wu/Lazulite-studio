@@ -57,3 +57,25 @@ def test_active_line_and_spectrum_preferences_are_atomic_and_portable(tmp_path):
         assert save({'studio:timeline-swap-wheel': 'yes'}).status_code == 422
         assert save({key: None for key in before['values']}).status_code == 200
         assert RuntimeSettings(settings.path).read()['values'] == {}
+
+
+def test_karaoke_preview_auto_scroll_is_boolean_persistent_and_atomic(tmp_path):
+    path = tmp_path / 'settings.json'
+    settings = RuntimeSettings(path)
+    app = FastAPI()
+    app.include_router(settings_router(settings, auth=lambda: None, write=lambda: None), prefix='/api/v1')
+    key = 'studio:karaoke-preview-auto-scroll'
+    with TestClient(app) as client:
+        def save(changes):
+            response = client.get('/api/v1/settings')
+            return client.patch('/api/v1/settings', headers={'If-Match': response.headers['ETag']}, json={'changes': changes})
+
+        for value in ('false', 'true'):
+            assert save({key: value}).status_code == 200
+            assert RuntimeSettings(path).read()['values'][key] == value
+        before = settings.read()
+        for invalid in ('yes', '', 'True', '0', True, False):
+            assert save({key: invalid, 'studio:preview-hide': 'true'}).status_code == 422
+            assert settings.read() == before
+        assert save({key: None}).status_code == 200
+        assert key not in RuntimeSettings(path).read()['values']

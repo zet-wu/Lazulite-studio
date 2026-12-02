@@ -32,7 +32,7 @@ export function CueSlot({project, anchor, apply}: {project:ProjectDocument;ancho
   const render=(cue:KaraokeCue)=><span key={cue.id} className={styles.cue} role="button" tabIndex={0} data-cue-id={cue.id} aria-label={t('karaoke.cueLabel',{text:cue.text})} aria-pressed={shared.selectedCue===cue.id} onPointerDown={event=>event.stopPropagation()}
     onClick={event=>{event.stopPropagation();shared.selectCue(cue.id,cue.anchor.lineId);}} onDoubleClick={event=>{event.stopPropagation();setEditing(cue.id);}}
     onKeyDown={event=>{if(shortcutInput(event.target,event.code))return;if(event.key==='Enter'||event.key===' '){event.preventDefault();shared.selectCue(cue.id,cue.anchor.lineId);}if(event.key==='F2')setEditing(cue.id);if(matchesBinding(event.nativeEvent,keys.remove)&&!event.repeat&&!event.nativeEvent.isComposing){event.preventDefault();event.stopPropagation();if(!locked&&!editing)run({kind:'remove',id:cue.id});}}}>
-    {editing===cue.id?<DraftInput value={cue.text} label={t('karaoke.cueText')} inputRef={node=>node?.focus()} onCommit={text=>{if(run({kind:'cue',id:cue.id,text,beginMs:cue.beginMs,endMs:cue.endMs}))setEditing(null);}}/>:cue.text}{error&&<small role="alert">{error}</small>}</span>;
+    {editing===cue.id?<DraftInput value={cue.text} label={t('karaoke.cueText')} inputRef={node=>node?.focus()} onCommit={text=>{if(run({kind:'cue',id:cue.id,text,beginMs:cue.beginMs,endMs:cue.endMs}))setEditing(null);}}/>:<span className={styles.cueText}>{cue.text}</span>}{error&&<small role="alert">{error}</small>}</span>;
   if(anchor.kind==='before')return <>{cues.sort((a,b)=>a.beginMs-b.beginMs).map(render)}</>;
   if(cues.length)return <>{cues.map(render)}</>;
   if(!anchorRange(project.lyrics,anchor))return null;
@@ -45,7 +45,7 @@ export function CueProperties({project,cue,apply}: {project:ProjectDocument;cue:
     <TimePair begin={cue.beginMs} end={cue.endMs} label={t('karaoke.cue')} onCommit={(beginMs,endMs)=>{if(beginMs===null||endMs===null)throw new MessageError(describeMessage('karaoke.bothEnds'));apply({kind:'cue',id:cue.id,text:cue.text,beginMs,endMs});}}/>
     {problem&&<p role="alert">{t(problem)}</p>}</>;
 }
-export function KaraokeTools({project,apply}: {project:ProjectDocument;apply:(command:ProjectCommand)=>void}) {
+export function KaraokeTools({project,apply,preview=false,onTogglePreview}: {preview?:boolean;onTogglePreview?:()=>void;project:ProjectDocument;apply:(command:ProjectCommand)=>void}) {
   useTranslation();
  const {selection,selectedCue}=useEditorSelection()!;
  const [dialog,setDialog]=useState<'groups'|'defaults'|'auto'|'singers'|'sug-singers'|null>(null), [error,setError]=useMessageText('');
@@ -57,7 +57,8 @@ export function KaraokeTools({project,apply}: {project:ProjectDocument;apply:(co
  return <><div className={editorStyles.ribbon} aria-label={t('karaoke.actions')}>
  <SelectionSummary selection={selection} selectedCue={selectedCue} />
  <TopMenu id="cue-tools" title={t('karaoke.guides')} className={editorStyles.ribbonMenu} activeMenuId={activeMenuId} onMenuChange={setActiveMenuId}><button data-role="inline" onClick={()=>(setError(''),setDialog('auto'))}>{t('karaoke.autoInsert')}</button><button data-role="inline" onClick={()=>(setError(''),setDialog('defaults'))}>{t('karaoke.defaults')}</button></TopMenu>
- <button data-role="secondary" onClick={()=>(setError(''),setDialog('groups'))}>{t('karaoke.groups')}</button><button data-role="secondary" onClick={()=>(setError(''),setDialog('singers'))}>{t('karaoke.singerMarkers')}</button><button data-role="secondary" onClick={()=>(setError(''),setDialog('sug-singers'))}>{t('karaoke.sugSingers')}</button></div>
+ <button data-role="secondary" onClick={()=>(setError(''),setDialog('groups'))}>{t('karaoke.groups')}</button><button data-role="secondary" onClick={()=>(setError(''),setDialog('singers'))}>{t('karaoke.singerMarkers')}</button><button data-role="secondary" onClick={()=>(setError(''),setDialog('sug-singers'))}>{t('karaoke.sugSingers')}</button>
+ {onTogglePreview&&<button data-role="secondary" className={styles.previewToggle} aria-pressed={preview} onClick={onTogglePreview}>{t('karaoke.preview')}</button>}</div>
 
  {dialog==='sug-singers'&&<SugSingersDialog error={error} clearError={()=>setError('')} project={project} close={()=>setDialog(null)} apply={command}/>}
  {dialog==='singers'&&<SingerMarkersDialog error={error} clearError={()=>setError('')} project={project} close={()=>setDialog(null)} apply={command}/>}

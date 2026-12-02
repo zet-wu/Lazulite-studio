@@ -1794,5 +1794,9 @@
   "vocal.backingLeadHelp": "Remove the lead from the original song",
   "vocal.backingVocalHelp": "Extract backing vocals after removing the lead",
   "vocal.stftMidHelp": "Reduce harmonies in the side channels to bring out independent backing vocals",
-  "vocal.midWeightHelp": "0–3: higher values suppress more. Lower it or turn off centering for backing vocals in the side channels"
+  "vocal.midWeightHelp": "0–3: higher values suppress more. Lower it or turn off centering for backing vocals in the side channels",
+  "karaoke.preview": "Preview",
+  "settings.amllPreview": "AMLL preview",
+  "settings.karaokePreview": "Karaoke preview",
+  "settings.karaokePreviewAutoScroll": "Auto-scroll during playback"
 }

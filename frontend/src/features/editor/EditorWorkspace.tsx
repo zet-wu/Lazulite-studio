@@ -1,3 +1,4 @@
+import { useKaraokePreview } from './useKaraokePreview';
 import {sourceDownloadUrl} from '../../adapters/http/client';
 import {TopMenu} from './TopMenu';
 import { planRubyWrap, timeEnvelope } from '../../domain/lyric-commands';
@@ -186,6 +187,8 @@ function EditorWorkspaceContent(props: Props) {
   const [editorDisplay]=usePreference('studio:editor-display','advanced');
   const compact = mode === 'sync' || mode === 'karaoke' || mode === 'edit' && editorDisplay === 'simple';
   const [downloadFormat,setDownloadFormat]=useState<DownloadFormat>();
+  const [karaokePreview, setKaraokePreview] = useState(false);
+  const [karaokePreviewAutoScroll] = usePreference('studio:karaoke-preview-auto-scroll', true);
   const [karaokeFocusOutput,setKaraokeFocusOutput]=useState<string>();
   const {selectedCue,cueNavigation,selectCue}=useEditorSelection()!;
   const cue=props.project?.karaoke.cues.find(c=>c.id===selectedCue);
@@ -283,7 +286,7 @@ function EditorWorkspaceContent(props: Props) {
   const [locate, setLocate] = useState<{ id: string; serial: number; focus?: string; selector?: string; nearest?: boolean } | null>(null);
   const locateSerial = useRef(0);
   const listMemory = useRef<Record<string, ListMemory>>({});
-  const requestLocate = (id: string, focus?: string) => setLocate({ id, focus, serial: ++locateSerial.current });
+  const requestLocate = (id: string, focus?: string, options?: { nearest: boolean }) => setLocate({ id, focus, ...options, serial: ++locateSerial.current });
   useEffect(()=>{if(cue && cueNavigation){setMode('karaoke');requestLocate(cue.anchor.lineId,`[data-cue-id="${CSS.escape(cue.id)}"]`);}},[selectedCue,cueNavigation]);
   const pendingFocus = useRef<string | null>(null);
   const previousDocument = useRef(document);
@@ -553,6 +556,16 @@ function EditorWorkspaceContent(props: Props) {
   });
   const drag = useObjectDrag(document, pageRef, dispatch, setSelection);
   const displayed = useMemo(() => ({ ...drag.document, lines: displayLines(drag.document, props.project?.lineOrder ?? []) }), [drag.document, props.project?.lineOrder]);
+  useKaraokePreview({
+    enabled: mode === 'karaoke' && karaokePreview,
+    autoScroll: karaokePreviewAutoScroll,
+    document,
+    cues: props.project?.karaoke.cues,
+    mainRef,
+    transport: props.transport,
+    interactionActive: () => drag.active() || Boolean(pageRef.current?.querySelector('input:focus, textarea:focus, [contenteditable="true"]:focus')) || hasBlockingOverlay(),
+    locate: id => requestLocate(id, undefined, { nearest: true }),
+  });
   const displayOrder = useMemo(() => displayLines(document, props.project?.lineOrder ?? []), [document, props.project?.lineOrder]);
   const currentSelection = (): EditorSelection | null => selection;
   const copy = (target?: EditorSelection) => {
@@ -1117,7 +1130,7 @@ function EditorWorkspaceContent(props: Props) {
     {mode === 'acquire' && <LyricAcquisition projectId={props.projectId} sourceAssetId={props.sourceAssetId} store={acquisitionStore} searchConditions={searchConditions} document={document} apply={apply} onImported={() => setMode('edit')} />}
     {mode === 'package' && <PackagingPanel audioDurationMs={props.audioDurationMs} downloadFormat={downloadFormat} onDownloadFormat={setDownloadFormat} focusOutputId={karaokeFocusOutput} validationTab={validationTab} onValidationTab={setValidationTab} focusRule={focusRule} onRuleLocated={()=>setFocusRule(undefined)} project={props.project} applyProject={props.applyProject} title={props.title} document={document} saveForPackaging={props.saveForPackaging} projectId={props.projectId} sourceAssetId={props.sourceAssetId} locateIssue={locateIssue} />}
     {mode === 'preview' && <Suspense fallback={<p>{t('editor.previewLoading')}</p>}><PreviewMode document={document} transport={props.transport} onSelectLine={id => { const line = document.lines.find(line => line.id === id); if (line) selectLine(line); }} /></Suspense>}
-    {mode === 'karaoke' && props.project && props.applyProject && <KaraokeTools project={props.project} apply={props.applyProject} />}
+    {mode === 'karaoke' && props.project && props.applyProject && <KaraokeTools project={props.project} apply={props.applyProject} preview={karaokePreview} onTogglePreview={() => setKaraokePreview(value => !value)} />}
     {mode === 'sync' && <SyncPanel progress={syncProgress} onProgress={setSyncProgress} preferenceScope={props.projectId ? `project:${props.projectId}` : `local:${props.title}`} document={document} lineOrder={props.project?.lineOrder} cursor={syncCursor} targetVersion={syncTargetVersion} apply={dispatch} transport={props.transport}
       onCursor={(cursor) => { const line = document.lines.find((item) => item.id === cursor.lineId)!; const word = line.words.find((item) => item.id === cursor.wordId)!; const id=cursor.rubyUnitId??cursor.wordId; setSelection(cursor.rubyUnitId?{kind:'ruby',lineId:line.id,wordId:word.id,ids:[id],anchorId:id,activeId:id}:{kind:'words',lineId:line.id,ids:[id],anchorId:id,activeId:id}); requestLocate(line.id, cursor.rubyUnitId ? `[data-ruby-id="${cursor.rubyUnitId}"]` : `[data-word-id="${cursor.wordId}"]`); }} />}
     {mode === 'edit' && <EditorRibbon activeMenuId={activeMenuId} onMenuChange={setActiveMenuId} selection={selection} canCopy={canCopySelection} canPaste={Boolean(clipboard)}
@@ -1141,7 +1154,7 @@ function EditorWorkspaceContent(props: Props) {
       {displayed.lines.map(line => <OutlineRow key={line.id} line={line} placeholder={drag.isPlaceholder('line', line.backgroundOf ?? line.id)} ordinal={ordinalById.get(line.backgroundOf ?? line.id)}
         selected={selection?.kind === 'lines' && selection.ids.includes(line.id)} context={selection?.kind !== 'lines' && activePropertyTarget?.lineId === line.id} />)}
     </div></aside>}{columns.outlineVisible && separator('outline')}
-      <main ref={mainRef} tabIndex={-1} className={styles.canvas} onFocusCapture={() => { selectionArea.current = 'canvas'; }}>
+      <main ref={mainRef} data-karaoke-preview={mode === 'karaoke' && karaokePreview ? '' : undefined} tabIndex={-1} className={styles.canvas} onFocusCapture={() => { selectionArea.current = 'canvas'; }}>
         <LyricList lineVersion={line => JSON.stringify([
           mode, editorDisplay, mode==='karaoke' ? karaokeLineVersion?.get(line.id) : null, ordinalById.get(line.backgroundOf ?? line.id), props.playheadLineId === line.id,
           selection?.kind, selectedTargetsByLine.get(line.id),

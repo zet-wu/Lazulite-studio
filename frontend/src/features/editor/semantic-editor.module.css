@@ -422,3 +422,10 @@ textarea.romanPreviewInput { width: 100%; resize: none; overflow: hidden; min-he
 .syncLine:not([data-presentation="sync"]) .syncWords { min-height: 58px; }
 
 .ribbonMenu > div a[data-role] { box-sizing:border-box; display:flex; align-items:center; width:100%; min-height:32px; border:0; border-radius:4px; background:transparent; color:var(--ink); text-decoration:none; text-align:left; padding:6px 10px; }
+
+[data-karaoke-preview] .syncLine[data-presentation="karaoke"] .syncText > span {
+  background-image: linear-gradient(90deg, var(--blue) var(--karaoke-wipe, 0%), var(--ink) var(--karaoke-wipe, 0%));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}

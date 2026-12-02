@@ -11655,5 +11655,29 @@
     "source": "0–3，数值越大压制越强；背景偏左右声道时可调小或关闭中置",
     "params": [],
     "parameterNotes": {}
+  },
+  "karaoke.preview": {
+    "context": "Karaoke toolbar session preview toggle",
+    "source": "预览",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.amllPreview": {
+    "context": "Settings preview section heading",
+    "source": "AMLL 预览",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.karaokePreview": {
+    "context": "Settings preview section heading",
+    "source": "卡拉 OK 预览",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.karaokePreviewAutoScroll": {
+    "context": "Karaoke preview auto-scroll switch, default enabled",
+    "source": "播放时自动滚动",
+    "params": [],
+    "parameterNotes": {}
   }
 }

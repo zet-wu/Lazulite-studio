@@ -1780,5 +1780,9 @@
   "vocal.backingLeadHelp": "用于从原曲中减去主唱",
   "vocal.backingVocalHelp": "从减掉主唱的伴奏里提取背景人声",
   "vocal.stftMidHelp": "用于压低左右声道的和声，突出独立背景人声",
-  "vocal.midWeightHelp": "0–3，数值越大压制越强；背景偏左右声道时可调小或关闭中置"
+  "vocal.midWeightHelp": "0–3，数值越大压制越强；背景偏左右声道时可调小或关闭中置",
+  "karaoke.preview": "预览",
+  "settings.amllPreview": "AMLL 预览",
+  "settings.karaokePreview": "卡拉 OK 预览",
+  "settings.karaokePreviewAutoScroll": "播放时自动滚动"
 }
