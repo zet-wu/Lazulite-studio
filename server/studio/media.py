@@ -43,6 +43,7 @@ class Asset:
     size: int
     probe: MediaProbe
     valid_frames: int | None = None
+    mid_weight: float | None = None
 
 
 @dataclass
@@ -55,6 +56,7 @@ class Proxy:
     peaks: list[np.ndarray] | None = None
     mime_type: str = "audio/wav"
     offset_ms: int = 0
+    samples: np.ndarray | None = None
 
     @property
     def duration_ms(self):
@@ -171,6 +173,18 @@ class MediaService:
 
     def playback_proxy(self, asset: Asset) -> Proxy:
         with self._proxy_lock:
+            if asset.mid_weight is not None:
+                if asset.content_hash not in self._resources:
+                    from lazulite.audio.mid_side import extract_mid_stft
+                    from ..vocal_audio import analysis_samples
+                    raw = self.playback_proxy(replace(asset, content_hash=f'vocal-{asset.asset_id}', mid_weight=None))
+                    samples = extract_mid_stft(analysis_samples(raw).T, asset.mid_weight).T
+                    pcm = (np.clip(samples, -1, 1 - 1 / 32768) * 32768).round().astype('<i2').tobytes()
+                    # Keep one processed version per project. In-flight users retain their own references.
+                    for key in list(self._resources):
+                        if '-mid-' in key: del self._resources[key]
+                    self._resources[asset.content_hash] = Proxy(pcm, raw.rate, 2, 0, len(samples), samples=samples)
+                return self._resources[asset.content_hash]
             if asset.content_hash not in self._resources:
                 # Vocal products keep their native sample clock. Originals use
                 # the established 48 kHz stereo playback clock.

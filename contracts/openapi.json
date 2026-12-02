@@ -3316,6 +3316,37 @@
                       },
                       "additionalProperties": false
                     }
+                  },
+                  "backingAnalysisId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "backingSegments": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "beginMs",
+                        "endMs"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "beginMs": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "endMs": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "additionalProperties": false
@@ -3702,6 +3733,30 @@
           },
           "offset_ms": {
             "type": "number"
+          },
+          "track_role": {
+            "type": "string",
+            "enum": [
+              "vocal",
+              "backing"
+            ]
+          },
+          "backing_config": {
+            "type": "object",
+            "properties": {
+              "lead_model": {
+                "type": "string"
+              },
+              "vocal_model": {
+                "type": "string"
+              },
+              "stft_mid": {
+                "type": "boolean"
+              },
+              "mid_weight": {
+                "type": "number"
+              }
+            }
           }
         }
       },

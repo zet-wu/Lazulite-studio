@@ -708,10 +708,11 @@ def create_app(
                      'next_action': 'reload_project_and_preview_alignment'})
 
     @api.get('/projects/{pid}/alignment-preview')
-    def alignment_preview(pid: str, revision: str, model: str, latin_normalize: bool = True, strip_tone_digits: bool = False, convert_particles: bool = True, scope_ids: list[str] | None = Query(default=None), scope_envelope_ids: list[str] | None = Query(default=None), _=Depends(auth)):
+    def alignment_preview(pid: str, revision: str, model: str, vocal_result_id: str | None = None, latin_normalize: bool = True, strip_tone_digits: bool = False, convert_particles: bool = True, scope_ids: list[str] | None = Query(default=None), scope_envelope_ids: list[str] | None = Query(default=None), _=Depends(auth)):
         project(pid)
         try:
-            snapshot, _ = alignment_runner.snapshot(pid, revision)
+            snapshot, asset = alignment_runner.snapshot(pid, revision)
+            if vocal_result_id: alignment_runner.validate_vocal(pid, vocal_result_id, asset)
             options = {'latin_normalize':latin_normalize, 'strip_tone_digits':strip_tone_digits, 'convert_particles':convert_particles}
             if scope_envelope_ids is not None or scope_ids is not None: alignment_envelope(snapshot, scope_ids or [], scope_envelope_ids)
             key, selected = model_catalog.preview(model, {**options, 'revision':revision, 'scope_ids':scope_ids})
@@ -726,7 +727,7 @@ def create_app(
             except (ValueError, ReadingUnavailable) as exc: fail('alignment_input_invalid', str(exc), 422)
             if params['audio_source'] == 'original' and not params['crop_vocals']:
                 params['_skip_vocal'] = True
-            elif snapshot['acoustics']['analysisId']:
+            elif params.get('vocal_result_id') or snapshot['acoustics']['analysisId']:
                 params['_has_vocal'] = True
             else:
                 capture_vocal(pid, params)
@@ -734,7 +735,7 @@ def create_app(
         if kind == 'vocal':
             row = project(pid)
             if not row[2] or params.get('asset_id') != row[2]: fail('job_input_invalid', '人声任务需要当前项目源音频', 422)
-            if set(params) - {'asset_id', 'retry_analysis_id', 'upload_id', 'offset_ms', 'force_separation', 'model_id'}: fail('job_input_invalid', '人声参数由服务配置', 422)
+            if set(params) - {'asset_id', 'retry_analysis_id', 'upload_id', 'offset_ms', 'force_separation', 'model_id', 'extract_backing', 'backing_lead_model', 'backing_vocal_model', 'backing_stft_mid', 'backing_mid_weight'}: fail('job_input_invalid', '人声参数由服务配置', 422)
             if 'force_separation' in params and (type(params['force_separation']) is not bool or params.get('retry_analysis_id') or params.get('upload_id')): fail('job_input_invalid', '重新分离参数无效', 422)
             if 'model_id' in params and (params['model_id'] not in ('demucs', 'bs-karaoke') or params.get('retry_analysis_id') or params.get('upload_id')): fail('job_input_invalid', '人声模型 ID 或请求组合无效', 422)
             if 'offset_ms' in params and 'upload_id' not in params: fail('job_input_invalid', '偏移仅用于上传人声', 422)
@@ -750,6 +751,22 @@ def create_app(
                 try: result, _ = vocal_runner.get(pid, params['retry_analysis_id'])
                 except KeyError: fail('job_input_invalid', '可重用人声不存在', 422)
                 if result['source_asset_id'] != row[2] or result['status'] not in {'separated', 'ready'}: fail('job_input_invalid', '只可分析当前源音频的人声结果', 422)
+            for key, default in (('extract_backing', False), ('backing_stft_mid', True)):
+                params.setdefault(key, default)
+                if type(params[key]) is not bool: fail('job_input_invalid', '背景开关必须为布尔值', 422)
+            params.setdefault('backing_lead_model', 'bs-karaoke')
+            params.setdefault('backing_vocal_model', 'demucs')
+            if any(params[key] not in ('bs-karaoke', 'demucs') for key in ('backing_lead_model', 'backing_vocal_model')):
+                fail('job_input_invalid', '背景模型 ID 无效', 422)
+            params.setdefault('backing_mid_weight', 1.)
+            weight = params['backing_mid_weight']
+            if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not math.isfinite(weight) or not 0 <= weight <= 3:
+                fail('job_input_invalid', '中置强度必须为 0–3 的有限数值', 422)
+            if params['extract_backing']:
+                if params.get('upload_id') or params.get('retry_analysis_id'): fail('job_input_invalid', '背景分离不能与上传或单轨重分析同时指定', 422)
+                try:
+                    params['_backing_models'] = {kind: vocal_models.capture(kind) for kind in {params['backing_lead_model'], params['backing_vocal_model']}}
+                except (ValueError, OSError) as exc: fail('vocal_model_unavailable', str(exc), 422)
             params['bound_revision'] = row[3]
             params['model_name'] = os.getenv('STUDIO_VOCAL_MODEL', 'htdemucs')
             params['device'] = os.getenv('STUDIO_VOCAL_DEVICE', 'cpu')

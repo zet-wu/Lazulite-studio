@@ -62,10 +62,14 @@ def available(path: Path, metadata):
 def asset(path: Path, metadata):
     probe = MediaProbe(metadata['duration_ms'], 0, metadata['sample_rate'], 2, 'aac', 'm4a', 'audio/mp4')
     owner = metadata['audio_result_id']
-    return Asset(owner, f'vocal-{owner}', path, 'vocals.m4a', metadata['audio_bytes'], probe,
-                 valid_frames=metadata['frames'])
+    config = metadata.get('backing_config', {})
+    weight = round(config['mid_weight'], 4) if metadata.get('track_role') == 'backing' and config.get('stft_mid') else None
+    identity = f'vocal-{owner}' + (f'-mid-{weight}' if weight is not None else '')
+    return Asset(owner, identity, path, 'vocals.m4a', metadata['audio_bytes'], probe,
+                 valid_frames=metadata['frames'], mid_weight=weight)
 
 
 def analysis_samples(proxy):
     # Algorithms need floating point; the shared playback buffer stays int16.
+    if proxy.samples is not None: return proxy.samples
     return np.frombuffer(proxy.pcm, dtype='<i2').reshape(-1, proxy.channels).astype(np.float32) / 32768

@@ -42,8 +42,8 @@ class JobService:
         if kind not in {'vocal', 'alignment'}:
             raise ValueError("不支持此任务类别")
         digest=json.dumps([subject, kind, request],sort_keys=True,separators=(",",":"),ensure_ascii=False)
-        need_devices = not (request.get('upload_id') or request.get('retry_analysis_id') or (kind == 'vocal' and request.get('_reuse_vocal_id')))
-        skip_vocal = bool(request.get('_reuse_vocal_id') or request.get('_has_vocal') or request.get('_skip_vocal'))
+        need_devices = request.get('extract_backing', False) or not (request.get('upload_id') or request.get('retry_analysis_id') or (kind == 'vocal' and request.get('_reuse_vocal_id')))
+        skip_vocal = not request.get('extract_backing', False) and bool(request.get('_reuse_vocal_id') or request.get('_has_vocal') or request.get('_skip_vocal'))
         devices_snapshot = self.devices.snapshot(kind, cpu_retry=request.get('cpu_retry', False), skip_vocal=skip_vocal) if need_devices else {}
         with self._lock, self.db.transaction() as c:
             if self._closing: raise ValueError("服务正在停止，不再接受任务")
@@ -69,7 +69,8 @@ class JobService:
                 return self.get(active[0])
             request['devices'] = devices_snapshot
             if kind == 'vocal' and request['devices']: request['device'] = request['devices']['vocal']['actual']
-            if not skip_vocal and request.get('_vocal_model', {}).get('type') == 'bs-karaoke' and request['devices']['vocal']['actual'] not in {'cpu','cuda'}:
+            used_models = [request.get('_vocal_model', {})] + list(request.get('_backing_models', {}).values())
+            if not skip_vocal and any(model.get('type') == 'bs-karaoke' for model in used_models) and request['devices']['vocal']['actual'] not in {'cpu','cuda'}:
                 raise ValueError('BS Karaoke 当前支持 CPU 或 NVIDIA GPU，请选择 CPU 或其他模型')
             jid=uuid.uuid4().hex; t=now()
             if request.get('_upload_path'):

@@ -1,7 +1,7 @@
 import math
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Request
-from .project_resources import stream_file
+from .project_resources import stream_file, stream_memory
 from .vocal_audio import asset as audio_asset
 
 def build_vocal_router(runner, *, auth, project_exists):
@@ -20,7 +20,7 @@ def build_vocal_router(runner, *, auth, project_exists):
             if owner not in availability: availability[owner] = runner.audio_available(pid, metadata)
             available = availability[owner]
             state = 'missing' if not available else 'current'
-            items.append({**metadata, 'status': row['status'], 'audio_id': metadata['audio_result_id'], 'audio_state': state})
+            items.append({**metadata, 'track_role': metadata.get('track_role', 'vocal'), 'status': row['status'], 'audio_id': metadata['audio_result_id'], 'audio_state': state})
         return {'items': items}
 
     @router.get('/projects/{pid}/vocals/{rid}/energy')
@@ -40,6 +40,19 @@ def build_vocal_router(runner, *, auth, project_exists):
         # for a Python loop over thousands of buckets. Only the requested slice is read.
         samples = np.maximum.reduceat(values[first:last], np.arange(0, last-first, stride)).tolist() if last > first else []
         return {'start_ms': first*hop, 'step_ms': stride*hop, 'values': samples}
+
+    @router.get('/projects/{pid}/vocals/{rid}/audio')
+    def audio(pid: str, rid: str, request: Request, _=Depends(auth)):
+        with runner.db.project_read(pid):
+            project_exists(pid)
+            asset = vocal_asset(runner, pid, rid)
+            media, release = runner.media_lifetime.retain(pid)
+            try:
+                proxy = media.playback_proxy(asset)
+                return stream_memory(proxy, f'"{asset.content_hash}-pcm-v1"', request.headers.get('range'), request.headers.get('if-range'), release)
+            except BaseException:
+                release()
+                raise
 
     @router.get('/projects/{pid}/vocals/{rid}/file')
     def file(pid: str, rid: str, request: Request, _=Depends(auth)):

@@ -43,7 +43,7 @@ def test_source_archive_independent_service_round_trip(tmp_path):
         contents=entries(archive.content)
         assert set(contents)=={'manifest.json','project.json','media/source.wav'}
         assert contents['media/source.wav']==(source/'projects/p/source/original').read_bytes()
-        assert json.loads(contents['project.json'])['acoustics']=={'analysisId':None,'segments':snapshot['acoustics']['segments']}
+        assert json.loads(contents['project.json'])['acoustics']=={'backingAnalysisId':None,'backingSegments':[],'analysisId':None,'segments':snapshot['acoustics']['segments']}
         assert client.get('/api/v1/projects/p/document').json()['document']['acoustics']['analysisId']==job['id']
     destination=tmp_path/'to'
     with TestClient(create_app(destination,Settings(None, True))) as target:
@@ -53,7 +53,7 @@ def test_source_archive_independent_service_round_trip(tmp_path):
         project=target.get(f'/api/v1/projects/{pid}').json()
         assert project['asset']['id']!='p'
         imported=target.get(f'/api/v1/projects/{pid}/document').json()
-        expected={**snapshot,'acoustics':{'analysisId':None,'segments':snapshot['acoustics']['segments']}}
+        expected={**snapshot,'acoustics':{'backingAnalysisId':None,'backingSegments':[],'analysisId':None,'segments':snapshot['acoustics']['segments']}}
         assert imported['document']==expected
         assert target.get(f'/api/v1/projects/{pid}/vocals').json()['items']==[]
         assert target.get(f'/api/v1/projects/{pid}/jobs').json()['items']==[]
@@ -78,7 +78,7 @@ def test_no_audio_manual_segments_save_and_export(tmp_path):
         pid=result.json()['id']; project=client.get(f'/api/v1/projects/{pid}').json()
         assert project['asset'] is None
         envelope=client.get(f'/api/v1/projects/{pid}/document').json()
-        assert envelope['document']['acoustics']=={'analysisId':None,'segments':snapshot['acoustics']['segments']}
+        assert envelope['document']['acoustics']=={'backingAnalysisId':None,'backingSegments':[],'analysisId':None,'segments':snapshot['acoustics']['segments']}
         body={k:envelope[k] for k in ('schema_version','project_id','revision','document')}
         assert client.put(f'/api/v1/projects/{pid}/document',json=body,headers={**HEADERS,'if-match':envelope['revision']}).status_code==200
         assert set(entries(client.get(f'/api/v1/projects/{pid}/archive').content))=={'manifest.json','project.json'}

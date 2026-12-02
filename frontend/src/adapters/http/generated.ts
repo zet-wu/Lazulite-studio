@@ -1223,6 +1223,12 @@ export interface components {
                         beginMs: number;
                         endMs: number;
                     }[];
+                    backingAnalysisId?: string | null;
+                    backingSegments?: {
+                        id: string;
+                        beginMs: number;
+                        endMs: number;
+                    }[];
                 };
                 editing: {
                     emptyBeats: {
@@ -1336,6 +1342,14 @@ export interface components {
             source_kind?: "demucs" | "upload";
             original_filename?: string;
             offset_ms?: number;
+            /** @enum {string} */
+            track_role?: "vocal" | "backing";
+            backing_config?: {
+                lead_model?: string;
+                vocal_model?: string;
+                stft_mid?: boolean;
+                mid_weight?: number;
+            };
         };
         VocalResults: {
             items: components["schemas"]["VocalResult"][];

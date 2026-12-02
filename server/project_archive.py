@@ -68,6 +68,7 @@ def read_package(path, stage):
         snapshot = json.loads(archive.read('project.json'))
         # Service identifiers never cross the interchange boundary.
         snapshot['acoustics']['analysisId'] = None
+        snapshot['acoustics']['backingAnalysisId'] = None
         source_path = None
         if manifest.source:
             entry = archive.getinfo(manifest.source.path)
@@ -120,6 +121,7 @@ def build_archive_router(db, root, *, auth, write, project_exists):
                     asset = c.execute('SELECT * FROM assets WHERE id=?', (project['source_asset_id'],)).fetchone()
                 snapshot = load_project(db.paths.resolve(row[0]))
                 snapshot['acoustics']['analysisId'] = None
+                snapshot['acoustics']['backingAnalysisId'] = None
                 manifest = {'format':'lazulite-studio-project', 'version':1, 'name':project['name'], 'project':'project.json'}
                 with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_STORED) as archive:
                     if asset:

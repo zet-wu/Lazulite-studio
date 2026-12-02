@@ -1,6 +1,5 @@
 """Persistent vocal products; cancellation is honoured between real model stages."""
 from __future__ import annotations
-import inspect
 import json
 import os
 import shutil
@@ -41,17 +40,22 @@ class VocalRunner:
 
     def run_in_process(self, project_id, asset_path, params, job_id, emit, cancelled):
         with self.media_lifetime.use(project_id) as media:
-            return self._run_in_process(project_id, asset_path, params, job_id, emit, cancelled, media)
+            waveforms = {}
+            result = self._run_in_process(project_id, asset_path, params, job_id, emit, cancelled, media, waveforms)
+            if params.get('extract_backing'):
+                backing = self._run_backing(project_id, asset_path, params, job_id + '-backing', emit, cancelled, media, waveforms)
+                result['backing_analysis_id'] = backing['analysis_id']
+            else:
+                result['backing_analysis_id'] = None
+            return result
 
-    def _run_in_process(self, project_id, asset_path, params, job_id, emit, cancelled, media):
+    def _run_in_process(self, project_id, asset_path, params, job_id, emit, cancelled, media, waveforms):
         from .vocal_audio import encode_vocals, asset, analysis_samples, FORMAT
         try:
             import soundfile as sf
         except ImportError as exc:
             raise EngineUnavailable('缺少人声依赖，请安装 requirements-vocal.txt') from exc
         from lazulite.audio.io import decode_audio
-        from lazulite.audio.activity import analyze_vocals, build_activity_profile, VocalConfig
-        import scipy
         from lazulite.models.audio import AudioBuffer
         def boundary():
             if cancelled(): raise VocalCancelled()
@@ -99,6 +103,10 @@ class VocalRunner:
                     separator = self.separator_factory() if self.separator_factory else separator_for(params['_vocal_model'], params['device']) if params.get('_vocal_model') else DemucsSeparator(DemucsConfig(model_name=params['model_name'], device=params['device'], model_repo=os.getenv('STUDIO_DEMUCS_REPO')))
                     audio = decode_audio(asset_path, sample_rate=44100, channels=2)
                     vocals = separator.separate(audio)
+                    if params.get('extract_backing'):
+                        waveforms[params.get('model_id', params.get('_vocal_model', {}).get('type', 'demucs'))] = vocals
+                    if vocals.sample_rate != audio.sample_rate or vocals.samples.shape != audio.samples.shape:
+                        raise ValueError('分离必须保持 44.1 kHz 立体声采样时钟与长度')
                     description = {'model': params['model_name'], 'config': {k:v for k,v in asdict(separator.config).items() if k != 'model_repo'}}
                     if params.get('_vocal_model', {}).get('configuration_yaml'):
                         description['configuration_yaml'] = params['_vocal_model']['configuration_yaml']
@@ -115,7 +123,7 @@ class VocalRunner:
                         'gain': gain, 'peak_before_gain': peak, 'sample_rate': vocals.sample_rate,
                         'channels': vocals.samples.shape[0], 'frames': vocals.samples.shape[1],
                         'duration_ms': milliseconds(vocals.duration), 'format': FORMAT,
-                        'analysis_version': 'lazulite-vocal-core-v2-main-rms', 'runtime': {'numpy': np.__version__, 'soundfile': sf.__version__}}
+                        'track_role': 'vocal', 'analysis_version': 'lazulite-vocal-core-v2-main-rms', 'runtime': {'numpy': np.__version__, 'soundfile': sf.__version__}}
             metadata.update(encoded, audio_result_id=result_id, generation_settings=settings)
             if params.get('upload_id'):
                 metadata.update(source_kind='upload', original_filename=params['upload_name'], offset_ms=params['offset_ms'])
@@ -129,28 +137,33 @@ class VocalRunner:
             metadata['padding_frames'] = decoded.decoded_frames - metadata['frames']
             with self.db.transaction() as c:
                 c.execute('INSERT INTO vocal_results VALUES(?,?,?,?,?,?)', (result_id, project_id, params['asset_id'], 'separated', self.db.paths.store(directory), json.dumps(metadata)))
-        boundary()
+        return self._analyze(project_id, metadata, directory, emit, cancelled, media)
+
+    def _analyze(self, project_id, metadata, directory, emit, cancelled, media):
+        if cancelled(): raise VocalCancelled()
         emit('stage', 'analyzing')
-        decoded = media.playback_proxy(asset(vocal_path, metadata))
+        from .vocal_audio import asset, analysis_samples
+        from lazulite.audio.activity import analyze_vocals, build_activity_profile, VocalConfig
+        from lazulite.models.audio import AudioBuffer
+        import soundfile as sf
+        import scipy
+        decoded = media.playback_proxy(asset(self.audio_path(project_id, metadata), metadata))
         samples, rate = analysis_samples(decoded), decoded.rate
-        audio = AudioBuffer(samples.T, rate, params['asset_id'])
+        audio = AudioBuffer(samples.T, rate, metadata['source_asset_id'])
         metadata.update(analysis_version='lazulite-vocal-core-v2-main-rms', runtime={'numpy': np.__version__, 'soundfile': sf.__version__, 'scipy': scipy.__version__})
-        config = VocalConfig()
+        config = VocalConfig(center_bias=metadata.get('track_role', 'vocal') != 'backing')
         # Public Lazulite profile: centered frames of its main-vocal signal.
         # main_rms has no temporal smoothing; activity/split_activity are different
         # normalized, smoothed curves and are not the Studio energy display.
         profile = build_activity_profile(audio, config=config)
-        if 'profile' in inspect.signature(analyze_vocals).parameters:
-            analysis = analyze_vocals(audio, config=config, profile=profile)
-        else:
-            analysis = analyze_vocals(audio, config=config)
+        analysis = analyze_vocals(audio, config=config, profile=profile)
         np.save(directory / 'energy.npy', profile['main_rms'].astype(np.float32), allow_pickle=False)
         del profile
         metadata.update({'segments': [{'id': s.id, 'beginMs': milliseconds(s.core_start), 'endMs': milliseconds(s.core_end)} for s in analysis.segments],
                          'diagnostics': list(analysis.diagnostics), 'analysis_config': asdict(config), 'energy_hop_ms': config.hop_length * 1000 / rate})
-        boundary()
+        if cancelled(): raise VocalCancelled()
         with self.db.transaction() as c:
-            c.execute("UPDATE vocal_results SET status='ready',metadata_json=? WHERE id=?", (json.dumps(metadata, ensure_ascii=False), result_id))
+            c.execute("UPDATE vocal_results SET status='ready',metadata_json=? WHERE id=?", (json.dumps(metadata, ensure_ascii=False), metadata['id']))
         return self.result(project_id, metadata)
 
     @staticmethod
@@ -162,6 +175,7 @@ class VocalRunner:
             rows = c.execute('SELECT * FROM vocal_results WHERE project_id=? AND source_asset_id=? ORDER BY rowid DESC', (project_id, asset_id)).fetchall()
         for row in rows:
             candidate = json.loads(row['metadata_json'])
+            if candidate.get('track_role', 'vocal') != 'vocal': continue
             if model_type is not None and model_type not in (candidate.get('source_kind'), candidate.get('generation_settings', {}).get('model')): continue
             if candidate.get('source_kind') != 'upload' and self.audio_available(project_id, candidate):
                 return row, candidate
@@ -188,11 +202,77 @@ class VocalRunner:
         from .vocal_audio import available
         return available(self.audio_path(project_id, metadata), metadata)
 
-    def decoded_audio(self, project_id, metadata):
+    def resolve_vocal_audio(self, project_id, metadata):
         from .vocal_audio import asset, analysis_samples
         with self.media_lifetime.use(project_id) as media:
             proxy = media.playback_proxy(asset(self.audio_path(project_id, metadata), metadata))
             return analysis_samples(proxy), proxy.rate
+
+    decoded_audio = resolve_vocal_audio
+
+    def _run_backing(self, project_id, asset_path, params, result_id, emit, cancelled, media, waveforms):
+        from lazulite.audio.io import decode_audio
+        from lazulite.models.audio import AudioBuffer
+        from .vocal_audio import encode_vocals, FORMAT
+        from .vocal_models import separator_for, check_snapshot
+        def boundary():
+            if cancelled(): raise VocalCancelled()
+        boundary()
+        config = {key: params['backing_' + key] for key in ('lead_model', 'vocal_model', 'stft_mid', 'mid_weight')}
+        directory = self.root / project_id / 'vocals' / result_id
+        directory.mkdir(parents=True, exist_ok=True)
+        reused = None
+        if not params.get('force_separation'):
+            with self.db.connect() as c:
+                rows = c.execute('SELECT metadata_json FROM vocal_results WHERE project_id=? AND source_asset_id=? ORDER BY rowid DESC', (project_id, params['asset_id'])).fetchall()
+            for row in rows:
+                candidate = json.loads(row[0])
+                previous = candidate.get('backing_config', {})
+                if candidate.get('track_role') == 'backing' and all(previous.get(key) == config[key] for key in ('lead_model', 'vocal_model')) and self.audio_available(project_id, candidate):
+                    reused = candidate
+                    break
+        if reused:
+            metadata = {**reused, 'id': result_id, 'backing_config': config}
+        else:
+            emit('stage', 'separating_backing')
+            for model in params.get('_backing_models', {}).values(): check_snapshot(model)
+            mix = decode_audio(asset_path, sample_rate=44100, channels=2)
+            lead = waveforms.get(config['lead_model'])
+            if lead is None:
+                existing = self._find_reusable(project_id, params['asset_id'], config['lead_model']) if not params.get('force_separation') else None
+                if existing and existing[1]['sample_rate'] == 44100:
+                    samples, rate = self.resolve_vocal_audio(project_id, existing[1])
+                    # Stored AAC gain is undone before sample-wise subtraction.
+                    lead = AudioBuffer(samples.T / existing[1]['gain'], rate, params['asset_id'])
+                    config['lead_result_id'] = existing[1]['id']
+                else:
+                    separator = self.separator_factory() if self.separator_factory else separator_for(params['_backing_models'][config['lead_model']], params['device'])
+                    try: lead = separator.separate(mix)
+                    finally: separator.close()
+            if lead.sample_rate != 44100 or lead.samples.shape != mix.samples.shape:
+                raise ValueError('主唱分离必须保持 44.1 kHz 立体声采样时钟与长度')
+            boundary()
+            karaoke = AudioBuffer(mix.samples - lead.samples, 44100, mix.source_id)
+            separator = self.separator_factory() if self.separator_factory else separator_for(params['_backing_models'][config['vocal_model']], params['device'])
+            try:
+                backing = separator.separate(karaoke)
+            except RuntimeError as exc:
+                if device_failure(exc, params['device']): raise DeviceFailure('vocal', params['device']) from exc
+                raise
+            finally: separator.close()
+            if backing.sample_rate != 44100 or backing.samples.shape != mix.samples.shape or not np.isfinite(backing.samples).all():
+                raise ValueError('背景分离必须保持有限的 44.1 kHz 立体声采样与长度')
+            peak = float(np.max(np.abs(backing.samples), initial=0))
+            gain = min(1., (1 - 2 ** -15) / peak) if peak else 1.
+            encoded = encode_vocals(directory / 'vocals.m4a', backing.samples, 44100, gain)
+            metadata = {'id': result_id, 'audio_result_id': result_id, 'source_asset_id': params['asset_id'],
+                        'track_role': 'backing', 'backing_config': config, 'source_kind': config['vocal_model'],
+                        'model': {'model': config['vocal_model'], 'config': config}, 'gain': gain, 'peak_before_gain': peak,
+                        'sample_rate': 44100, 'channels': 2, 'frames': backing.samples.shape[1],
+                        'duration_ms': milliseconds(backing.duration), 'format': FORMAT, **encoded}
+        with self.db.transaction() as c:
+            c.execute('INSERT INTO vocal_results VALUES(?,?,?,?,?,?)', (result_id, project_id, params['asset_id'], 'separated', self.db.paths.store(directory), json.dumps(metadata)))
+        return self._analyze(project_id, metadata, directory, emit, cancelled, media)
 
     def get(self, project_id, result_id):
         with self.db.connect() as c:
@@ -201,7 +281,8 @@ class VocalRunner:
         return row, json.loads(row['metadata_json'])
 
     def clean_unregistered(self, project_id, result_id):
-        with self.db.connect() as c:
-            found = c.execute('SELECT 1 FROM vocal_results WHERE id=?', (result_id,)).fetchone()
-        directory = self.root / project_id / 'vocals' / result_id
-        if not found and directory.is_dir(): shutil.rmtree(directory)
+        for identity in (result_id, result_id + '-backing'):
+            with self.db.connect() as c:
+                found = c.execute('SELECT 1 FROM vocal_results WHERE id=?', (identity,)).fetchone()
+            directory = self.root / project_id / 'vocals' / identity
+            if not found and directory.is_dir(): shutil.rmtree(directory)

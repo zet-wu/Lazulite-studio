@@ -45,7 +45,7 @@ class AlignmentRunner:
             return load_project(path), current['source_asset_id']
 
     def validate(self, pid, params):
-        if set(params) - {'audio_source', 'crop_vocals', 'scope_ids', 'scope_envelope_ids'} != {'revision', 'use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched', 'smart_extend', 'merge_short_gaps', 'gap_threshold_ms', 'latin_normalize', 'strip_tone_digits', 'convert_particles', 'model_preview'} or not isinstance(params['revision'], str) or any(type(params[k]) is not bool for k in ('use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched', 'smart_extend', 'merge_short_gaps', 'latin_normalize', 'strip_tone_digits', 'convert_particles')):
+        if set(params) - {'audio_source', 'crop_vocals', 'scope_ids', 'scope_envelope_ids', 'vocal_result_id'} != {'revision', 'use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched', 'smart_extend', 'merge_short_gaps', 'gap_threshold_ms', 'latin_normalize', 'strip_tone_digits', 'convert_particles', 'model_preview'} or not isinstance(params['revision'], str) or any(type(params[k]) is not bool for k in ('use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched', 'smart_extend', 'merge_short_gaps', 'latin_normalize', 'strip_tone_digits', 'convert_particles')):
             raise ValueError('自动对齐只接受项目版本、布尔选项及行内空隙阈值')
         if type(params['gap_threshold_ms']) is not int or not 0 < params['gap_threshold_ms'] <= 9007199254740991:
             raise ValueError('行内空隙阈值必须为正的安全整数毫秒')
@@ -57,7 +57,11 @@ class AlignmentRunner:
         if params['audio_source'] not in ('vocals', 'original') or type(params['crop_vocals']) is not bool: raise ValueError('音频来源或人声片段裁切选项无效')
         if params['scope_ids'] is not None and (not isinstance(params['scope_ids'], list) or any(not isinstance(value, str) for value in params['scope_ids'])): raise ValueError('局部对齐范围无效')
         if params.get('scope_envelope_ids') is not None and not params['scope_ids']: raise ValueError('局部对齐包络需要读音范围')
+        if params.get('vocal_result_id') is not None and (not isinstance(params['vocal_result_id'], str) or not params['vocal_result_id'] or params['audio_source'] != 'vocals'):
+            raise ValueError('指定人声结果需要有效 ID 与人声音频来源')
         snapshot, asset = self.snapshot(pid, params['revision'])
+        if params.get('vocal_result_id'):
+            self.validate_vocal(pid, params['vocal_result_id'], asset)
         if not isinstance(params['model_preview'], str): raise ValueError('需要有效模型预览')
         model = self.models.capture(params['model_preview'], {k:params[k] for k in ('latin_normalize','strip_tone_digits','convert_particles','revision','scope_ids')})
         projection = project_alignment(snapshot, params['use_hints'], model=model, scope_ids=params['scope_ids'], particle_analyzer=self.particle_analyzer, **{k:params[k] for k in ('latin_normalize','strip_tone_digits','convert_particles')})
@@ -69,6 +73,14 @@ class AlignmentRunner:
         if reason: raise ValueError(reason['message'])
         params['asset_id'] = asset
         return snapshot
+
+    def validate_vocal(self, pid, result_id, asset):
+        from .vocals import VocalRunner
+        vocal = VocalRunner(self.db, self.root, cleanup=False)
+        try: row, metadata = vocal.get(pid, result_id)
+        except KeyError: raise ValueError('指定的人声结果不存在')
+        if row['status'] != 'ready' or metadata['source_asset_id'] != asset or not vocal.audio_available(pid, metadata):
+            raise ValueError('指定的人声结果未就绪或不属于当前源音频')
 
     def run(self, pid, asset_path, params, jid, emit, cancelled):
         return self.worker.run({'database': str(Path(self.db.path).resolve()), 'root': str(self.root.resolve()),
@@ -102,12 +114,15 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     projection = build_alignment_projection(snapshot, params['use_hints'], model=params['_model'], scope_ids=params.get('scope_ids'), **{k:params[k] for k in ('latin_normalize','strip_tone_digits','convert_particles')})
     vocal = VocalRunner(db, root, cleanup=False, media_lifetime=media_lifetime)
     acoustics = snapshot['acoustics']; new_acoustics = None
-    needs_vocal = params['audio_source'] == 'vocals' or params['crop_vocals'] and not acoustics['segments']
+    selected_id = params.get('vocal_result_id') or acoustics['analysisId']
+    segments_key = 'backingSegments' if selected_id and selected_id == acoustics['backingAnalysisId'] else 'segments'
+    selected_segments = acoustics[segments_key] if not params.get('vocal_result_id') or selected_id in (acoustics['analysisId'], acoustics['backingAnalysisId']) else []
+    needs_vocal = params['audio_source'] == 'vocals' or params['crop_vocals'] and not selected_segments
     metadata = None
     automatic_normalization = {'clipped':0, 'dropped':0}
     if needs_vocal:
-        if acoustics['analysisId']:
-            row, metadata = vocal.get(pid, acoustics['analysisId'])
+        if selected_id:
+            row, metadata = vocal.get(pid, selected_id)
             if row['status'] != 'ready' or metadata['source_asset_id'] != asset or params['audio_source'] == 'vocals' and not vocal.audio_available(pid, metadata):
                 raise ValueError('现有人工片段无法匹配完整人声，请先检查音频处理')
         else:
@@ -115,17 +130,17 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
             result = vocal.run_in_process(pid, Path(request['asset_path']), {**{k:v for k,v in params.items() if k in {'_vocal_model', '_reuse_vocal_id'}}, 'asset_id': asset, 'model_name': params.get('_vocal_model', {}).get('name', 'htdemucs'), 'device': params.get('devices', {}).get('vocal', {}).get('actual', os.getenv('STUDIO_VOCAL_DEVICE','cpu'))}, request['job_id'], emit, cancelled)
             _, metadata = vocal.get(pid, result['analysis_id'])
             normalized, _ = intersect_segments(metadata['segments'], duration_ms)
-            new_acoustics = {'analysisId': metadata['id'], 'segments': normalized}
+            new_acoustics = {**acoustics, 'analysisId': metadata['id'], 'segments': normalized}
     if cancelled(): raise VocalCancelled()
     if params['audio_source'] == 'original':
         from lazulite.audio.io import decode_native_audio
         audio = decode_native_audio(request['asset_path'])
     else:
-        samples, rate = vocal.decoded_audio(pid, metadata)
+        samples, rate = vocal.resolve_vocal_audio(pid, metadata)
         audio = AudioBuffer(samples.T, rate, metadata['audio_result_id'])
     lower, upper = alignment_envelope(snapshot, params['scope_ids'], params.get('scope_envelope_ids')) if params.get('scope_ids') is not None else (0, duration_ms)
     if params['crop_vocals']:
-        rows, automatic_normalization = intersect_segments(acoustics['segments'] if acoustics['segments'] else metadata['segments'], duration_ms)
+        rows, automatic_normalization = intersect_segments(selected_segments if selected_segments else metadata['segments'], duration_ms)
     else:
         rows = [{'id':'alignment-range','beginMs':lower,'endMs':upper}]
     rows = [{**row,'beginMs':max(row['beginMs'],lower),'endMs':min(row['endMs'],upper)} for row in rows]

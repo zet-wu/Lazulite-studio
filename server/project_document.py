@@ -16,6 +16,8 @@ class Acoustics(BaseModel):
     model_config = ConfigDict(extra='forbid')
     analysisId: str | None = None
     segments: list[Segment] = Field(default_factory=list, max_length=100000)
+    backingAnalysisId: str | None = None
+    backingSegments: list[Segment] = Field(default_factory=list, max_length=100000)
 
 class Lyrics(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -60,11 +62,14 @@ class ProjectSnapshot(BaseModel):
 def initial_project(ttml: str) -> dict:
     from .amll_compatibility import DEFAULTS
     return {'schemaVersion': 'studio-project-v9', 'karaoke': initial_karaoke(ttml), 'amll': dict(DEFAULTS), 'lineOrder': [],
-            'editing': {'syncStops': {}, 'emptyBeats': {}, 'skippedAlignmentLineIds': [], 'ignoredSyncLineIds': []}, 'lyrics': {'draftTtml': ttml}, 'acoustics': {'analysisId': None, 'segments': []}}
+            'editing': {'syncStops': {}, 'emptyBeats': {}, 'skippedAlignmentLineIds': [], 'ignoredSyncLineIds': []}, 'lyrics': {'draftTtml': ttml}, 'acoustics': {'analysisId': None, 'segments': [], 'backingAnalysisId': None, 'backingSegments': []}}
 
 def load_project(path: str | Path) -> dict:
     """Fast load of an immutable, already-validated persisted revision snapshot."""
-    return json.loads(Path(path).read_text(encoding='utf-8'))
+    snapshot = json.loads(Path(path).read_text(encoding='utf-8'))
+    snapshot['acoustics'].setdefault('backingAnalysisId', None)
+    snapshot['acoustics'].setdefault('backingSegments', [])
+    return snapshot
 
 
 def validate_project(value: dict | ProjectSnapshot, conn, project_id: str) -> dict:
@@ -72,16 +77,17 @@ def validate_project(value: dict | ProjectSnapshot, conn, project_id: str) -> di
     row = conn.execute('SELECT source_asset_id FROM projects WHERE id=?', (project_id,)).fetchone()
     if row is None: raise KeyError(project_id)
     acoustic = snapshot['acoustics']
-    if acoustic['analysisId'] is not None:
-        result = conn.execute('SELECT source_asset_id FROM vocal_results WHERE id=? AND project_id=? AND status=?', (acoustic['analysisId'], project_id, 'ready')).fetchone()
-        if result is None or result[0] != row[0]: raise DocumentInvalid('analysis_source_mismatch', '声学分析不属于当前项目源音频', analysis_id=acoustic['analysisId'])
-    ids = set()
-    for segment in acoustic['segments']:
-        if segment['id'] in ids:
-            raise DocumentInvalid('segment_duplicate_id', f"人声片段 {segment['id']} 标识重复", object_id=segment['id'])
-        if not 0 <= segment['beginMs'] < segment['endMs'] <= 9007199254740991:
-            raise DocumentInvalid('segment_invalid_range', f"人声片段 {segment['id']} 时间须为非负安全整数且结束晚于开始", object_id=segment['id'], begin_ms=segment['beginMs'], end_ms=segment['endMs'])
-        ids.add(segment['id'])
+    for analysis_key, segments_key in (('analysisId', 'segments'), ('backingAnalysisId', 'backingSegments')):
+        if acoustic[analysis_key] is not None:
+            result = conn.execute('SELECT source_asset_id FROM vocal_results WHERE id=? AND project_id=? AND status=?', (acoustic[analysis_key], project_id, 'ready')).fetchone()
+            if result is None or result[0] != row[0]: raise DocumentInvalid('analysis_source_mismatch', '声学分析不属于当前项目源音频', analysis_id=acoustic[analysis_key])
+        ids = set()
+        for segment in acoustic[segments_key]:
+            if segment['id'] in ids:
+                raise DocumentInvalid('segment_duplicate_id', f"人声片段 {segment['id']} 标识重复", object_id=segment['id'])
+            if not 0 <= segment['beginMs'] < segment['endMs'] <= 9007199254740991:
+                raise DocumentInvalid('segment_invalid_range', f"人声片段 {segment['id']} 时间须为非负安全整数且结束晚于开始", object_id=segment['id'], begin_ms=segment['beginMs'], end_ms=segment['endMs'])
+            ids.add(segment['id'])
     return snapshot
 
 
