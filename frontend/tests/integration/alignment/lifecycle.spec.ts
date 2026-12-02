@@ -14,7 +14,7 @@ async function setup(page: Page) {
     lyrics: { draftTtml: xml },
     lineOrder: [],
     editing: { syncStops: {}, emptyBeats: {}, ignoredSyncLineIds: [], skippedAlignmentLineIds: [] },
-    acoustics: { analysisId: null, segments: [] },
+    acoustics: {backingAnalysisId:null,backingSegments:[], analysisId: null, segments: [] },
   };
   const response = await page.request.put(url, {
     headers: { origin: 'http://127.0.0.1:5175', 'if-match': before.revision },

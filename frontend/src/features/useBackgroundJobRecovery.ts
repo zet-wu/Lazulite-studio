@@ -1,3 +1,4 @@
+import {adoptVocalResults} from '../domain/vocal-editing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isBrowserRuntime } from '../adapters/runtime';
@@ -18,6 +19,7 @@ export type BackgroundAlignmentPrompt =
 export type BackgroundVocalPrompt = {
   job: Job;
   matchedId: string;
+  acoustics: Acoustics;
   segments: Acoustics['segments'];
 };
 
@@ -254,28 +256,30 @@ export function useBackgroundJobRecovery({
     if (locallyHandledIds.current.has(latestVocal.id) || autoApplyingVocalRef.current) return;
     const analysisId = vocalJobResultQuery.data.analysis_id;
     const matched = vocalsListQuery.data.items.find((item) => item.id === analysisId);
+    const backingId = vocalJobResultQuery.data.backing_analysis_id;
+    const backing = backingId ? vocalsListQuery.data.items.find(item=>item.id===backingId) : null;
+    if (backingId && (!backing || backing.status!=='ready' || backing.source_asset_id!==sourceAssetId)) return;
     if (!matched || matched.source_asset_id !== sourceAssetId || matched.status !== 'ready') {
       markHandled(latestVocal.id);
       void jobsApi.acknowledge(latestVocal.id, 'dismissed').catch(() => undefined);
       return;
     }
-    if (project.acoustics.analysisId === matched.id && !dirty) {
+    if ((project.acoustics.analysisId === matched.id && (!backingId || project.acoustics.backingAnalysisId === backingId)) && !dirty) {
       markHandled(latestVocal.id);
       void jobsApi.acknowledge(latestVocal.id, 'applied').catch(() => undefined);
       return;
     }
-    if (project.acoustics.analysisId === matched.id || failedAutoVocalIds.current.has(latestVocal.id)) return;
+    if ((project.acoustics.analysisId === matched.id && (!backingId || project.acoustics.backingAnalysisId === backingId)) || failedAutoVocalIds.current.has(latestVocal.id)) return;
     if (durationMs === null || conflict || editingLocked) return;
 
-    const hasExisting = Boolean(project.acoustics.analysisId || project.acoustics.segments.length > 0);
+    const hasExisting = Boolean(project.acoustics.analysisId || project.acoustics.segments.length > 0 || project.acoustics.backingAnalysisId || project.acoustics.backingSegments.length > 0);
     if (hasExisting) return;
 
-    const normalized = intersectSegments(matched.segments ?? [], durationMs);
     const jobId = latestVocal.id;
     autoApplyingVocalRef.current = true;
     void (async () => {
       try {
-        applyProject({ type: 'acoustics', acoustics: { analysisId: matched.id, segments: normalized.segments } });
+        applyProject({ type: 'acoustics', acoustics: adoptVocalResults(project.acoustics,matched,backing ?? null,durationMs) });
         await saveForPackaging();
         markHandled(jobId);
         await jobsApi.acknowledge(jobId, 'applied').catch(() => undefined);
@@ -298,8 +302,7 @@ export function useBackgroundJobRecovery({
     vocalJobResultQuery.data,
     vocalsListQuery.data,
     sourceAssetId,
-    project.acoustics.analysisId,
-    project.acoustics.segments.length,
+    project.acoustics,
     dirty,
     durationMs,
     conflict,
@@ -318,14 +321,18 @@ export function useBackgroundJobRecovery({
     if (locallyHandledIds.current.has(latestVocal.id) || dismissedVocalIds.includes(latestVocal.id)) return null;
     const analysisId = vocalJobResultQuery.data.analysis_id;
     const matched = vocalsListQuery.data.items.find((item) => item.id === analysisId);
+    const backingId = vocalJobResultQuery.data.backing_analysis_id;
+    const backing = backingId ? vocalsListQuery.data.items.find(item=>item.id===backingId) : null;
+    if (backingId && (!backing || backing.status!=='ready' || backing.source_asset_id!==sourceAssetId)) return null;
     if (!matched || matched.source_asset_id !== sourceAssetId || matched.status !== 'ready') return null;
-    if (project.acoustics.analysisId === matched.id) return null;
+    if ((project.acoustics.analysisId === matched.id && (!backingId || project.acoustics.backingAnalysisId === backingId))) return null;
     if (durationMs === null || conflict || editingLocked) return null;
-    const hasExisting = Boolean(project.acoustics.analysisId || project.acoustics.segments.length > 0);
+    const hasExisting = Boolean(project.acoustics.analysisId || project.acoustics.segments.length > 0 || project.acoustics.backingAnalysisId || project.acoustics.backingSegments.length > 0);
     if (!hasExisting) return null;
     return {
       job: latestVocal,
       matchedId: matched.id,
+      acoustics: adoptVocalResults(project.acoustics,matched,backing ?? null,durationMs),
       segments: intersectSegments(matched.segments ?? [], durationMs).segments,
     };
   }, [
@@ -336,8 +343,7 @@ export function useBackgroundJobRecovery({
     vocalsListQuery.data,
     dismissedVocalIds,
     sourceAssetId,
-    project.acoustics.analysisId,
-    project.acoustics.segments.length,
+    project.acoustics,
     durationMs,
     conflict,
     editingLocked,
@@ -349,7 +355,7 @@ export function useBackgroundJobRecovery({
     try {
       applyProject({
         type: 'acoustics',
-        acoustics: { analysisId: vocalConflictPrompt.matchedId, segments: vocalConflictPrompt.segments },
+        acoustics: vocalConflictPrompt.acoustics,
       });
       await saveForPackaging();
       markHandled(vocalConflictPrompt.job.id);

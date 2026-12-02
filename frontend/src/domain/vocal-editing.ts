@@ -1,3 +1,4 @@
+import { intersectSegments } from './time-boundaries';
 import { message, MessageError } from './messages';
 import type { LyricDocument, TimeMs } from './lyric-document';
 import type { Acoustics, VocalSegment } from './project-document';
@@ -50,4 +51,13 @@ export function editSegments(acoustics: Acoustics, operation: { type: 'put'; seg
 export function assignVocalSegmentCommand(project: import('./project-document').ProjectDocument, lineId: string, segment: VocalSegment): import('./lyric-commands').LyricCommand {
   const document = assignVocalSegment(project.lyrics, lineId, segment);
   return { type: 'replace-document', document };
+}
+
+/** Adopt a separation task atomically; reuse preserves manually edited segments. */
+export function adoptVocalResults(acoustics: Acoustics, vocal: {id:string;segments?:VocalSegment[]}, backing: {id:string;segments?:VocalSegment[]}|null, durationMs:number): Acoustics {
+  return {...acoustics,
+    analysisId:vocal.id,
+    segments:acoustics.analysisId===vocal.id ? acoustics.segments : intersectSegments(vocal.segments ?? [],durationMs).segments,
+    ...(backing ? {backingAnalysisId:backing.id,backingSegments:acoustics.backingAnalysisId===backing.id ? acoustics.backingSegments : intersectSegments(backing.segments ?? [],durationMs).segments} : {}),
+  };
 }

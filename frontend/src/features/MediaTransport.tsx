@@ -101,12 +101,13 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   useTranslation();
   const ui=useAudioReview();
   const sharedSelection = useEditorSelection();
+  const acousticSegments = ui.acousticTrack === 'backing' && acoustics?.backingAnalysisId ? acoustics.backingSegments : acoustics?.segments;
   useEffect(() => {
     if (sharedSelection?.effective?.kind !== 'segments') return;
-    const ids = sharedSelection.selectedSegments.filter(id => acoustics?.segments.some(segment => segment.id === id));
+    const ids = sharedSelection.selectedSegments.filter(id => acousticSegments?.some(segment => segment.id === id));
     if (ids.length !== sharedSelection.selectedSegments.length) sharedSelection.setSelectedSegments(ids);
-  }, [acoustics, sharedSelection?.effective]);
-  const selectedSegments = acoustics?.segments.filter(segment => sharedSelection?.selectedSegments.includes(segment.id)) ?? [];
+  }, [acousticSegments, sharedSelection?.effective]);
+  const selectedSegments = acousticSegments?.filter(segment => sharedSelection?.selectedSegments.includes(segment.id)) ?? [];
   const lyricEnvelope = document && sharedSelection ? selectionEnvelope(document, sharedSelection.selection, asset?.duration_ms ?? 0) : { range: lyricLoopRange, reason: '' };
   const loopRange = sharedSelection?.effective?.kind === 'segments' ? (selectedSegments.length ? { begin_ms: Math.min(...selectedSegments.map(segment => segment.beginMs)), end_ms: Math.max(...selectedSegments.map(segment => segment.endMs)) } : undefined) : lyricEnvelope.range;
   const plotsRef=useRef<HTMLDivElement>(null);
@@ -121,11 +122,12 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const results = useQuery({ queryKey:['vocals',projectId], queryFn:()=>vocalApi.list(projectId), enabled:!!asset && !isBrowserRuntime });
   useEffect(()=>{if(timelineHost&&asset)void queryClient.invalidateQueries({queryKey:['vocals',projectId]});},[timelineHost,asset,projectId,queryClient]);
   const sourceResults = results.data?.items.filter(r=>r.source_asset_id===asset?.id && r.audio_state!=='missing') ?? [];
-  const vocalId = (acoustics ? sourceResults.find(r=>r.id===acoustics.analysisId) : sourceResults.find(r=>r.status==='ready'))?.audio_id ?? null;
-  const [playbackChoice,setPlaybackChoice] = useState(false);
-  const [graphicChoice,setGraphicChoice] = useState(true);
+  const vocalId = (acoustics ? sourceResults.find(r=>r.id===acoustics.analysisId) : sourceResults.find(r=>r.status==='ready' && r.track_role !== 'backing'))?.id ?? null;
+  const backingId = sourceResults.find(r=>r.id===acoustics?.backingAnalysisId)?.id ?? null;
+  const [playbackChoice,setPlaybackChoice] = useState<'original'|'vocal'|'backing'>('original');
+  const [graphicChoice,setGraphicChoice] = useState<'original'|'vocal'|'backing'>('vocal');
   const [playbackVocal,setPlaybackVocal] = useState<string|null>(null);
-  const graphicVocal = graphicChoice ? vocalId : null;
+  const graphicVocal = graphicChoice === 'backing' ? backingId : graphicChoice === 'vocal' ? vocalId : null;
   const switching = useRef<{position:number;playing:boolean} | null>(null);
   const [loadingSource,setLoadingSource] = useState(false);
   const audio = useRef<HTMLAudioElement>(null);
@@ -137,13 +139,13 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
     }
   }, []);
   useEffect(()=>{
-    const next = playbackChoice ? vocalId : null;
+    const next = playbackChoice === 'backing' ? backingId : playbackChoice === 'vocal' ? vocalId : null;
     if(next===playbackVocal) return;
     const el=audio.current;
     switching.current={position:el?.currentTime??0,playing:!!el&&!el.paused};
     stopFrameLoop();
     el?.pause();setLoadingSource(true);setPlaybackVocal(next);
-  },[playbackChoice,vocalId,playbackVocal,stopFrameLoop]);
+  },[playbackChoice,vocalId,backingId,playbackVocal,stopFrameLoop]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [timelineError, setTimelineError] = useNotice();
   useTrayEntry('timeline-error', timelineError ? {kind:'notice',notice:timelineError} : null);
@@ -229,7 +231,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   );
   const projectedDocument = useMemo(() => document ? projectTimeline(document, durationMs) : undefined, [document, durationMs]);
   const documentAnchors = useMemo(() => document ? documentTargets(document).flatMap(target => { const value = targetInterval(document, target); return value ? [value.beginMs, value.endMs].filter((time): time is number => time !== null) : []; }) : [], [document]);
-  const segmentAnchors = useMemo(() => acoustics?.segments.flatMap(segment => [segment.beginMs, segment.endMs]) ?? [], [acoustics?.segments]);
+  const segmentAnchors = useMemo(() => acousticSegments?.flatMap(segment => [segment.beginMs, segment.endMs]) ?? [], [acousticSegments]);
   const location = sharedSelection?.effective?.kind === 'segments'
     ? (selectedSegments.length ? {beginMs:Math.min(...selectedSegments.map(s=>s.beginMs)),endMs:Math.max(...selectedSegments.map(s=>s.endMs))} : null)
     : projectedDocument && sharedSelection?.effective ? selectionLocation(projectedDocument,sharedSelection.selection,durationMs) : null;
@@ -674,7 +676,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const acousticPlots=(<div>
       <div data-wheel-zoom className={styles.ruler} aria-label={t('media.ruler')} data-timeline-pan="seek" tabIndex={-1}><TimelineIndicators /><TimelineContent>{ticks.map((time) => <span data-timeline-text data-tick-ms={Math.round(time * 1e3)} key={time} style={{ left: `${(time - start) / span * 100}%` }}>{fmt(time)}</span>)}</TimelineContent></div>
       <div className={styles.waveRow}>
-        <div className={styles.sourceLabel}><Select aria-label={t('media.graphicSource')} title={t('media.graphicSource')} value={graphicVocal?'vocal':''} onChange={e=>setGraphicChoice(e.target.value==='vocal')}><option value="">{t('media.original')}</option>{vocalId && <option value="vocal">{t('media.vocals')}</option>}</Select></div>
+        <div className={styles.sourceLabel}><Select aria-label={t('media.graphicSource')} title={t('media.graphicSource')} value={graphicVocal ? graphicChoice : 'original'} onChange={e=>setGraphicChoice(e.target.value as 'original'|'vocal'|'backing')}><option value="original">{t('media.original')}</option>{vocalId && <option value="vocal">{t('media.vocals')}</option>}{backingId && <option value="backing">{t('media.backing')}</option>}</Select></div>
       <div
         data-wheel-zoom ref={slider}
         className={styles.waveWrap}
@@ -745,7 +747,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
       <div className={styles.header}>
         <IconButton data-role="secondary" className={styles.play} disabled={disabled} icon={playing ? 'pause' : 'play'} label={playing ? t('media.pause') : t('media.play')} onClick={play}/>
         <span ref={clock}>{fmt(position)} / {fmt(duration)}</span>
-        <label>{t('media.playbackSource')}<Select aria-label={t('media.playbackSource')} value={playbackVocal?'vocal':''} onChange={e=>setPlaybackChoice(e.target.value==='vocal')}><option value="">{t('media.original')}</option>{vocalId && <option value="vocal">{t('media.vocals')}</option>}</Select></label>
+        <label>{t('media.playbackSource')}<Select aria-label={t('media.playbackSource')} value={playbackVocal ? playbackChoice : 'original'} onChange={e=>setPlaybackChoice(e.target.value as 'original'|'vocal'|'backing')}><option value="original">{t('media.original')}</option>{vocalId && <option value="vocal">{t('media.vocals')}</option>}{backingId && <option value="backing">{t('media.backing')}</option>}</Select></label>
         {loadingSource&&<span role="status">{t('media.loadingSource')}</span>}
         {expanded && !timelineHost && viewportTools}
         {!timelineHost && <button data-role="secondary" className={`icon-button ${styles.timelineToggle}`} aria-label={expanded ? t('media.collapseTimeline') : t('media.expandTimeline')} title={expanded ? t('media.collapseTimeline') : t('media.expandTimeline')} aria-expanded={expanded} aria-controls="timeline-plots" onClick={() => setExpanded(value => !value)}>

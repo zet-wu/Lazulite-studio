@@ -7,7 +7,7 @@ import { parseProject, serializeProject } from '../src/adapters/project-codec';
 function fixture() {
  const p=createProjectDocument(createLyricDocument());
  p.lyrics.lines=[createLine('あ','a')];p.lyrics.lines[0].words=['あ','い','う'].map((text,i)=>createLine(text,`temp${i}`).words[0]);
- p.acoustics={analysisId:'stem',segments:[{id:'s',beginMs:0,endMs:10000}]};p.karaoke=createKaraoke(p.lyrics);return p;
+ p.acoustics={backingAnalysisId:null,backingSegments:[],analysisId:'stem',segments:[{id:'s',beginMs:0,endMs:10000}]};p.karaoke=createKaraoke(p.lyrics);return p;
 }
 function result(p:ReturnType<typeof fixture>, times:([number|null,number|null]|null)[]):AlignmentResult {
  const r:AlignmentResult={kind:'alignment',binding:{project_id:'p',revision:'r',asset_id:'a'},scope:[],mapping:[],alignment:{schema:'lazulite-japanese-result-v1',units:[]},acoustics:null};let i=0;
@@ -50,7 +50,7 @@ it('extends within/across Ruby words and mixed leaves then rebuilds parents in o
  const p=fixture();
  p.lyrics.lines[0].words[0].rubyUnits=[{id:'r1',reading:'あ',beginMs:null,endMs:null},{id:'r2',reading:'い',beginMs:null,endMs:null}];
  p.lyrics.lines[0].words[1].rubyUnits=[{id:'r3',reading:'う',beginMs:null,endMs:null}];
- const r=result(p,[[1,2],[2.1,3],[3.2,4],[4.3,5]]);r.acoustics={analysisId:'new',segments:[{id:'new-s',beginMs:0,endMs:6000}]};
+ const r=result(p,[[1,2],[2.1,3],[3.2,4],[4.3,5]]);r.acoustics={backingAnalysisId:null,backingSegments:[],analysisId:'new',segments:[{id:'new-s',beginMs:0,endMs:6000}]};
  const m=mergeAlignment(p,r,10000,true,500),words=m.project.lyrics.lines[0].words;
  expect(m.mergedGaps).toBe(3);expect(words[0].rubyUnits.map(x=>x.endMs)).toEqual([2100,3200]);expect(words[1].rubyUnits[0].endMs).toBe(4300);
  expect(words.map(w=>[w.beginMs,w.endMs])).toEqual([[1000,3200],[3200,4300],[4300,5000]]);
@@ -64,7 +64,7 @@ it.each([false,true])('uses continuous coverage of the adopted acoustic snapshot
  for(const [ranges,count] of [ [[[0,2100],[2200,10000]],0], [[[2100,10000],[0,2100]],1], [[[0,2150],[2100,10000]],1], [[],0] ] as [number[][],number][]) {
   const p=fixture(),r=result(p,[[1,2],[2.3,3],[4,5]]);
   const segments=ranges.map(([beginMs,endMs],i)=>({id:`s${i}`,beginMs,endMs}));
-  if(fresh)r.acoustics={analysisId:'new',segments};else p.acoustics.segments=segments;
+  if(fresh)r.acoustics={backingAnalysisId:null,backingSegments:[],analysisId:'new',segments};else p.acoustics.segments=segments;
   expect(mergeAlignment(p,r,10000,false,500).mergedGaps).toBe(count);
  }
 });
@@ -99,4 +99,11 @@ it('merges gaps after smart extension, including its detected silence boundary',
  const merged=mergeAlignment(p,r,10000,true,500);
  expect(merged.project.lyrics.lines[0].words[0].endMs).toBe(3000);expect(merged.mergedGaps).toBe(1);
  expect(merged.project.lyrics.lines[0].endMs).toBe(6000);
+});
+
+it('uses the selected backing segments when deciding whether to close a gap',()=>{
+ const p=fixture(),r=result(p,[[1,2],[2.05,3],[4,5]]);
+ p.acoustics.segments=[];
+ r.vocal_result_id='backing';r.vocal_segments=[{id:'bg',beginMs:0,endMs:6000}];
+ expect(mergeAlignment(p,r,10000,false,100).mergedGaps).toBe(1);
 });

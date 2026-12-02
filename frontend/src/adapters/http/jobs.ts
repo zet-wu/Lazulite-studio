@@ -1,7 +1,8 @@
 import { message, MessageError } from '../../domain/messages';
 import { apiJson } from "./client";
 
-export type JobRequest = {upload_id?:string;retry_analysis_id?:string; revision?:string; bound_revision?:string; devices?: Record<string, { preferred: string; actual: string; label: string; reason?: string | null; reason_code?: string | null }>; asset_id:string};
+export type VocalOptions = {model_id: 'demucs'|'bs-karaoke'; extract_backing: boolean; backing_lead_model:'demucs'|'bs-karaoke'; backing_vocal_model:'demucs'|'bs-karaoke'; backing_stft_mid:boolean; backing_mid_weight:number; force_separation:boolean};
+export type JobRequest = Partial<VocalOptions> & {upload_id?:string;retry_analysis_id?:string; revision?:string; bound_revision?:string; devices?: Record<string, { preferred: string; actual: string; label: string; reason?: string | null; reason_code?: string | null }>; asset_id:string};
 export type JobStatus =
   | "queued"
   | "running"
@@ -38,8 +39,8 @@ const jsonHeaders = (extra?: Record<string, string>) => ({ "Content-Type": "appl
 export const jobsApi = {
   retryCpu: (jobId: string, revision: string, key = crypto.randomUUID()) =>
     apiJson<Job>(`/jobs/${encodeURIComponent(jobId)}/retry-cpu`, { method: 'POST', headers: jsonHeaders({ 'Idempotency-Key': key }), body: JSON.stringify({ revision }) }),
-  createVocal: (projectId: string, asset_id: string, retry_analysis_id?: string, upload?: {upload_id:string;offset_ms:number}, force_separation=false) =>
-    apiJson<Job>(`/projects/${encodeURIComponent(projectId)}/jobs/vocal`, { method: 'POST', headers: jsonHeaders({ 'Idempotency-Key': crypto.randomUUID() }), body: JSON.stringify({ params: { asset_id, ...(force_separation?{force_separation:true}:{}), ...upload, ...(retry_analysis_id ? {retry_analysis_id} : {}) } }) }),
+  createVocal: (projectId: string, asset_id: string, retry_analysis_id?: string, upload?: {upload_id:string;offset_ms:number}, force_separation=false, options?:VocalOptions) =>
+    apiJson<Job>(`/projects/${encodeURIComponent(projectId)}/jobs/vocal`, { method: 'POST', headers: jsonHeaders({ 'Idempotency-Key': crypto.randomUUID() }), body: JSON.stringify({ params: { asset_id, ...options, ...(force_separation?{force_separation:true}:{}), ...upload, ...(retry_analysis_id ? {retry_analysis_id} : {}) } }) }),
   list: async (projectId: string) => {
     const value = await apiJson<unknown>(`/projects/${encodeURIComponent(projectId)}/jobs`);
     if (!isRecord(value) || value.schema_version !== "studio-job-list-v1" || !Array.isArray(value.items) || !value.items.every(isJob)) {

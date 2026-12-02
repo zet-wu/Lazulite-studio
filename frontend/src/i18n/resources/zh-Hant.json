@@ -1756,5 +1756,19 @@
   "rubyWrap.continuous": "請選擇同一行內的連續正文詞",
   "rubyWrap.hasRuby": "選取的正文詞已含注音",
   "rubyWrap.blank": "純空白詞無法轉為注音",
-  "rubyWrap.textRequired": "請輸入新詞正文"
+  "rubyWrap.textRequired": "請輸入新詞正文",
+  "media.backing": "背景",
+  "vocal.acousticTrack": "聲學軌道",
+  "vocal.backingRequired": "需先分離背景",
+  "vocal.model": "人聲模型",
+  "vocal.startSeparation": "開始分離",
+  "vocal.extractBacking": "分離背景",
+  "vocal.backingLeadModel": "前置主唱模型",
+  "vocal.backingVocalModel": "後置人聲模型",
+  "vocal.stftMid": "STFT 中置",
+  "vocal.midWeight": "中置強度 w",
+  "vocal.midWeightValue": "中置強度數值",
+  "vocal.midWeightRange": "中置強度須為 0–3",
+  "vocal.forceSeparation": "強制重新分離",
+  "vocal.reuseBacking": "將重用已有背景音訊，僅重算中置與分段"
 }

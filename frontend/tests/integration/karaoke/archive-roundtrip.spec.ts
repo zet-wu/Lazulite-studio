@@ -9,7 +9,7 @@ test('project manager exports and imports saved cues and markers without audio',
  await page.getByRole('button',{name:'文件打包',exact:true}).click();await page.getByLabel('导出格式',{exact:true}).selectOption('sug');await page.getByLabel('主歌词 · 正文 输出偏移（毫秒）',{exact:true}).fill('123');await page.getByLabel('主歌词 · 正文 输出偏移（毫秒）',{exact:true}).press('Enter');
  await page.getByRole('button',{name:'保存',exact:true}).click();await expect(page.getByText('已保存',{exact:true})).toBeVisible();
  let saved=await(await page.request.get(`/api/v1/projects/${id}/document`)).json();
- const full={...saved.document,lineOrder:['a'],acoustics:{analysisId:null,segments:[{id:'hand',beginMs:123,endMs:4567}]}};
+ const full={...saved.document,lineOrder:['a'],acoustics:{backingAnalysisId:null,backingSegments:[],analysisId:null,segments:[{id:'hand',beginMs:123,endMs:4567}]}};
  full.karaoke.groups.push({id:'custom',name:'自定义组'});full.karaoke.lineGroups.a='custom';full.karaoke.singerMarkers[0].marginRight=-123;full.karaoke.singerMarkers[0].skip=true;full.karaoke.groups=[];full.karaoke.lineGroups.a='';full.karaoke.outputs=[];
  const response=await page.request.put(`/api/v1/projects/${id}/document`,{headers:{origin:'http://127.0.0.1:5175','if-match':saved.revision},data:{schema_version:saved.schema_version,project_id:id,revision:saved.revision,document:full}});expect(response.ok()).toBeTruthy();
  saved=await(await page.request.get(`/api/v1/projects/${id}/document`)).json();

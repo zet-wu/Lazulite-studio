@@ -320,7 +320,7 @@ function ProjectEditor({ projectId, title, initialSnapshot, initialRevision, ass
             succeeded: t('task.applying'),
           }[activeJob.status];
           const stageLabel = activeJob.stage
-            ? ({ separating: t('vocal.separate'), analyzing: t('vocal.acousticAnalysis') }[activeJob.stage] ?? activeJob.stage)
+            ? ({ separating: t('vocal.separate'), separating_backing: t('vocal.extractBacking'), analyzing: t('vocal.acousticAnalysis') }[activeJob.stage] ?? activeJob.stage)
             : '';
           return t('task.vocalProgress', {
             progress: `${cancelling ? t('task.cancelling') : statusLabel}${stageLabel ? ` · ${stageLabel}` : ''}`,

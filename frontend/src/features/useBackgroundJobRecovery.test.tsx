@@ -223,7 +223,7 @@ describe('useBackgroundJobRecovery', () => {
     await waitFor(() => {
       expect(applyProject).toHaveBeenCalledWith({
         type: 'acoustics',
-        acoustics: { analysisId: 'voc-1', segments: [{ id: 's1', beginMs: 100, endMs: 2000, confidence: 0.9 }] },
+        acoustics: { backingAnalysisId:null, backingSegments:[], analysisId: 'voc-1', segments: [{ id: 's1', beginMs: 100, endMs: 2000, confidence: 0.9 }] },
       });
     });
     expect(ackSpy).toHaveBeenCalledWith('job-vocal-1', 'applied');
@@ -233,7 +233,7 @@ describe('useBackgroundJobRecovery', () => {
     // Now test conflict case when manual segments exist
     const existingProject: ProjectDocument = {
       ...emptyProject,
-      acoustics: { analysisId: null, segments: [{ id: 'manual-1', beginMs: 50, endMs: 500 }] },
+      acoustics: { backingAnalysisId:null, backingSegments:[], analysisId: null, segments: [{ id: 'manual-1', beginMs: 50, endMs: 500 }] },
     };
     const ackDismissSpy = vi.spyOn(jobsApi, 'acknowledge').mockResolvedValue(makeVocalJob({ acknowledged_state: 'dismissed' }));
     const { result: conflictHook } = renderHook(
@@ -344,7 +344,7 @@ describe('useBackgroundJobRecovery', () => {
   it('keeps conflict vocal prompt unacknowledged when saveForPackaging fails in adoptVocal', async () => {
     const existingProject: ProjectDocument = {
       ...makeProjectWithLine(),
-      acoustics: { analysisId: null, segments: [{ id: 'manual-1', beginMs: 50, endMs: 500 }] },
+      acoustics: { backingAnalysisId:null, backingSegments:[], analysisId: null, segments: [{ id: 'manual-1', beginMs: 50, endMs: 500 }] },
     };
     vi.spyOn(vocalApi, 'jobResult').mockResolvedValue({ kind: 'vocal', analysis_id: 'voc-1' });
     vi.spyOn(vocalApi, 'list').mockResolvedValue({

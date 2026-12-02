@@ -63,6 +63,9 @@ const validDocument = (document: unknown): document is ProjectDocument => {
     const project = document as ProjectDocument;
     if (project.schemaVersion !== 'studio-project-v9' || !project.acoustics || !Array.isArray(project.acoustics.segments)) return false;
     if (project.acoustics.analysisId !== null && typeof project.acoustics.analysisId !== 'string') return false;
+    if (project.acoustics.backingAnalysisId === undefined) project.acoustics.backingAnalysisId = null;
+    if (project.acoustics.backingSegments === undefined) project.acoustics.backingSegments = [];
+    if (project.acoustics.backingAnalysisId !== null && typeof project.acoustics.backingAnalysisId !== 'string' || !Array.isArray(project.acoustics.backingSegments)) return false;
     const item = project.lyrics as LyricDocument;
     if (!item || typeof item !== 'object') return false;
     if (item.schemaVersion !== LYRIC_SCHEMA_VERSION || !Array.isArray(item.lines) || !Array.isArray(item.romanizationTracks) || !Array.isArray(item.translationTracks) || !Array.isArray(item.agents)
@@ -71,7 +74,7 @@ const validDocument = (document: unknown): document is ProjectDocument => {
         && line.words.every((word) => !!word && typeof word.id === 'string' && typeof word.text === 'string' && typeof word.obscene === 'boolean' && Array.isArray(word.rubyUnits)))) return false;
     const lineIds = new Set(item.lines.map(line => line.id));
     if (!Array.isArray(project.lineOrder) || project.lineOrder.some(id => !lineIds.has(id))) return false;
-    try { validateKaraoke(item, project.karaoke); assertAmll(item, project.amll); validateAgents(item); validateSegments(project.acoustics.segments); validateProjectEditing(item, project.editing); } catch { return false; }
+    try { validateKaraoke(item, project.karaoke); assertAmll(item, project.amll); validateAgents(item); validateSegments(project.acoustics.segments); validateSegments(project.acoustics.backingSegments); validateProjectEditing(item, project.editing); } catch { return false; }
     return true;
   };
 const isRecord = (value: unknown): value is RecoveryRecord => {

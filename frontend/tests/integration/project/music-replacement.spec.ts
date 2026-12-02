@@ -19,7 +19,7 @@ test('toolbar imports and reimports the same audio while preserving lyrics and a
  await expect.poll(async()=>((await(await page.request.get(path)).json()).asset.id)).not.toBe(first.asset.id);
  const after=await(await page.request.get(path+'/document')).json();
  expect(after.document.lyrics).toEqual(before.document.lyrics);
- expect(after.document.acoustics).toEqual({analysisId:null,segments:[]});
+ expect(after.document.acoustics).toEqual({backingAnalysisId:null,backingSegments:[],analysisId:null,segments:[]});
  expect(after.revision).not.toBe(before.revision);
  await page.reload();await expect(page.getByText('已保存',{exact:true})).toBeVisible();
 });

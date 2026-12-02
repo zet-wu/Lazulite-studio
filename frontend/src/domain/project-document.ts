@@ -7,7 +7,7 @@ import { applyLyricTransaction, type LyricCommand } from './lyric-commands';
 import { createLyricDocument, type LyricDocument } from './lyric-document';
 
 export type VocalSegment = { id: string; beginMs: number; endMs: number };
-export type Acoustics = { analysisId: string | null; segments: VocalSegment[] };
+export type Acoustics = { analysisId: string | null; segments: VocalSegment[]; backingAnalysisId: string | null; backingSegments: VocalSegment[] };
 export type ProjectDocument = {
   schemaVersion: 'studio-project-v9';
   lyrics: LyricDocument;
@@ -17,11 +17,11 @@ export type ProjectDocument = {
   acoustics: Acoustics;
   editing: ProjectEditing;
 };
-export type ProjectSnapshot = Omit<ProjectDocument, 'lyrics'> & { lyrics: { draftTtml: string } };
+export type ProjectSnapshot = Omit<ProjectDocument, 'lyrics' | 'acoustics'> & { lyrics: { draftTtml: string }; acoustics: Omit<Acoustics, 'backingAnalysisId'|'backingSegments'> & Partial<Pick<Acoustics, 'backingAnalysisId'|'backingSegments'>> };
 export type ProjectEditorState = { present: ProjectDocument; past: ProjectDocument[]; future: ProjectDocument[] };
 export type ProjectCommand = { type: 'karaoke'; command: KaraokeCommand } | { type: 'alignment'; source: ProjectDocument; project: ProjectDocument } | { type: 'amll-setting'; rule: AmllRule; enabled: boolean } | { type: 'background-position'; lineId: string; before: boolean } | { type: 'amll-batch'; rule: AmllRule; ids?: string[]; duetAgents?: string[] } | { type: 'duet'; lineId: string; duet: boolean } | { type: 'lyrics'; command: LyricCommand } | { type: 'acoustics'; acoustics: Acoustics };
 export function createProjectDocument(lyrics = createLyricDocument()): ProjectDocument {
-  return { schemaVersion: 'studio-project-v9', lyrics, karaoke: createKaraoke(lyrics), amll: createAmllSettings(), lineOrder: [], editing: createProjectEditing(), acoustics: { analysisId: null, segments: [] } };
+  return { schemaVersion: 'studio-project-v9', lyrics, karaoke: createKaraoke(lyrics), amll: createAmllSettings(), lineOrder: [], editing: createProjectEditing(), acoustics: { analysisId: null, segments: [], backingAnalysisId: null, backingSegments: [] } };
 }
 export function validateSegments(segments: VocalSegment[]) {
   const ids = new Set<string>();
@@ -146,6 +146,7 @@ export function executeProjectCommand(state: ProjectEditorState, command: Projec
     present = { ...state.present, ...result, karaoke, lineOrder:changedOrder?groupDisplayLines(result.lyrics,before).map(line=>line.id):state.present.lineOrder };
   } else {
     validateSegments(command.acoustics.segments);
+    validateSegments(command.acoustics.backingSegments);
     if (command.acoustics === state.present.acoustics) return state;
     present = { ...state.present, acoustics: command.acoustics };
   }
@@ -165,7 +166,7 @@ export function redoProjectCommand(state: ProjectEditorState): ProjectEditorStat
 
 /** A source replacement keeps lyric history but removes every old acoustic state. */
 export function clearAcousticHistory(state: ProjectEditorState): ProjectEditorState {
-  const clean = (project: ProjectDocument): ProjectDocument => ({...project, acoustics:{analysisId:null,segments:[]}});
+  const clean = (project: ProjectDocument): ProjectDocument => ({...project, acoustics:{analysisId:null,segments:[],backingAnalysisId:null,backingSegments:[]}});
   const present = clean(state.present);
   const compact = (items: ProjectDocument[], anchor: ProjectDocument, reverse: boolean) => {
     const result: ProjectDocument[] = []; let previous=JSON.stringify(anchor);

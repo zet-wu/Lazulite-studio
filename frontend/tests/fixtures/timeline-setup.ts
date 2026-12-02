@@ -10,7 +10,7 @@ export async function loadTimeline(page:Page, audio=false, segments = [{id:'s1',
       if(url.includes('/energy?')) return Response.json({start_ms:0,step_ms:100,values:Array.from({length:1200},(_,i)=>.2+Math.sin(i)*.1)});
       const response=await original(input,init);
       if(url.endsWith('/sample-project/document')&&(!init?.method||init.method==='GET')) {
-        const data=await response.json();data.document.acoustics={analysisId:'synthetic',segments};
+        const data=await response.json();data.document.acoustics={backingAnalysisId:null,backingSegments:[],analysisId:'synthetic',segments};
         return Response.json(data,{headers:response.headers});
       }
       return response;

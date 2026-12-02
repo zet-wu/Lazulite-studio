@@ -5,6 +5,7 @@ function useAudioState() {
   const shared = useEditorSelection()!;
   const selected = shared.selectedSegments, setSelected = shared.setSelectedSegments;
   const segmentTarget = shared.effective?.kind === 'segments';
+  const [acousticTrack, setAcousticTrack] = useState<'vocal'|'backing'>('vocal');
   const [adding, setAdding] = useState(false);
   const [uploadHost, setUploadHost] = useState<HTMLSpanElement | null>(null);
   const [analysisHost, setAnalysisHost] = useState<HTMLDivElement | null>(null);
@@ -24,7 +25,7 @@ function useAudioState() {
   const [alignmentRequest, setAlignmentRequest] = useState(0);
   const [alignmentScope, setAlignmentScope] = useState<AlignmentScope | null>(null);
   const requestAlignmentOpen = useCallback((scope: AlignmentScope | null = null) => { setAlignmentScope(scope); setAlignmentRequest((v) => v + 1); }, []);
-  return { uploadHost, setUploadHost, analysisHost, setAnalysisHost, selected, setSelected, segmentTarget, adding, setAdding, toolsHost, setToolsHost, alignmentHost, setAlignmentHost, statusHost, setStatusHost, timelineReady, setTimelineReady, claimedJobIds, claimJobId, alignmentRequest, alignmentScope, setAlignmentScope, requestAlignmentOpen };
+  return { acousticTrack, setAcousticTrack, uploadHost, setUploadHost, analysisHost, setAnalysisHost, selected, setSelected, segmentTarget, adding, setAdding, toolsHost, setToolsHost, alignmentHost, setAlignmentHost, statusHost, setStatusHost, timelineReady, setTimelineReady, claimedJobIds, claimJobId, alignmentRequest, alignmentScope, setAlignmentScope, requestAlignmentOpen };
 }
 const Context = createContext<ReturnType<typeof useAudioState> | null>(null);
 export const useAudioReview = () => useContext(Context)!;

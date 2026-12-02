@@ -56,7 +56,7 @@ test('project import failure uses the global dismissible tray',async({page},info
 for(const mode of ['编辑','打轴','卡拉 OK','音频处理'])test(`timeline merge split delete in ${mode}`,async({page})=>{
  await page.addInitScript(()=>{
   const original=window.fetch;
-  window.fetch=async(input,init)=>{const response=await original(input,init);if(String(input).endsWith('/sample-project/document')&&(!init?.method||init.method==='GET')){const data=await response.json();data.document.acoustics={analysisId:'synthetic',segments:[{id:'s1',beginMs:0,endMs:2000}]};return Response.json(data,{headers:response.headers});}return response;};
+  window.fetch=async(input,init)=>{const response=await original(input,init);if(String(input).endsWith('/sample-project/document')&&(!init?.method||init.method==='GET')){const data=await response.json();data.document.acoustics={backingAnalysisId:null,backingSegments:[],analysisId:'synthetic',segments:[{id:'s1',beginMs:0,endMs:2000}]};return Response.json(data,{headers:response.headers});}return response;};
  });
  await page.goto('/projects/sample-project/edit');
  await importLyrics(page,{name:'timeline.ttml',mimeType:'application/xml',buffer:Buffer.from('<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="0s" end="2s"><span begin="0s" end="2s">你好</span></p></div></body></tt>')});

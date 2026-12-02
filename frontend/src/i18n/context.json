@@ -11511,5 +11511,89 @@
     "parameterNotes": {
       "detail": "后端返回的具体校验原因，原样显示。"
     }
+  },
+  "media.backing": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "背景",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.acousticTrack": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "声学轨道",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.backingRequired": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "需先分离背景",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.model": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "人声模型",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.startSeparation": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "开始分离",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.extractBacking": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "分离背景",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.backingLeadModel": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "前置主唱模型",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.backingVocalModel": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "后置人声模型",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.stftMid": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "STFT 中置",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.midWeight": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "中置强度 w",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.midWeightValue": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "中置强度数值",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.midWeightRange": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "中置强度须为 0–3",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.forceSeparation": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "强制重新分离",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.reuseBacking": {
+    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
+    "source": "将复用已有背景音频，仅重算中置与分段",
+    "params": [],
+    "parameterNotes": {}
   }
 }

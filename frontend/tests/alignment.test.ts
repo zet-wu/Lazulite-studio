@@ -16,7 +16,7 @@ function scopeFor(p:ReturnType<typeof fixture>, r:AlignmentResult):AlignmentResu
  return p.lyrics.lines.filter(l=>!p.editing.skippedAlignmentLineIds.includes(l.id)).flatMap(l=>l.words.flatMap(w=>(w.rubyUnits.length?w.rubyUnits:[w]).map(o=>({object_id:o.id,word_id:w.id,line_id:l.id,kind:w.rubyUnits.length?'ruby' as const:'word' as const,target_ids:r.mapping.filter(m=>m.object_id===o.id).map(m=>m.unit_id)}))));
 }
 it('applies draft times and acoustics once, with undo/redo and save fidelity',()=>{
- const p=fixture(),r=result(p,[[1,2],[3,4]]);r.acoustics={analysisId:'stem',segments:[{id:'s',beginMs:0,endMs:5000}]};
+ const p=fixture(),r=result(p,[[1,2],[3,4]]);r.acoustics={backingAnalysisId:null,backingSegments:[],analysisId:'stem',segments:[{id:'s',beginMs:0,endMs:5000}]};
  const adopted=mergeAlignment(p,r,5000).project,state=executeProjectCommand(createProjectEditorState(p),{type:'alignment',source:p,project:adopted});
  expect(state.past).toHaveLength(1);expect(state.present.lyrics.lines.map(l=>l.beginMs)).toEqual([1000,3000]);
  expect(undoProjectCommand(state).present).toBe(p);expect(redoProjectCommand(undoProjectCommand(state)).present).toEqual(adopted);

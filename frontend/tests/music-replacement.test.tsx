@@ -9,13 +9,13 @@ vi.mock('../src/adapters/project-lifecycle',()=>({listenProjectDeletion:()=>()=>
 afterEach(()=>{cleanup();vi.clearAllMocks();});
 it('strips acoustics in past/present/future and collapses purely acoustic steps',()=>{
  let state=createProjectEditorState(createProjectDocument());
- state=executeProjectCommand(state,{type:'acoustics',acoustics:{analysisId:'old',segments:[{id:'s',beginMs:0,endMs:100}]}});
+ state=executeProjectCommand(state,{type:'acoustics',acoustics:{ backingAnalysisId:'old-bg', backingSegments:[{id:'bg',beginMs:10,endMs:20}],analysisId:'old',segments:[{id:'s',beginMs:0,endMs:100}]}});
  state=executeProjectCommand(state,{type:'lyrics',command:{type:'set-metadata',key:'title',values:['new']}});
  state=undoProjectCommand(state);
  const clean=clearAcousticHistory(state);
  expect(clean.past).toHaveLength(0);expect(clean.future).toHaveLength(1);
  expect(redoProjectCommand(clean).present.lyrics.metadata.title).toEqual(['new']);
- expect(redoProjectCommand(clean).present.acoustics).toEqual({analysisId:null,segments:[]});
+ expect(redoProjectCommand(clean).present.acoustics).toEqual({backingAnalysisId:null,backingSegments:[],analysisId:null,segments:[]});
 });
 it('saves before replacement, keeps lyrics and prevents a pending save from being replaced',async()=>{
  const save=vi.fn(async()=>({revision:'saved'}));
@@ -29,7 +29,7 @@ it('saves before replacement, keeps lyrics and prevents a pending save from bein
  expect(result.current.dirty).toBe(false);expect(result.current.canUndo).toBe(true);
 });
 it('preserves unsaved lyrics as a conflict when another page replaces audio',async()=>{
- const project=createProjectDocument();project.acoustics={analysisId:'old',segments:[{id:'s',beginMs:0,endMs:100}]};
+ const project=createProjectDocument();project.acoustics={backingAnalysisId:null,backingSegments:[],analysisId:'old',segments:[{id:'s',beginMs:0,endMs:100}]};
  const {result}=renderHook(()=>useProjectDocument('p',serializeProject(project),'base',undefined,vi.fn(),'old'));
  const acceptBeforeEdit=result.current.acceptSource;
  await act(async()=>{result.current.apply({type:'set-metadata',key:'title',values:['unsaved']});});
@@ -37,5 +37,5 @@ it('preserves unsaved lyrics as a conflict when another page replaces audio',asy
  expect(result.current.conflict).toBe(true);expect(result.current.dirty).toBe(true);
  expect(result.current.document.metadata.title).toEqual(['unsaved']);
  expect(result.current.project.acoustics.segments).toEqual([]);
- expect(recovery.save).toHaveBeenLastCalledWith('p',expect.objectContaining({acoustics:{analysisId:null,segments:[]}}),'base','new');
+ expect(recovery.save).toHaveBeenLastCalledWith('p',expect.objectContaining({acoustics:{ backingAnalysisId:null, backingSegments:[],analysisId:null,segments:[]}}),'base','new');
 });

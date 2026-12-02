@@ -143,7 +143,7 @@ export const browserStore = {
       if (asset.project_id) rejected(409, 'asset_bound');
       oldId = current.source_asset_id;
       const document: BrowserDocument = { ...current, source_asset_id: asset.id, revision: revision(current.revision), operation_id: payload.operation_id,
-        document: { ...current.document, acoustics: { analysisId: null, segments: [] } } };
+        document: { ...current.document, acoustics: { analysisId: null, segments: [], backingAnalysisId: null, backingSegments: [] } } };
       await result(assets.put({ ...asset, project_id: id }));
       if (oldId) await result(assets.delete(oldId));
       await result(documents.put(document));

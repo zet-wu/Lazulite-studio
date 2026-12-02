@@ -5,7 +5,7 @@ import { createLyricDocument } from '../src/domain/lyric-document';
 import { serializeProject, parseProject } from '../src/adapters/project-codec';
 it('uses one history for acoustic and lyric edits; lyric import retains acoustics', () => {
   const initial = createProjectEditorState(createProjectDocument(createLyricDocument('old')));
-  const acoustics = { analysisId: 'analysis', segments: [{ id: 's', beginMs: 100, endMs: 400 }] };
+  const acoustics = {backingAnalysisId:null,backingSegments:[], analysisId: 'analysis', segments: [{ id: 's', beginMs: 100, endMs: 400 }] };
   const acoustic = executeProjectCommand(initial, { type: 'acoustics', acoustics });
   expect(acoustic.present.lyrics).toBe(initial.present.lyrics);
   const imported = executeProjectCommand(acoustic, { type: 'lyrics', command: { type: 'replace-document', document: createLyricDocument('new') } });
@@ -33,4 +33,17 @@ it('reopens incomplete draft Ruby outside the line without changing times or rel
  const snapshot=serializeProject(document);
  expect(parseProject(snapshot)).toEqual(document);
  expect(()=>parseLyricTtml(snapshot.lyrics.draftTtml)).toThrow('ttml.childOutside');
+});
+
+it('normalizes old snapshots and records both acoustic slots in one undo step',()=>{
+ const project=createProjectDocument();
+ const snapshot=structuredClone(serializeProject(project));
+ delete snapshot.acoustics.backingAnalysisId;delete snapshot.acoustics.backingSegments;
+ expect(parseProject(snapshot).acoustics).toEqual(project.acoustics);
+ const acoustics={analysisId:'lead',segments:[{id:'shared',beginMs:0,endMs:100}],backingAnalysisId:'backing',backingSegments:[{id:'shared',beginMs:200,endMs:400}]};
+ const state=executeProjectCommand(createProjectEditorState(project),{type:'acoustics',acoustics});
+ expect(state.past).toHaveLength(1);
+ expect(parseProject(serializeProject(state.present)).acoustics).toEqual(acoustics);
+ expect(undoProjectCommand(state).present).toBe(project);
+ expect(redoProjectCommand(undoProjectCommand(state)).present.acoustics).toBe(acoustics);
 });

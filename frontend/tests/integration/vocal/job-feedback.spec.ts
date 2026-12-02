@@ -5,7 +5,7 @@ async function setup(page:Page,old=true){
  const response=await page.request.post('/api/v1/projects',{headers:{origin:'http://127.0.0.1:5175'},data:{name:'人声任务反馈',upload_id:asset}});
  const pid=(await response.json()).id;
  const url=`/api/v1/projects/${pid}/document`,envelope=await(await page.request.get(url)).json();
- if(old){envelope.document.acoustics={analysisId:null,segments:[{id:'old1',beginMs:100,endMs:500},{id:'old2',beginMs:800,endMs:1200}]};
+ if(old){envelope.document.acoustics={backingAnalysisId:null,backingSegments:[],analysisId:null,segments:[{id:'old1',beginMs:100,endMs:500},{id:'old2',beginMs:800,endMs:1200}]};
   expect((await page.request.put(url,{headers:{origin:'http://127.0.0.1:5175','if-match':envelope.revision},data:envelope})).ok()).toBe(true);}
  const state={started:false,status:'queued',cancelFails:true,readsFail:false,retries:0,resultAsset:asset};
  const job=()=>({id:'vocal-feedback-job',kind:'vocal',status:state.status,stage:'separating',request:{asset_id:asset,bound_revision:envelope.revision,devices:{vocal:{preferred:'auto',actual:'cuda',label:'CUDA'}}},error:state.status==='failed'?{message:'GPU 人声测试失败',cpu_retry:true}:null});

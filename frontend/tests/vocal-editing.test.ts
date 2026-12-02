@@ -41,9 +41,19 @@ it('accepts exact song endpoints and rejects every moved internal outlier atomic
  const regular=fixture();expect(assignVocalSegment(regular,'a',{id:'s',beginMs:0,endMs:2000}).lines[0]).toMatchObject({beginMs:0,endMs:4000});
 });
 it('merges only consecutive time-ordered selections and never edits lyrics',()=>{
- const acoustics={analysisId:'r',segments:[{id:'a',beginMs:0,endMs:1000},{id:'b',beginMs:900,endMs:1200},{id:'c',beginMs:2000,endMs:2500}]};
+ const acoustics={backingAnalysisId:null,backingSegments:[],analysisId:'r',segments:[{id:'a',beginMs:0,endMs:1000},{id:'b',beginMs:900,endMs:1200},{id:'c',beginMs:2000,endMs:2500}]};
  expect(()=>editSegments(acoustics,{type:'merge',ids:['a','c']})).toThrow();
  const next=editSegments(acoustics,{type:'merge',ids:['a','b']});expect(next.segments).toContainEqual({id:'a',beginMs:0,endMs:1200});expect(next.analysisId).toBe('r');
  expect(editSegments(next,{type:'delete',ids:['a']}).segments).toEqual([acoustics.segments[2]]);
  expect(()=>executeProjectCommand(createProjectEditorState(createProjectDocument()),{type:'acoustics',acoustics:editSegments(next,{type:'put',segment:{id:'z',beginMs:2,endMs:2}})})).toThrow();
+});
+
+it('preserves manually edited lead segments when adopting recalculated backing',async()=>{
+ const {adoptVocalResults}=await import('../src/domain/vocal-editing');
+ const project=createProjectDocument();
+ project.acoustics={analysisId:'lead',segments:[{id:'manual',beginMs:100,endMs:500}],backingAnalysisId:'old',backingSegments:[]};
+ const next=adoptVocalResults(project.acoustics,{id:'lead',segments:[]},{id:'new',segments:[{id:'bg',beginMs:200,endMs:800}]},1000);
+ expect(next.segments).toBe(project.acoustics.segments);
+ expect(next.backingAnalysisId).toBe('new');
+ expect(next.backingSegments).toEqual([{id:'bg',beginMs:200,endMs:800}]);
 });

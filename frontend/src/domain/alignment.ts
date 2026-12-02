@@ -9,6 +9,8 @@ type Endpoint = { time: number; source: string } | null;
 export type AlignmentResult = {
   kind: 'alignment';
   selection?: string[] | null;
+  vocal_result_id?: string | null;
+  vocal_segments?: Acoustics['segments'] | null;
   normalization?: { clipped: number; dropped: number };
   binding: { project_id: string; revision: string; asset_id: string };
   alignment: { schema: 'lazulite-japanese-result-v1'; units: { unit_id: string; line_id: string; proposed_timing: { start: Endpoint; end: Endpoint } }[] };
@@ -48,7 +50,7 @@ export function mergeAlignment(project: ProjectDocument, result: AlignmentResult
   const cleared: string[] = [];
   const adoptedComplete = new Set<string>();
   let mergedGaps = 0;
-  const segments = [...(result.acoustics ?? project.acoustics).segments].sort((a,b) => a.beginMs - b.beginMs);
+  const segments = [...(result.vocal_segments ?? (result.acoustics ?? project.acoustics).segments)].sort((a,b) => a.beginMs - b.beginMs);
   function continuouslyCovered(begin: number, end: number) {
     let covered = begin;
     for (const segment of segments) {
@@ -127,7 +129,7 @@ export function mergeAlignment(project: ProjectDocument, result: AlignmentResult
     const lineChanged = JSON.stringify(line.words) !== before;
     if (clearUnmatched || lineChanged) Object.assign(line, envelope(line, line.words.filter(word => selection ? true : clearUnmatched ? (word.rubyUnits.length ? word.rubyUnits.some(r => scope.get(r.id)!.target_ids.length) : scope.get(word.id)!.target_ids.length) : word.text.trim() || word.rubyUnits.length)));
   }
-  if (result.acoustics) { validateSegments(result.acoustics.segments); next.acoustics = {...result.acoustics, segments:intersectSegments(result.acoustics.segments,durationMs).segments}; }
+  if (result.acoustics) { validateSegments(result.acoustics.segments); validateSegments(result.acoustics.backingSegments); next.acoustics = {...result.acoustics, segments:intersectSegments(result.acoustics.segments,durationMs).segments}; }
   return { project: JSON.stringify(next) === JSON.stringify(project) ? project : next, retained, cleared, mergedGaps };
 }
 

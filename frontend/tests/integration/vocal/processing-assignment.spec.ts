@@ -76,7 +76,7 @@ test('real Demucs audio preserves position rate loop and pause across independen
  const before=await(await page.request.get('/api/v1/projects/real-vocal/document')).json();
  const result=(await(await page.request.get('/api/v1/projects/real-vocal/vocals')).json()).items.find((r:{status:string})=>r.status==='ready');
  expect(result).toBeTruthy();
- const saved=await page.request.put('/api/v1/projects/real-vocal/document',{headers:{origin:'http://127.0.0.1:5175','if-match':before.revision},data:{schema_version:before.schema_version,project_id:'real-vocal',revision:before.revision,document:{...before.document,acoustics:{analysisId:result.id,segments:result.segments}}}});expect(saved.ok()).toBeTruthy();
+ const saved=await page.request.put('/api/v1/projects/real-vocal/document',{headers:{origin:'http://127.0.0.1:5175','if-match':before.revision},data:{schema_version:before.schema_version,project_id:'real-vocal',revision:before.revision,document:{...before.document,acoustics:{backingAnalysisId:null,backingSegments:[],analysisId:result.id,segments:result.segments}}}});expect(saved.ok()).toBeTruthy();
  await page.goto('/projects/real-vocal/edit');await page.getByRole('button',{name:'音频处理',exact:true}).click();
  await expect(page.locator('[data-segment-id]').first()).toBeVisible();
  await page.locator('audio').evaluate((el:HTMLAudioElement)=>{el.currentTime=20;});

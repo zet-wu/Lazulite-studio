@@ -13,7 +13,7 @@ test('real SSE syncs external edits when clean, warns when dirty without layout 
     lyrics: { draftTtml: baseXml },
     lineOrder: [],
     editing: { syncStops: {}, emptyBeats: {}, ignoredSyncLineIds: [], skippedAlignmentLineIds: [] },
-    acoustics: { analysisId: null, segments: [] },
+    acoustics: {backingAnalysisId:null,backingSegments:[], analysisId: null, segments: [] },
   };
   const reset = await page.request.put(docUrl, {
     headers: { origin: 'http://127.0.0.1:5175', 'if-match': initial.revision },
@@ -92,7 +92,7 @@ test('recovers unacknowledged background alignment result across reload and prev
     lyrics: { draftTtml: baseXml },
     lineOrder: [],
     editing: { syncStops: {}, emptyBeats: {}, ignoredSyncLineIds: [], skippedAlignmentLineIds: [] },
-    acoustics: { analysisId: null, segments: [] },
+    acoustics: {backingAnalysisId:null,backingSegments:[], analysisId: null, segments: [] },
   };
   const reset = await page.request.put(docUrl, {
     headers: { origin: 'http://127.0.0.1:5175', 'if-match': initial.revision },

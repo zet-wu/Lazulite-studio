@@ -8,9 +8,11 @@ import type { ProjectDocument, ProjectSnapshot } from '../domain/project-documen
 import { parseLyricTtml, serializeLyricTtml } from './ttml/lyric-codec';
 export function parseProject(snapshot: ProjectSnapshot): ProjectDocument {
   if (snapshot.schemaVersion !== 'studio-project-v9') throw new MessageError(message('parse.projectVersion'));
-  const result = { ...snapshot, lyrics: parseLyricTtml(snapshot.lyrics.draftTtml, { draft: true }) };
+  const result = { ...snapshot, acoustics: snapshot.acoustics && {backingAnalysisId: null, backingSegments: [], ...snapshot.acoustics}, lyrics: parseLyricTtml(snapshot.lyrics.draftTtml, { draft: true }) };
   if (!result.acoustics || (result.acoustics.analysisId !== null && typeof result.acoustics.analysisId !== 'string') || !Array.isArray(result.acoustics.segments)) throw new MessageError(message('parse.acousticsInvalid'));
+  if ((result.acoustics.backingAnalysisId !== null && typeof result.acoustics.backingAnalysisId !== 'string') || !Array.isArray(result.acoustics.backingSegments)) throw new MessageError(message('parse.acousticsInvalid'));
   validateSegments(result.acoustics.segments);
+  validateSegments(result.acoustics.backingSegments);
   validateProjectEditing(result.lyrics, result.editing);
   validateKaraoke(result.lyrics, result.karaoke);
   assertAmll(result.lyrics, result.amll);

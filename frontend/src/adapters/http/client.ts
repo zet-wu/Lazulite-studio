@@ -258,7 +258,7 @@ export type JobResult = components["schemas"]["JobResult"];
 export type VocalResult = components['schemas']['VocalResult'];
 export const vocalApi = {
   offset: (pid:string, asset_id:string, upload_id:string, signal?:AbortSignal) => apiJson<{offset_ms:number|null}>(`/projects/${encodeURIComponent(pid)}/vocal-offset`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({asset_id,upload_id}),signal}),
-  jobResult: (id: string) => apiJson<{kind: 'vocal'; analysis_id: string}>(`/jobs/${encodeURIComponent(id)}/result`),
+  jobResult: (id: string) => apiJson<{kind: 'vocal'; analysis_id: string; backing_analysis_id?: string|null}>(`/jobs/${encodeURIComponent(id)}/result`),
   list: (pid: string) => apiJson<components['schemas']['VocalResults']>(`/projects/${encodeURIComponent(pid)}/vocals`),
   energy: (pid: string, rid: string, start: number, end: number, signal?: AbortSignal) => apiJson<components['schemas']['VocalEnergyWindow']>(`/projects/${encodeURIComponent(pid)}/vocals/${encodeURIComponent(rid)}/energy?start_ms=${start}&end_ms=${end}&buckets=1000`, { signal }),
 };
