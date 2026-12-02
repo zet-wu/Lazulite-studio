@@ -115,3 +115,20 @@ def test_backing_alignment_consumes_selected_audio_and_segments_with_cas(tmp_pat
     assert consumed==[[(.6,1.4)]] and output['acoustics'] is None
     AlignmentRunner(db,root).validate_vocal('p',rid,asset)
     with pytest.raises(ValueError): AlignmentRunner(db,root).validate_vocal('p',rid,'other-source')
+
+
+def test_backing_device_failure_preserves_primary_audio_for_cpu_retry(tmp_path):
+    from server.runtime_devices import DeviceFailure
+    client,db=setup(tmp_path)
+    calls=[]
+    class Failing(Separator):
+        def separate(self,audio): raise RuntimeError('CUDA out of memory')
+        def close(self): calls.append('closed')
+    def factory(): return Failing() if calls else (calls.append('primary') or Separator())
+    runner=VocalRunner(db,tmp_path/'projects',separator_factory=factory,cleanup=False)
+    with db.connect() as c: asset=c.execute("SELECT source_asset_id FROM projects WHERE id='p'").fetchone()[0]
+    params={'asset_id':asset,'model_name':'test','model_id':'demucs','device':'cuda','extract_backing':True,'backing_lead_model':'bs-karaoke','backing_vocal_model':'demucs','backing_stft_mid':True,'backing_mid_weight':1.}
+    with pytest.raises(DeviceFailure): runner.run_in_process('p',tmp_path/'projects/p/source/original',params,'device-failure',lambda *a:None,lambda:False)
+    row,metadata=runner.get('p','device-failure')
+    assert row['status']=='separated' and runner.audio_available('p',metadata)
+    assert calls==['primary','closed']

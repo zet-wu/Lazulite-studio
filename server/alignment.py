@@ -179,4 +179,4 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     backend_info['model_name'] = params['_model']['name']
     from .alignment_postprocessing import object_timings
     timings = object_timings(result, projection['mapping'], audio, params['smart_extend'], segments=prepared.segments)
-    return {'kind':'alignment', 'selection':params.get('scope_ids'), 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}
+    return {'kind':'alignment', 'selection':params.get('scope_ids'), 'vocal_result_id': metadata['id'] if metadata and params['audio_source'] == 'vocals' else None, 'vocal_segments': intersect_segments(selected_segments or metadata['segments'], duration_ms)[0] if metadata else None, 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}

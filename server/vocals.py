@@ -32,8 +32,9 @@ class VocalRunner:
         self._worker.close()
 
     def run(self, project_id, asset_path, params, job_id, emit, cancelled):
-        # Injected lightweight separators remain in-process for deterministic domain tests.
-        if self.separator_factory:
+        # CPU-only reanalysis shares project media; neural separation stays in the worker.
+        # Injected test separators also run in-process.
+        if self.separator_factory or params.get('_reuse_vocal_id') and params.get('_reuse_backing_id'):
             return self.run_in_process(project_id, asset_path, params, job_id, emit, cancelled)
         return self._worker.run({'database': str(Path(self.db.path).resolve()), 'root': str(self.root.resolve()),
             'project_id': project_id, 'asset_path': str(Path(asset_path).resolve()), 'params': params, 'job_id': job_id}, emit, cancelled)
@@ -45,12 +46,15 @@ class VocalRunner:
             if params.get('extract_backing'):
                 backing = self._run_backing(project_id, asset_path, params, job_id + '-backing', emit, cancelled, media, waveforms)
                 result['backing_analysis_id'] = backing['analysis_id']
+                row, metadata = self.get(project_id, result['analysis_id'])
+                if row['status'] != 'ready':
+                    self._analyze(project_id, metadata, self.db.paths.resolve(row['directory']), emit, cancelled, media)
             else:
                 result['backing_analysis_id'] = None
             return result
 
     def _run_in_process(self, project_id, asset_path, params, job_id, emit, cancelled, media, waveforms):
-        from .vocal_audio import encode_vocals, asset, analysis_samples, FORMAT
+        from .vocal_audio import encode_vocals, asset, FORMAT
         try:
             import soundfile as sf
         except ImportError as exc:
@@ -137,6 +141,7 @@ class VocalRunner:
             metadata['padding_frames'] = decoded.decoded_frames - metadata['frames']
             with self.db.transaction() as c:
                 c.execute('INSERT INTO vocal_results VALUES(?,?,?,?,?,?)', (result_id, project_id, params['asset_id'], 'separated', self.db.paths.store(directory), json.dumps(metadata)))
+        if params.get('extract_backing'): return self.result(project_id, metadata)
         return self._analyze(project_id, metadata, directory, emit, cancelled, media)
 
     def _analyze(self, project_id, metadata, directory, emit, cancelled, media):
@@ -210,6 +215,16 @@ class VocalRunner:
 
     decoded_audio = resolve_vocal_audio
 
+    def find_backing(self, project_id, asset_id, config):
+        with self.db.connect() as c:
+            rows = c.execute('SELECT metadata_json FROM vocal_results WHERE project_id=? AND source_asset_id=? ORDER BY rowid DESC', (project_id, asset_id)).fetchall()
+        for row in rows:
+            candidate = json.loads(row[0])
+            previous = candidate.get('backing_config', {})
+            if candidate.get('track_role') == 'backing' and all(previous.get(key) == config[key] for key in ('lead_model', 'vocal_model')) and self.audio_available(project_id, candidate):
+                return candidate
+        return None
+
     def _run_backing(self, project_id, asset_path, params, result_id, emit, cancelled, media, waveforms):
         from lazulite.audio.io import decode_audio
         from lazulite.models.audio import AudioBuffer
@@ -217,20 +232,19 @@ class VocalRunner:
         from .vocal_models import separator_for, check_snapshot
         def boundary():
             if cancelled(): raise VocalCancelled()
+        def separate(model, audio):
+            try:
+                separator = self.separator_factory() if self.separator_factory else separator_for(params['_backing_models'][model], params['device'])
+                try: return separator.separate(audio)
+                finally: separator.close()
+            except (ImportError, OSError, RuntimeError) as exc:
+                if device_failure(exc, params['device']): raise DeviceFailure('vocal', params['device']) from exc
+                raise EngineUnavailable('背景模型加载或计算失败，请检查模型、设备及输入音频') from exc
         boundary()
         config = {key: params['backing_' + key] for key in ('lead_model', 'vocal_model', 'stft_mid', 'mid_weight')}
         directory = self.root / project_id / 'vocals' / result_id
         directory.mkdir(parents=True, exist_ok=True)
-        reused = None
-        if not params.get('force_separation'):
-            with self.db.connect() as c:
-                rows = c.execute('SELECT metadata_json FROM vocal_results WHERE project_id=? AND source_asset_id=? ORDER BY rowid DESC', (project_id, params['asset_id'])).fetchall()
-            for row in rows:
-                candidate = json.loads(row[0])
-                previous = candidate.get('backing_config', {})
-                if candidate.get('track_role') == 'backing' and all(previous.get(key) == config[key] for key in ('lead_model', 'vocal_model')) and self.audio_available(project_id, candidate):
-                    reused = candidate
-                    break
+        reused = self.find_backing(project_id, params['asset_id'], config) if not params.get('force_separation') else None
         if reused:
             metadata = {**reused, 'id': result_id, 'backing_config': config}
         else:
@@ -246,20 +260,12 @@ class VocalRunner:
                     lead = AudioBuffer(samples.T / existing[1]['gain'], rate, params['asset_id'])
                     config['lead_result_id'] = existing[1]['id']
                 else:
-                    separator = self.separator_factory() if self.separator_factory else separator_for(params['_backing_models'][config['lead_model']], params['device'])
-                    try: lead = separator.separate(mix)
-                    finally: separator.close()
+                    lead = separate(config['lead_model'], mix)
             if lead.sample_rate != 44100 or lead.samples.shape != mix.samples.shape:
                 raise ValueError('主唱分离必须保持 44.1 kHz 立体声采样时钟与长度')
             boundary()
             karaoke = AudioBuffer(mix.samples - lead.samples, 44100, mix.source_id)
-            separator = self.separator_factory() if self.separator_factory else separator_for(params['_backing_models'][config['vocal_model']], params['device'])
-            try:
-                backing = separator.separate(karaoke)
-            except RuntimeError as exc:
-                if device_failure(exc, params['device']): raise DeviceFailure('vocal', params['device']) from exc
-                raise
-            finally: separator.close()
+            backing = separate(config['vocal_model'], karaoke)
             if backing.sample_rate != 44100 or backing.samples.shape != mix.samples.shape or not np.isfinite(backing.samples).all():
                 raise ValueError('背景分离必须保持有限的 44.1 kHz 立体声采样与长度')
             peak = float(np.max(np.abs(backing.samples), initial=0))

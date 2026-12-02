@@ -13,6 +13,7 @@ def test_reimport_same_bytes_clears_acoustics_and_preserves_lyrics_and_idempoten
         pid=client.post('/api/v1/projects',json={'name':'song','upload_id':token},headers=HEADERS).json()['id']
         url=f'/api/v1/projects/{pid}'
         before=client.get(url+'/document').json()
+        before['document']['acoustics']['backingSegments']=[{'id':'bg','beginMs':30000,'endMs':31000}]
         before['document']['acoustics']['segments']=[{'id':'manual','beginMs':0,'endMs':20000}]
         saved=client.put(url+'/document',json=before,headers={**HEADERS,'if-match':before['revision']})
         assert saved.status_code==200
@@ -25,7 +26,7 @@ def test_reimport_same_bytes_clears_acoustics_and_preserves_lyrics_and_idempoten
         assert result.status_code==200,result.text
         assert result.json()['asset']['id']!=token
         after=client.get(url+'/document').json()
-        assert after['document']=={**original,'acoustics':{'analysisId':None,'segments':[]}}
+        assert after['document']=={**original,'acoustics':{'analysisId':None,'segments':[],'backingAnalysisId':None,'backingSegments':[]}}
         assert not old_file.exists()
         assert client.post(url+'/music',json=request,headers=HEADERS).json()==result.json()
         assert client.get(url+'/document').json()['revision']==after['revision']

@@ -70,7 +70,7 @@ def replace_music(db, root, pid, upload_id, revision, expected_asset, operation_
                 staged, record = staged_upload(upload_id)
                 old_revision = conn.execute('SELECT project_path FROM revisions WHERE id=? AND project_id=?', (revision, pid)).fetchone()
                 snapshot = load_project(db.paths.resolve(old_revision[0]))
-                snapshot['acoustics'] = {'analysisId': None, 'segments': []}
+                snapshot['acoustics'] = {'analysisId': None, 'segments': [], 'backingAnalysisId': None, 'backingSegments': []}
                 new_revision = uuid.uuid4().hex
                 stamp = datetime.now(timezone.utc).isoformat()
                 journal.mkdir(parents=True)

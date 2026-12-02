@@ -1365,6 +1365,15 @@
               "minItems": 2
             },
             "description": "所选读音所属行/词的时间包络标识，严格无缓冲"
+          },
+          {
+            "name": "vocal_result_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Ready vocal or backing analysis result on the current source."
           }
         ],
         "responses": {
@@ -2383,6 +2392,55 @@
           }
         },
         "summary": "Read a listening window of at most 30 seconds as 16 kHz mono 16-bit PCM WAV"
+      }
+    },
+    "/projects/{pid}/vocals/{rid}/audio": {
+      "get": {
+        "summary": "Play resolved vocal or centered backing audio from project memory",
+        "operationId": "vocalAudio",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "rid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Rid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },

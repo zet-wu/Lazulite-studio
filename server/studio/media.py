@@ -58,12 +58,18 @@ class Proxy:
     offset_ms: int = 0
     samples: np.ndarray | None = None
 
+    def ensure_pcm(self):
+        if not self.pcm and self.samples is not None:
+            self.pcm = (np.clip(self.samples, -1, 1 - 1 / 32768) * 32768).round().astype('<i2').tobytes()
+
     @property
     def duration_ms(self):
+        self.ensure_pcm()
         return milliseconds(len(self.pcm) / (self.rate * self.channels * 2))
 
     @property
     def header(self):
+        self.ensure_pcm()
         size = len(self.pcm)
         return struct.pack('<4sI4s4sIHHIIHH4sI', b'RIFF', size + 36, b'WAVE', b'fmt ',
                            16, 1, self.channels, self.rate, self.rate * self.channels * 2,
@@ -71,10 +77,12 @@ class Proxy:
 
     @property
     def size(self):
+        self.ensure_pcm()
         return 44 + len(self.pcm)
 
     def read(self, start, end):
         """Slice the virtual WAV without copying the full PCM into a container."""
+        self.ensure_pcm()
         if start >= 44: return self.pcm[start - 44:end - 44]
         return self.header[start:min(end, 44)] + self.pcm[:max(0, end - 44)]
 
@@ -179,11 +187,10 @@ class MediaService:
                     from ..vocal_audio import analysis_samples
                     raw = self.playback_proxy(replace(asset, content_hash=f'vocal-{asset.asset_id}', mid_weight=None))
                     samples = extract_mid_stft(analysis_samples(raw).T, asset.mid_weight).T
-                    pcm = (np.clip(samples, -1, 1 - 1 / 32768) * 32768).round().astype('<i2').tobytes()
                     # Keep one processed version per project. In-flight users retain their own references.
                     for key in list(self._resources):
                         if '-mid-' in key: del self._resources[key]
-                    self._resources[asset.content_hash] = Proxy(pcm, raw.rate, 2, 0, len(samples), samples=samples)
+                    self._resources[asset.content_hash] = Proxy(b'', raw.rate, 2, 0, len(samples), samples=samples)
                 return self._resources[asset.content_hash]
             if asset.content_hash not in self._resources:
                 # Vocal products keep their native sample clock. Originals use
@@ -209,6 +216,7 @@ class MediaService:
         if start_ms < 0 or end_ms <= start_ms or end_ms - start_ms > 4_060:
             raise MediaError('invalid PCM window')
         proxy = self.playback_proxy(asset)
+        proxy.ensure_pcm()
         first = round(start_ms * proxy.rate / 1000) * proxy.channels * 2
         last = min(len(proxy.pcm), round(end_ms * proxy.rate / 1000) * proxy.channels * 2)
         if first >= last: raise MediaError('PCM window is outside the audio')
@@ -222,6 +230,7 @@ class MediaService:
         duration = asset.probe.duration_ms if asset.probe.duration_ms is not None else proxy.duration_ms
         if end_ms > duration:
             raise MediaError('audio excerpt is outside the audio')
+        proxy.ensure_pcm()
         first = round(start_ms * proxy.rate / 1000)
         last = min(len(proxy.pcm) // (proxy.channels * 2), round(end_ms * proxy.rate / 1000))
         pcm = proxy.pcm[first * proxy.channels * 2:last * proxy.channels * 2]
@@ -255,6 +264,7 @@ class MediaService:
 
     @staticmethod
     def _build_peaks(proxy):
+        proxy.ensure_pcm()
         samples = np.frombuffer(proxy.pcm, dtype='<i2')
         bucket = max(1, round(proxy.rate / 100)) * proxy.channels
         count = math.ceil(len(samples) / bucket)

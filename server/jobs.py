@@ -42,8 +42,9 @@ class JobService:
         if kind not in {'vocal', 'alignment'}:
             raise ValueError("不支持此任务类别")
         digest=json.dumps([subject, kind, request],sort_keys=True,separators=(",",":"),ensure_ascii=False)
-        need_devices = request.get('extract_backing', False) or not (request.get('upload_id') or request.get('retry_analysis_id') or (kind == 'vocal' and request.get('_reuse_vocal_id')))
-        skip_vocal = not request.get('extract_backing', False) and bool(request.get('_reuse_vocal_id') or request.get('_has_vocal') or request.get('_skip_vocal'))
+        analysis_only = kind == 'vocal' and request.get('_reuse_vocal_id') and (not request.get('extract_backing') or request.get('_reuse_backing_id'))
+        need_devices = not (request.get('upload_id') or request.get('retry_analysis_id') or analysis_only)
+        skip_vocal = bool(analysis_only or request.get('_has_vocal') or request.get('_skip_vocal'))
         devices_snapshot = self.devices.snapshot(kind, cpu_retry=request.get('cpu_retry', False), skip_vocal=skip_vocal) if need_devices else {}
         with self._lock, self.db.transaction() as c:
             if self._closing: raise ValueError("服务正在停止，不再接受任务")

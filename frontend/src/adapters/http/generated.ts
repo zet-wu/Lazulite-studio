@@ -427,6 +427,8 @@ export interface paths {
                     scope_ids?: string[];
                     /** @description 所选读音所属行/词的时间包络标识，严格无缓冲 */
                     scope_envelope_ids?: string[];
+                    /** @description Ready vocal or backing analysis result on the current source. */
+                    vocal_result_id?: string;
                 };
                 header?: never;
                 path: {
@@ -983,6 +985,23 @@ export interface paths {
         };
         /** Read a listening window of at most 30 seconds as 16 kHz mono 16-bit PCM WAV */
         get: operations["getAudioExcerpt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{pid}/vocals/{rid}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Play resolved vocal or centered backing audio from project memory */
+        get: operations["vocalAudio"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3180,6 +3199,38 @@ export interface operations {
                 };
             };
             default: components["responses"]["Error"];
+        };
+    };
+    vocalAudio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pid: string;
+                rid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
 }

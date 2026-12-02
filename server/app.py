@@ -712,7 +712,7 @@ def create_app(
         project(pid)
         try:
             snapshot, asset = alignment_runner.snapshot(pid, revision)
-            if vocal_result_id: alignment_runner.validate_vocal(pid, vocal_result_id, asset)
+            if vocal_result_id is not None: alignment_runner.validate_vocal(pid, vocal_result_id, asset)
             options = {'latin_normalize':latin_normalize, 'strip_tone_digits':strip_tone_digits, 'convert_particles':convert_particles}
             if scope_envelope_ids is not None or scope_ids is not None: alignment_envelope(snapshot, scope_ids or [], scope_envelope_ids)
             key, selected = model_catalog.preview(model, {**options, 'revision':revision, 'scope_ids':scope_ids})
@@ -771,6 +771,9 @@ def create_app(
             params['model_name'] = os.getenv('STUDIO_VOCAL_MODEL', 'htdemucs')
             params['device'] = os.getenv('STUDIO_VOCAL_DEVICE', 'cpu')
             capture_vocal(pid, params)
+            if params['extract_backing'] and not params.get('force_separation'):
+                backing = vocal_runner.find_backing(pid, params['asset_id'], {'lead_model':params['backing_lead_model'], 'vocal_model':params['backing_vocal_model']})
+                if backing: params['_reuse_backing_id'] = backing['id']
             return
         fail('job_kind_removed', '不支持此任务类别', 422)
 
