@@ -1,3 +1,4 @@
+import {resolveVocalTaskResults,vocalTaskAdopted} from './vocal-task-results';
 import {adoptVocalResults} from '../domain/vocal-editing';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -249,27 +250,24 @@ export function useBackgroundJobRecovery({
   });
 
   const [dismissedVocalIds, setDismissedVocalIds] = useState<string[]>([]);
+  const vocalAdoption=useMemo(()=>resolveVocalTaskResults(vocalJobResultQuery.isSuccess?vocalJobResultQuery.data:undefined,vocalsListQuery.data?.items,sourceAssetId),[vocalJobResultQuery.isSuccess,vocalJobResultQuery.data,vocalsListQuery.data,sourceAssetId]);
 
   // Auto-apply only when no conflict exists; prompt is derived cleanly without state loops.
   useEffect(() => {
     if (!vocalNeedsRecovery || !latestVocal || !vocalJobResultQuery.data || !vocalsListQuery.data) return;
     if (locallyHandledIds.current.has(latestVocal.id) || autoApplyingVocalRef.current) return;
-    const analysisId = vocalJobResultQuery.data.analysis_id;
-    const matched = vocalsListQuery.data.items.find((item) => item.id === analysisId);
-    const backingId = vocalJobResultQuery.data.backing_analysis_id;
-    const backing = backingId ? vocalsListQuery.data.items.find(item=>item.id===backingId) : null;
-    if (backingId && (!backing || backing.status!=='ready' || backing.source_asset_id!==sourceAssetId)) return;
-    if (!matched || matched.source_asset_id !== sourceAssetId || matched.status !== 'ready') {
-      markHandled(latestVocal.id);
-      void jobsApi.acknowledge(latestVocal.id, 'dismissed').catch(() => undefined);
+    if (!vocalAdoption) return;
+    const {vocal:matched,backing}=vocalAdoption;
+    const adopted=vocalTaskAdopted(project.acoustics,vocalAdoption);
+    if (adopted && !dirty) {
+      autoApplyingVocalRef.current = true;
+      void jobsApi.acknowledge(latestVocal.id, 'applied')
+        .then(()=>markHandled(latestVocal.id))
+        .catch(error=>onNotice(errorMessage(error),'alert'))
+        .finally(()=>{autoApplyingVocalRef.current=false;});
       return;
     }
-    if ((project.acoustics.analysisId === matched.id && (!backingId || project.acoustics.backingAnalysisId === backingId)) && !dirty) {
-      markHandled(latestVocal.id);
-      void jobsApi.acknowledge(latestVocal.id, 'applied').catch(() => undefined);
-      return;
-    }
-    if ((project.acoustics.analysisId === matched.id && (!backingId || project.acoustics.backingAnalysisId === backingId)) || failedAutoVocalIds.current.has(latestVocal.id)) return;
+    if (adopted || failedAutoVocalIds.current.has(latestVocal.id)) return;
     if (durationMs === null || conflict || editingLocked) return;
 
     const hasExisting = Boolean(project.acoustics.analysisId || project.acoustics.segments.length > 0 || project.acoustics.backingAnalysisId || project.acoustics.backingSegments.length > 0);
@@ -281,8 +279,8 @@ export function useBackgroundJobRecovery({
       try {
         applyProject({ type: 'acoustics', acoustics: adoptVocalResults(project.acoustics,matched,backing ?? null,durationMs) });
         await saveForPackaging();
+        await jobsApi.acknowledge(jobId, 'applied');
         markHandled(jobId);
-        await jobsApi.acknowledge(jobId, 'applied').catch(() => undefined);
         await queryClient.invalidateQueries({ queryKey: ['vocal-jobs', projectId] });
         if (mountedRef.current) {
           onNotice(describeMessage('vocal.backgroundApplied'), 'status', 4000);
@@ -300,6 +298,7 @@ export function useBackgroundJobRecovery({
     vocalNeedsRecovery,
     latestVocal,
     vocalJobResultQuery.data,
+    vocalAdoption,
     vocalsListQuery.data,
     sourceAssetId,
     project.acoustics,
@@ -319,27 +318,24 @@ export function useBackgroundJobRecovery({
     void handledVersion;
     if (!vocalNeedsRecovery || !latestVocal || !vocalJobResultQuery.data || !vocalsListQuery.data) return null;
     if (locallyHandledIds.current.has(latestVocal.id) || dismissedVocalIds.includes(latestVocal.id)) return null;
-    const analysisId = vocalJobResultQuery.data.analysis_id;
-    const matched = vocalsListQuery.data.items.find((item) => item.id === analysisId);
-    const backingId = vocalJobResultQuery.data.backing_analysis_id;
-    const backing = backingId ? vocalsListQuery.data.items.find(item=>item.id===backingId) : null;
-    if (backingId && (!backing || backing.status!=='ready' || backing.source_asset_id!==sourceAssetId)) return null;
-    if (!matched || matched.source_asset_id !== sourceAssetId || matched.status !== 'ready') return null;
-    if ((project.acoustics.analysisId === matched.id && (!backingId || project.acoustics.backingAnalysisId === backingId))) return null;
+    if (!vocalAdoption) return null;
+    const {vocal:matched,backing}=vocalAdoption;
+    if (vocalTaskAdopted(project.acoustics,vocalAdoption)) return null;
     if (durationMs === null || conflict || editingLocked) return null;
     const hasExisting = Boolean(project.acoustics.analysisId || project.acoustics.segments.length > 0 || project.acoustics.backingAnalysisId || project.acoustics.backingSegments.length > 0);
     if (!hasExisting) return null;
     return {
       job: latestVocal,
-      matchedId: matched.id,
+      matchedId: (matched ?? backing)!.id,
       acoustics: adoptVocalResults(project.acoustics,matched,backing ?? null,durationMs),
-      segments: intersectSegments(matched.segments ?? [], durationMs).segments,
+      segments: intersectSegments((matched ?? backing)!.segments ?? [], durationMs).segments,
     };
   }, [
     handledVersion,
     vocalNeedsRecovery,
     latestVocal,
     vocalJobResultQuery.data,
+    vocalAdoption,
     vocalsListQuery.data,
     dismissedVocalIds,
     sourceAssetId,
@@ -358,9 +354,9 @@ export function useBackgroundJobRecovery({
         acoustics: vocalConflictPrompt.acoustics,
       });
       await saveForPackaging();
+      await jobsApi.acknowledge(vocalConflictPrompt.job.id, 'applied');
       markHandled(vocalConflictPrompt.job.id);
       setDismissedVocalIds((ids) => [...ids, vocalConflictPrompt.job.id]);
-      await jobsApi.acknowledge(vocalConflictPrompt.job.id, 'applied').catch(() => undefined);
       await queryClient.invalidateQueries({ queryKey: ['vocal-jobs', projectId] });
       onNotice(describeMessage('vocal.completed'), 'status', 4000);
     } catch (cause) {
@@ -373,11 +369,13 @@ export function useBackgroundJobRecovery({
   const dismissVocal = useCallback(async () => {
     if (!vocalConflictPrompt) return;
     const jobId = vocalConflictPrompt.job.id;
-    markHandled(jobId);
-    setDismissedVocalIds((ids) => [...ids, jobId]);
-    await jobsApi.acknowledge(jobId, 'dismissed').catch(() => undefined);
+    try {
+      await jobsApi.acknowledge(jobId, 'dismissed');
+      markHandled(jobId);
+      setDismissedVocalIds((ids) => [...ids, jobId]);
+    } catch(cause) { onNotice(errorMessage(cause),'alert'); return; }
     await queryClient.invalidateQueries({ queryKey: ['vocal-jobs', projectId] });
-  }, [vocalConflictPrompt, markHandled, queryClient, projectId]);
+  }, [vocalConflictPrompt, markHandled, queryClient, projectId, onNotice]);
 
   // Recover unacknowledged failed / interrupted background jobs across reload (only latest job per kind)
   const failurePrompt = useMemo<BackgroundFailurePrompt | null>(() => {

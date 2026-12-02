@@ -1,3 +1,5 @@
+import {sourceDownloadUrl} from '../../adapters/http/client';
+import {TopMenu} from './TopMenu';
 import { planRubyWrap, timeEnvelope } from '../../domain/lyric-commands';
 import { isBrowserRuntime } from '../../adapters/runtime';
 import { DesktopOnlyNotice } from '../../shared/DesktopOnlyNotice';
@@ -1087,8 +1089,14 @@ function EditorWorkspaceContent(props: Props) {
       <div className={vocalStyles.segmentTools} ref={audioReview.setToolsHost}/>
       <div className={vocalStyles.analysisTools} ref={audioReview.setAnalysisHost}/>
       {!props.sourceAssetId && <button data-role="primary" disabled>{t('vocal.separate')}</button>}
-      {props.onImportAudio && <button data-role="secondary" disabled={props.audioImportDisabled || props.alignment?.locked || props.saving} onClick={() => { if (finishForAudioImport()) props.onImportAudio?.(); }}>{t(props.sourceAssetId ? 'music.replace' : 'menu.importAudio')}</button>}
-      <span ref={audioReview.setUploadHost}/>
+      <TopMenu id="audio-replace" title={t('music.replace')} className={styles.ribbonMenu} activeMenuId={activeMenuId} onMenuChange={setActiveMenuId}>
+        <button data-role="inline" disabled={!props.onImportAudio || props.audioImportDisabled || props.alignment?.locked || props.saving} onClick={event=>{if(finishForAudioImport()){event.currentTarget.closest('details')?.querySelector('summary')?.focus();props.onImportAudio?.();}}}>{t(props.sourceAssetId?'music.replaceOriginal':'music.uploadOriginal')}</button>
+        {props.sourceAssetId && props.projectId && !isBrowserRuntime ? <span className={vocalStyles.menuItems} ref={audioReview.setUploadHost}/> : <><button data-role="inline" disabled>{t('vocal.upload')}</button><button data-role="inline" disabled>{t('vocal.uploadBacking')}</button></>}
+      </TopMenu>
+      <TopMenu id="audio-download" title={t('music.downloadAudio')} className={styles.ribbonMenu} activeMenuId={activeMenuId} onMenuChange={setActiveMenuId}>
+        {props.sourceAssetId && props.projectId && !isBrowserRuntime ? <a data-role="inline" href={sourceDownloadUrl(props.projectId)} download onClick={event=>{setActiveMenuId(null);event.currentTarget.closest('details')?.querySelector('summary')?.focus();}}>{t('music.downloadOriginal')}</a> : <button data-role="inline" disabled>{t('music.downloadOriginal')}</button>}
+        {props.sourceAssetId && props.projectId && !isBrowserRuntime ? <span className={vocalStyles.menuItems} ref={audioReview.setDownloadHost}/> : <><button data-role="inline" disabled>{t('vocal.downloadVocal')}</button><button data-role="inline" disabled>{t('vocal.downloadBacking')}</button></>}
+      </TopMenu>
       <div className={vocalStyles.alignmentTools} ref={audioReview.setAlignmentHost}/>
     </div>}
     {props.projectId && props.project && props.alignment && <AlignmentPanel pid={props.projectId} project={props.project} dirty={props.dirty} control={props.alignment} assetId={props.sourceAssetId} durationMs={props.audioDurationMs??null} visible={mode==='audio'} finishDraft={()=>{
@@ -1096,7 +1104,7 @@ function EditorWorkspaceContent(props: Props) {
       flushSync(()=>{const active=window.document.activeElement;if(active instanceof HTMLElement)active.blur();});
       return !editRejected.current && !pageRef.current?.querySelector('[aria-invalid="true"]');
     }}/>}
-    {props.projectId && props.project && props.applyProject && props.sourceAssetId && <VocalPanel key={props.sourceAssetId} locked={props.alignment?.locked} visible={mode==='audio'} projectId={props.projectId} project={props.project} sourceAssetId={props.sourceAssetId} apply={props.applyProject} save={props.saveForPackaging} durationMs={props.audioDurationMs??null}/>}
+    {props.projectId && props.project && props.applyProject && props.sourceAssetId && <VocalPanel activeMenuId={activeMenuId} onMenuChange={setActiveMenuId} key={props.sourceAssetId} locked={props.alignment?.locked} visible={mode==='audio'} projectId={props.projectId} project={props.project} sourceAssetId={props.sourceAssetId} apply={props.applyProject} save={props.saveForPackaging} durationMs={props.audioDurationMs??null}/>}
     {mode === 'audio' && (isBrowserRuntime ? <section className={styles.auxiliaryPlaceholder}><DesktopOnlyNotice/></section> : props.projectId && props.project && props.applyProject && props.sourceAssetId ? <div ref={layoutRef} className={vocalStyles.audioLayout} style={{gridTemplateColumns:template(rendered)}}>
       {columns.outlineVisible && <aside onFocusCapture={() => { selectionArea.current = 'outline'; }} ref={outlineRef} className={styles.outline} aria-label={t('editor.audioOutline')}><h2>{t('editor.outline')}</h2><div className={styles.panelBody}>{displayOrder.map(line => <div key={line.id} draggable onDragStart={e=>{selectLine(line);e.dataTransfer.setData(VOCAL_LINE_MIME,line.id);e.dataTransfer.effectAllowed="copy";const ghost=e.currentTarget.cloneNode(true) as HTMLElement;ghost.style.cssText="position:fixed;left:-10000px;opacity:.6;width:220px";window.document.body.appendChild(ghost);e.dataTransfer.setDragImage(ghost,20,16);setTimeout(()=>ghost.remove(),0);}}>
         <div onClick={event => selectLine(line, event.shiftKey, event.ctrlKey || event.metaKey)}><OutlineRow line={line} ordinal={ordinalById.get(line.backgroundOf ?? line.id)} selected={selection?.kind === 'lines' && selection.ids.includes(line.id)}/></div>

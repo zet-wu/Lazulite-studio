@@ -101,7 +101,8 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   useTranslation();
   const ui=useAudioReview();
   const sharedSelection = useEditorSelection();
-  const acousticSegments = ui.acousticTrack === 'backing' && acoustics?.backingAnalysisId ? acoustics.backingSegments : acoustics?.segments;
+  const hasBackingTrack=!!acoustics && (!!acoustics.backingAnalysisId || acoustics.backingSegments.length>0);
+  const acousticSegments = ui.acousticTrack === 'backing' && hasBackingTrack ? acoustics.backingSegments : acoustics?.segments;
   useEffect(() => {
     if (sharedSelection?.effective?.kind !== 'segments') return;
     const ids = sharedSelection.selectedSegments.filter(id => acousticSegments?.some(segment => segment.id === id));

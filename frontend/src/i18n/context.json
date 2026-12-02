@@ -2973,12 +2973,6 @@
     "params": [],
     "parameterNotes": {}
   },
-  "vocal.download": {
-    "context": "vocal interface: vocal.download",
-    "source": "下载人声 M4A",
-    "params": [],
-    "parameterNotes": {}
-  },
   "vocal.useExisting": {
     "context": "vocal interface: vocal.useExisting",
     "source": "使用已有人声",
@@ -11524,12 +11518,6 @@
     "params": [],
     "parameterNotes": {}
   },
-  "vocal.backingRequired": {
-    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
-    "source": "需先分离背景",
-    "params": [],
-    "parameterNotes": {}
-  },
   "vocal.model": {
     "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
     "source": "人声模型",
@@ -11572,12 +11560,6 @@
     "params": [],
     "parameterNotes": {}
   },
-  "vocal.midWeightValue": {
-    "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
-    "source": "中置强度数值",
-    "params": [],
-    "parameterNotes": {}
-  },
   "vocal.midWeightRange": {
     "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
     "source": "中置强度须为 0–3",
@@ -11593,6 +11575,84 @@
   "vocal.reuseBacking": {
     "context": "背景分离参数弹窗、桌面监听与声学轨切换；背景简称保持紧凑。",
     "source": "将复用已有背景音频，仅重算中置与分段",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "music.replaceOriginal": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "替换原曲",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "music.uploadOriginal": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "上传原曲",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "music.downloadAudio": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "下载音频",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "music.downloadOriginal": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "下载原曲",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.uploadBacking": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "上传背景",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.replaceBacking": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "替换背景",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.backingOffsetTitle": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "背景偏移",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.downloadVocal": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "下载人声",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.downloadBacking": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "下载背景",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.backingLeadHelp": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "用于从原曲中减去主唱",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.backingVocalHelp": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "从减掉主唱的伴奏里提取背景人声",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.stftMidHelp": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "用于压低左右声道的和声，突出独立背景人声",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "vocal.midWeightHelp": {
+    "context": "桌面音频工具栏上传／下载与背景分离参数说明",
+    "source": "0–3，数值越大压制越强；背景偏左右声道时可调小或关闭中置",
     "params": [],
     "parameterNotes": {}
   }

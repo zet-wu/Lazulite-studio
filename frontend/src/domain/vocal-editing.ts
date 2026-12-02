@@ -54,10 +54,9 @@ export function assignVocalSegmentCommand(project: import('./project-document').
 }
 
 /** Adopt a separation task atomically; reuse preserves manually edited segments. */
-export function adoptVocalResults(acoustics: Acoustics, vocal: {id:string;segments?:VocalSegment[]}, backing: {id:string;segments?:VocalSegment[]}|null, durationMs:number): Acoustics {
+export function adoptVocalResults(acoustics: Acoustics, vocal: {id:string;segments?:VocalSegment[]}|null, backing: {id:string;segments?:VocalSegment[]}|null, durationMs:number): Acoustics {
   return {...acoustics,
-    analysisId:vocal.id,
-    segments:acoustics.analysisId===vocal.id ? acoustics.segments : intersectSegments(vocal.segments ?? [],durationMs).segments,
+    ...(vocal ? {analysisId:vocal.id,segments:acoustics.analysisId===vocal.id ? acoustics.segments : intersectSegments(vocal.segments ?? [],durationMs).segments} : {}),
     ...(backing ? {backingAnalysisId:backing.id,backingSegments:acoustics.backingAnalysisId===backing.id ? acoustics.backingSegments : intersectSegments(backing.segments ?? [],durationMs).segments} : {}),
   };
 }

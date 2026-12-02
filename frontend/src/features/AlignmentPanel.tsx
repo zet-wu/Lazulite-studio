@@ -506,7 +506,7 @@ function FullAlignmentPanel({
             </Select>
           </SettingField>
 
-          <SettingField label={t('alignment.audioSource')}><Select aria-label={t('alignment.audioSource')} value={options.vocal_result_id ? 'backing' : options.audio_source} onChange={event=>setOptions({...options,audio_source:event.target.value === 'original' ? 'original' : 'vocals',vocal_result_id:event.target.value === 'backing' ? project.acoustics.backingAnalysisId : null})}><option value="vocals">{t('alignment.vocals')}</option><option value="backing" disabled={!project.acoustics.backingAnalysisId}>{t('media.backing')}</option><option value="original">{t('media.original')}</option></Select>{!project.acoustics.backingAnalysisId && <small>{t('vocal.backingRequired')}</small>}</SettingField>
+          <SettingField label={t('alignment.audioSource')}><Select aria-label={t('alignment.audioSource')} value={options.vocal_result_id ? 'backing' : options.audio_source} onChange={event=>setOptions({...options,audio_source:event.target.value === 'original' ? 'original' : 'vocals',vocal_result_id:event.target.value === 'backing' ? project.acoustics.backingAnalysisId : null})}><option value="vocals">{t('alignment.vocals')}</option><option value="backing" disabled={!project.acoustics.backingAnalysisId}>{t('media.backing')}</option><option value="original">{t('media.original')}</option></Select></SettingField>
           <SettingToggle label={t('alignment.cropVocals')} checked={options.crop_vocals} onChange={value=>setOptions({...options,crop_vocals:value})}/>
           <fieldset className={fields.group}>
             <legend>{t('alignment.preprocessing')}</legend>

@@ -10,11 +10,12 @@ import {errorMessage, message} from '../domain/messages';
 import fields from '../shared/settings-fields.module.css';
 
 export function VocalUpload({projectId, sourceAssetId, durationMs, available, disabled, submit}: {
-  projectId:string; sourceAssetId:string; durationMs:number|null; available:boolean; disabled:boolean;
-  submit:(uploadId:string, offsetMs:number)=>Promise<boolean>;
+  projectId:string; sourceAssetId:string; durationMs:number|null; available:{vocal:boolean;backing:boolean}; disabled:boolean;
+  submit:(uploadId:string, offsetMs:number, track:'vocal'|'backing')=>Promise<boolean>;
 }) {
   const {t}=useTranslation();
   const trigger=useRef<HTMLButtonElement>(null);
+  const [track,setTrack]=useState<'vocal'|'backing'>('vocal');
   const input=useRef<HTMLInputElement>(null), request=useRef<AbortController|null>(null);
   const staged=useRef<Asset|null>(null), version=useRef(0), editVersion=useRef(0);
   const [upload,setUpload]=useState<Asset|null>(null), [offset,setOffset]=useState('0');
@@ -39,9 +40,9 @@ export function VocalUpload({projectId, sourceAssetId, durationMs, available, di
     finally{if(serial===version.current)setCalculating(false);}
   };
   const valid=offset.trim()!==''&&Number.isFinite(Number(offset));
-  return <><button ref={trigger} data-role="secondary" disabled={disabled||reading||applying||!sourceAssetId} onClick={()=>input.current?.click()}>{t(reading?'common.reading':available?'vocal.replaceUpload':'vocal.upload')}</button>
+  return <>{(['vocal','backing'] as const).map(role=><button key={role} data-role="inline" disabled={disabled||reading||applying||!sourceAssetId} onClick={event=>{trigger.current=event.currentTarget;setTrack(role);input.current?.click();}}>{t(reading?'common.reading':role==='backing'?(available.backing?'vocal.replaceBacking':'vocal.uploadBacking'):(available.vocal?'vocal.replaceUpload':'vocal.upload'))}</button>)}
     <input hidden type="file" accept="audio/*,video/*" ref={input} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void select(file);}}/>
-    {upload&&<SettingsDialog title={t('vocal.offsetTitle')} returnFocus={()=>trigger.current} closeDisabled={applying} feedback={dialogNotice} close={()=>{if(!applying)close();}} actions={<div className={fields.actions}><button data-dialog-close data-role="secondary" disabled={applying} onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={!valid||disabled||applying} onClick={async()=>{setApplying(true);publishDialog(null);try{if(await submit(upload.id,Number(offset)))close();}catch(e){publishDialog(errorMessage(e));}finally{setApplying(false);}}}>{t('common.apply')}</button></div>}>
+    {upload&&<SettingsDialog title={t(track==='backing'?'vocal.backingOffsetTitle':'vocal.offsetTitle')} returnFocus={()=>trigger.current?.closest('details')?.querySelector('summary') ?? trigger.current} closeDisabled={applying} feedback={dialogNotice} close={()=>{if(!applying)close();}} actions={<div className={fields.actions}><button data-dialog-close data-role="secondary" disabled={applying} onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={!valid||disabled||applying} onClick={async()=>{setApplying(true);publishDialog(null);try{if(await submit(upload.id,Number(offset),track))close();}catch(e){publishDialog(errorMessage(e));}finally{setApplying(false);}}}>{t('common.apply')}</button></div>}>
       <p>{t('vocal.durations',{source:((durationMs??0)/1000).toFixed(3),uploaded:((upload.duration_ms??0)/1000).toFixed(3)})}</p>
       <SettingField label={t('vocal.offsetMs')} description={t('vocal.offsetHelp')}><input data-initial-focus name="vocal-offset" autoComplete="off" type="number" step="any" value={offset} disabled={applying} onChange={e=>{++editVersion.current;setOffset(e.target.value);publishDialog(null);}}/></SettingField>
       <div className={fields.actions}><button data-role="secondary" disabled={calculating||applying} onClick={()=>void calculate()}>{t(calculating?'vocal.calculatingOffset':'vocal.calculateOffset')}</button></div>

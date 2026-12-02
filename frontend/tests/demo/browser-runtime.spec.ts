@@ -191,7 +191,8 @@ test('audio-quota-session-fallback', async ({ page }) => {
   await page.evaluate(() => { (window as Window & {failAudioWrites?: boolean}).failAudioWrites = false; });
   await expect(page.getByRole('button', { name: '播放', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '音频处理', exact: true }).click();
-  await page.getByRole('button', { name: '替换音频', exact: true }).click();
+  await page.locator('[data-top-menu=audio-replace] > summary').click();
+  await page.getByRole('button', { name: '替换原曲', exact: true }).click();
   await page.locator('input[aria-label="导入音频文件"]').setInputFiles(wave());
   await expect.poll(() => page.locator('audio').evaluate((element: HTMLAudioElement) => element.readyState)).toBeGreaterThanOrEqual(1);
   await expect(tray.getByText(/当前音频仅保留在本次会话中|此音频未保存在浏览器中/)).toHaveCount(0);
@@ -231,7 +232,8 @@ test('audio-formats-replacement-and-release', async ({ page }) => {
     const encoded = await readFile(filename);
     await rm(directory, { recursive: true });
     const audio = page.locator('audio'), previous = await audio.getAttribute('src');
-    await page.getByRole('button', { name: '替换音频', exact: true }).click();
+    await page.locator('[data-top-menu=audio-replace] > summary').click();
+  await page.getByRole('button', { name: '替换原曲', exact: true }).click();
     await page.locator('input[aria-label="导入音频文件"]').setInputFiles({ name: `tone.${format}`, mimeType, buffer: encoded });
     if (format === 'm4a' && !await audio.evaluate((element: HTMLAudioElement) => element.canPlayType('audio/mp4; codecs="mp4a.40.2"'))) {
       await expect(page.getByRole('alert').filter({ hasText: /浏览器无法解码此音频/ })).toBeVisible();
@@ -247,7 +249,8 @@ test('audio-formats-replacement-and-release', async ({ page }) => {
     formats.push({ format, bytes: encoded.byteLength, duration, supported: true });
   }
   const current = await page.locator('audio').getAttribute('src');
-  await page.getByRole('button', { name: '替换音频', exact: true }).click();
+  await page.locator('[data-top-menu=audio-replace] > summary').click();
+  await page.getByRole('button', { name: '替换原曲', exact: true }).click();
   await page.locator('input[aria-label="导入音频文件"]').setInputFiles({ name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('broken audio') });
   await expect(page.getByRole('alert').filter({ hasText: /浏览器无法解码此音频/ })).toBeVisible();
   await expect(page.locator('audio')).toHaveAttribute('src', current!);

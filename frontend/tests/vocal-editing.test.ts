@@ -57,3 +57,11 @@ it('preserves manually edited lead segments when adopting recalculated backing',
  expect(next.backingAnalysisId).toBe('new');
  expect(next.backingSegments).toEqual([{id:'bg',beginMs:200,endMs:800}]);
 });
+
+it('adopts an uploaded backing track without changing the lead slot',async()=>{
+ const {adoptVocalResults}=await import('../src/domain/vocal-editing');
+ const project=createProjectDocument();project.acoustics.analysisId='lead';project.acoustics.segments=[{id:'manual',beginMs:0,endMs:300}];
+ const next=adoptVocalResults(project.acoustics,null,{id:'background',segments:[{id:'bg',beginMs:400,endMs:700}]},1000);
+ expect(next.analysisId).toBe('lead');expect(next.segments).toBe(project.acoustics.segments);
+ expect(next.backingAnalysisId).toBe('background');expect(next.backingSegments).toEqual([{id:'bg',beginMs:400,endMs:700}]);
+});

@@ -8,13 +8,13 @@ afterEach(()=>{cleanup();vi.clearAllMocks();});
 function mount(duration=120000){
  vi.mocked(uploadMusic).mockResolvedValue({id:'upload',duration_ms:duration} as never);
  const submit=vi.fn().mockResolvedValue(true);
- const view=render(<FloatingTrayProvider><VocalUpload projectId="p" sourceAssetId="source" durationMs={120000} available={false} disabled={false} submit={submit}/></FloatingTrayProvider>);
+ const view=render(<FloatingTrayProvider><VocalUpload projectId="p" sourceAssetId="source" durationMs={120000} available={{vocal:false,backing:false}} disabled={false} submit={submit}/></FloatingTrayProvider>);
  fireEvent.change(view.container.querySelector('input[type=file]')!,{target:{files:[new File(['audio'],'external.wav')]}});
  return {submit,view};
 }
 it.each([120000,118763])('always opens offset dialog for duration %s, applies zero and releases staging',async duration=>{
  const {submit}=mount(duration);const field=await screen.findByRole('spinbutton');expect(field).toHaveValue(0);expect(vocalApi.offset).not.toHaveBeenCalled();
- fireEvent.click(screen.getByRole('button',{name:'应用'}));await waitFor(()=>expect(submit).toHaveBeenCalledWith('upload',0));await waitFor(()=>expect(studioApi.discardUpload).toHaveBeenCalledWith('upload'));
+ fireEvent.click(screen.getByRole('button',{name:'应用'}));await waitFor(()=>expect(submit).toHaveBeenCalledWith('upload',0,'vocal'));await waitFor(()=>expect(studioApi.discardUpload).toHaveBeenCalledWith('upload'));
 });
 it('keeps manual input when an estimate arrives late or cannot determine a uniform offset',async()=>{
  let finish!:(value:{offset_ms:number|null})=>void;vi.mocked(vocalApi.offset).mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));

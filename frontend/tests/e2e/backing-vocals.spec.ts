@@ -8,7 +8,7 @@ test('separation options validate weight, remember it and retain dialog keyboard
  const dialog=page.getByRole('dialog',{name:'分离人声',exact:true});
  await expect(dialog.getByRole('button',{name:'取消',exact:true})).toBeFocused();
  await dialog.getByRole('switch',{name:'分离背景',exact:true}).check();
- const weight=dialog.getByRole('spinbutton',{name:'中置强度数值',exact:true});
+ const weight=dialog.getByRole('spinbutton',{name:'中置强度 w',exact:true});
  await weight.fill('4');await expect(dialog.getByRole('button',{name:'开始分离',exact:true})).toBeDisabled();
  await weight.fill('1.7');await expect(dialog.getByRole('button',{name:'开始分离',exact:true})).toBeEnabled();
  await dialog.getByRole('switch',{name:'STFT 中置',exact:true}).uncheck();await expect(weight).toBeDisabled();
@@ -59,6 +59,10 @@ test('adopts both results atomically and selects backing by analysis ID for play
  await page.getByRole('button',{name:'自动对齐',exact:true}).click();
  const alignment=page.getByRole('dialog',{name:'自动对齐',exact:true});await alignment.getByRole('combobox',{name:'对齐音频来源',exact:true}).selectOption('backing');
  await expect(alignment.getByRole('combobox',{name:'对齐音频来源',exact:true})).toHaveValue('backing');
+ for(const theme of ['light','dark']){
+  await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+  await page.screenshot({path:test.info().outputPath(`alignment-${theme}.png`)});
+ }
  await alignment.getByRole('combobox').first().selectOption('fixture');
  const request=page.waitForRequest(request=>request.url().endsWith('/jobs/alignment'));
  await alignment.getByRole('button',{name:'开始对齐',exact:true}).click();
@@ -67,6 +71,7 @@ test('adopts both results atomically and selects backing by analysis ID for play
 
 
 test('missing backing model blocks submission and keeps long reasons usable',async({page})=>{
+ await page.addInitScript(()=>{const original=window.fetch;window.fetch=async(input,init)=>{const response=await original(input,init);if(String(input).endsWith('/capabilities')){const data=await response.json();for(const item of data.items)if(item.id==='job.alignment')item.enabled=true;return Response.json(data);}return response;};});
  await page.goto('/projects/sample-project/edit?scenario=missing-vocal-model');
  await page.getByRole('button',{name:'音频处理',exact:true}).click();
  await page.getByRole('button',{name:'分离人声',exact:true}).click();
@@ -75,4 +80,9 @@ test('missing backing model blocks submission and keeps long reasons usable',asy
  await expect(dialog.getByText('Missing weights',{exact:true})).toBeVisible();
  await expect(dialog.getByRole('button',{name:'开始分离',exact:true})).toBeDisabled();
  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
+ await page.getByRole('button',{name:'自动对齐',exact:true}).click();
+ for(const theme of ['light','dark']){
+  await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+  await page.screenshot({path:test.info().outputPath(`alignment-unbound-${theme}.png`)});
+ }
 });

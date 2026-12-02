@@ -9,13 +9,13 @@ test('vocal offset dialog: upload, late estimate, escape and focus',async({page}
    http.delete('/api/v1/uploads/:id',()=>HttpResponse.json({cancelled:'yes'})),
    http.post('/api/v1/projects/:pid/vocal-offset',async()=>{await delay(500);return HttpResponse.json({offset_ms:1237});}));
  });
- const trigger=page.getByRole('button',{name:'上传人声',exact:true});await expect(trigger).toBeEnabled();
- const choose=async()=>{const chooser=page.waitForEvent('filechooser');await trigger.click();await(await chooser).setFiles({name:'external.wav',mimeType:'audio/wav',buffer:Buffer.from('fixture')});};
+ const menu=page.locator('[data-top-menu=audio-replace] > summary');await menu.click();const trigger=page.getByRole('button',{name:'上传人声',exact:true});await expect(trigger).toBeEnabled();
+ const choose=async()=>{if(!await trigger.isVisible())await menu.click();const chooser=page.waitForEvent('filechooser');await trigger.click();await(await chooser).setFiles({name:'external.wav',mimeType:'audio/wav',buffer:Buffer.from('fixture')});};
  await choose();const dialog=page.getByRole('dialog',{name:'人声偏移'});await expect(dialog).toBeVisible();
  const offset=dialog.getByRole('spinbutton',{name:'偏移（ms）'});await expect(offset).toHaveValue('0');await expect(offset).toBeFocused();
  await dialog.getByRole('button',{name:'自动计算偏移'}).click();await offset.fill('-3451');await expect(dialog.getByRole('button',{name:'自动计算偏移'})).toBeEnabled();await expect(offset).toHaveValue('-3451');
- await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(trigger).toBeFocused();
- await choose();await expect(offset).toHaveValue('0');await dialog.getByRole('button',{name:'取消',exact:true}).click();await expect(trigger).toBeFocused();
+ await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(menu).toBeFocused();
+ await choose();await expect(offset).toHaveValue('0');await dialog.getByRole('button',{name:'取消',exact:true}).click();await expect(menu).toBeFocused();
 });
 
 test('editing defaults persist independently across project and library settings',async({page})=>{
@@ -41,9 +41,9 @@ test('uploaded vocals launch analysis, adopt automatically and retain an indepen
    http.get('/api/v1/jobs/uploaded-result/result',()=>HttpResponse.json({kind:'vocal',analysis_id:'uploaded-result'})),
    http.get('/api/v1/projects/:pid/vocals',()=>HttpResponse.json({items:job?[result]:[]})));
  });
- const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'上传人声',exact:true}).click();await(await chooser).setFiles({name:'external.wav',mimeType:'audio/wav',buffer:Buffer.from('fixture')});
+ await page.locator('[data-top-menu=audio-replace] > summary').click();const chooser=page.waitForEvent('filechooser');await page.getByRole('button',{name:'上传人声',exact:true}).click();await(await chooser).setFiles({name:'external.wav',mimeType:'audio/wav',buffer:Buffer.from('fixture')});
  const dialog=page.getByRole('dialog',{name:'人声偏移'});await dialog.getByRole('spinbutton').fill('1237');await dialog.getByRole('button',{name:'应用',exact:true}).click();
- await expect(dialog).toHaveCount(0);await expect(page.getByRole('button',{name:'替换人声',exact:true})).toBeEnabled();
+ await expect(dialog).toHaveCount(0);await page.locator('[data-top-menu=audio-replace] > summary').click();await expect(page.getByRole('button',{name:'替换人声',exact:true})).toBeEnabled();
  await expect.poll(async()=>page.evaluate(async()=>{const r=await fetch('/api/v1/projects/sample-project/document');return(await r.json()).document.acoustics.analysisId;})).toBe('uploaded-result');
 });
 

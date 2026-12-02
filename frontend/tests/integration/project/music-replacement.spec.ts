@@ -14,7 +14,8 @@ test('toolbar imports and reimports the same audio while preserving lyrics and a
  const first=await(await page.request.get(path)).json();
  await page.getByRole('button',{name:'音频处理',exact:true}).click();
  const chooser=page.waitForEvent('filechooser');
- await page.getByRole('button',{name:'替换音频',exact:true}).click();
+ await page.locator('[data-top-menu=audio-replace] > summary').click();
+ await page.getByRole('button',{name:'替换原曲',exact:true}).click();
  await(await chooser).setFiles({name:'source.wav',mimeType:'audio/wav',buffer:wav()});
  await expect.poll(async()=>((await(await page.request.get(path)).json()).asset.id)).not.toBe(first.asset.id);
  const after=await(await page.request.get(path+'/document')).json();
@@ -69,10 +70,12 @@ test('both audio entries share busy state while changing modes during upload',as
  await page.route('**/api/v1/uploads',async route=>{await gate;await route.continue();});
  await page.goto(`/projects/${pid}/edit`);
  await page.getByRole('button',{name:'音频处理',exact:true}).click();
- const entries=page.getByRole('button',{name:'导入音频',exact:true});await expect(entries).toHaveCount(2);
- const chooser=page.waitForEvent('filechooser');await entries.first().click();
+ const entries=page.getByRole('button',{name:'导入音频',exact:true});await expect(entries).toHaveCount(1);
+ await page.locator('[data-top-menu=audio-replace] > summary').click();
+ const toolbar=page.getByRole('button',{name:'上传原曲',exact:true});
+ const chooser=page.waitForEvent('filechooser');await toolbar.click();
  await(await chooser).setFiles({name:'shared.wav',mimeType:'audio/wav',buffer:wav()});
- await expect(entries.first()).toBeDisabled();await expect(entries.last()).toBeDisabled();
+ await expect(entries).toBeDisabled();await page.locator('[data-top-menu=audio-replace] > summary').click();await expect(toolbar).toBeDisabled();await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'编辑',exact:true}).click();
  await expect(page.getByRole('progressbar')).toBeVisible();
  await page.getByRole('button',{name:'AMLL 预览',exact:true}).click();
@@ -80,7 +83,7 @@ test('both audio entries share busy state while changing modes during upload',as
  release();
  await expect.poll(async()=>((await(await page.request.get(`/api/v1/projects/${pid}`)).json()).asset?.id)).toBeTruthy();
  await page.getByRole('button',{name:'音频处理',exact:true}).click();
- await expect(page.getByRole('button',{name:'替换音频',exact:true})).toBeEnabled();
+ await page.locator('[data-top-menu=audio-replace] > summary').click();await expect(page.getByRole('button',{name:'替换原曲',exact:true})).toBeEnabled();
  await expect(page.getByRole('button',{name:'导入音频',exact:true})).toHaveCount(0);
 });
 

@@ -29,10 +29,11 @@ type Drag = { viewStartMs: number; error?: string | Message; segment?: VocalSegm
 export const VOCAL_LINE_MIME = 'application/x-studio-vocal-line';
 export function VocalTracks(props: Props) {
   const {acousticTrack, setAcousticTrack, toolsHost, setSelected, setAdding} = useAudioReview();
-  const backing = acousticTrack === 'backing' && !!props.acoustics.backingAnalysisId;
+  const hasBackingTrack = !!props.acoustics.backingAnalysisId || props.acoustics.backingSegments.length>0;
+  const backing = acousticTrack === 'backing' && hasBackingTrack;
   const acoustics = useMemo(() => backing ? {...props.acoustics, analysisId: props.acoustics.backingAnalysisId, segments: props.acoustics.backingSegments} : props.acoustics, [props.acoustics, backing]);
   return <>
-    {toolsHost && props.acoustics.backingAnalysisId && createPortal(<Select aria-label={t('vocal.acousticTrack')} value={backing ? 'backing' : 'vocal'} onChange={event => {setSelected([]); setAdding(false); setAcousticTrack(event.target.value as 'vocal'|'backing');}}><option value="vocal">{t('media.vocals')}</option><option value="backing">{t('media.backing')}</option></Select>, toolsHost)}
+    {toolsHost && hasBackingTrack && createPortal(<Select aria-label={t('vocal.acousticTrack')} value={backing ? 'backing' : 'vocal'} onChange={event => {setSelected([]); setAdding(false); setAcousticTrack(event.target.value as 'vocal'|'backing');}}><option value="vocal">{t('media.vocals')}</option><option value="backing">{t('media.backing')}</option></Select>, toolsHost)}
     <VocalTrackContent {...props} acoustics={acoustics} apply={next => props.apply(backing ? {...props.acoustics, backingSegments: next.segments} : next)}/>
   </>;
 }

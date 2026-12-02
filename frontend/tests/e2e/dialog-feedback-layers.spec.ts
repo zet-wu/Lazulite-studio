@@ -39,6 +39,7 @@ test('R1: vocal offset dialog errors stay pinned in dialog top feedback bar and 
     );
   });
 
+  await page.locator('[data-top-menu=audio-replace] > summary').click();
   const trigger = page.getByRole('button', { name: '上传人声', exact: true });
   const chooser = page.waitForEvent('filechooser');
   await trigger.click();

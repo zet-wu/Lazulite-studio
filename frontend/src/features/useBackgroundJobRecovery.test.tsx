@@ -441,3 +441,16 @@ describe('useBackgroundJobRecovery', () => {
     expect(result.current.externalAlignmentApplied).toBe(true);
   });
 });
+
+it('recovers a single backing upload without dismissing it or replacing the lead slot',async()=>{
+ const project=makeProjectWithLine();project.acoustics.analysisId='lead';project.acoustics.segments=[{id:'manual-lead',beginMs:0,endMs:200}];
+ vi.spyOn(vocalApi,'jobResult').mockResolvedValue({kind:'vocal',analysis_id:null,backing_analysis_id:'bg-upload'});
+ vi.spyOn(vocalApi,'list').mockResolvedValue({items:[{id:'bg-upload',status:'ready',source_asset_id:'a1',segments:[{id:'bg',beginMs:300,endMs:600}]}]} as never);
+ const ack=vi.spyOn(jobsApi,'acknowledge').mockResolvedValue(makeVocalJob()),apply=vi.fn(),save=vi.fn().mockResolvedValue({revision:'r2'});
+ const {result}=renderHook(()=>useBackgroundJobRecovery({projectId:'p1',sourceAssetId:'a1',durationMs:10000,revision:'rev-1',dirty:false,conflict:false,editingLocked:false,project,jobs:[makeVocalJob()],claimedJobIds:new Set(),lockEditing:()=>({source:project,apply:vi.fn(),release:vi.fn()}),saveForPackaging:save,applyProject:apply,requestAlignmentOpen:vi.fn(),onNotice:vi.fn()}),{wrapper:createWrapper()});
+ await waitFor(()=>expect(result.current.vocalConflictPrompt?.matchedId).toBe('bg-upload'));
+ expect(ack).not.toHaveBeenCalled();
+ await act(async()=>result.current.adoptVocal());
+ expect(apply).toHaveBeenCalledWith({type:'acoustics',acoustics:{...project.acoustics,backingAnalysisId:'bg-upload',backingSegments:[{id:'bg',beginMs:300,endMs:600}]}});
+ expect(save).toHaveBeenCalledTimes(1);expect(ack).toHaveBeenCalledWith('job-vocal-1','applied');
+});
