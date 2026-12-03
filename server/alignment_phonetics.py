@@ -142,10 +142,14 @@ def inspect_phonetics(db, job, query):
                         row.update(decoded_romaji='', decoded_peaks=[], frame_count=0, covered_ms=0)
                 else:
                     start, end = line['range_ms']
-                    if full and end - start > 15000:
-                        fail('phonetics_window_too_large', '此行超过 15000 ms，请指定较小时间窗口', 422)
-                    decoded = _inspect_window(cache, start, end, query, job)
-                    row.update(decoded if full else {'decoded_romaji': decoded['decoded_romaji']})
+                    if full:
+                        if end - start > 15000:
+                            fail('phonetics_window_too_large', '此行超过 15000 ms，请指定较小时间窗口', 422)
+                        row.update(_inspect_window(cache, start, end, query, job))
+                    else:
+                        from lazulite.alignment.japanese.phonetics import decode_window_phonetics
+                        row['decoded_romaji'] = decode_window_phonetics(cache, max(0, start - query.padding_ms),
+                                                                       end + query.padding_ms)['decoded_romaji']
             output.append(row)
         model = job['request']['_model']
         adapter = model['type']

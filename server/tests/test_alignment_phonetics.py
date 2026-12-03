@@ -124,6 +124,26 @@ def test_phonetics_requires_read_auth(tmp_path):
         assert client.post('/api/v1/jobs/missing/phonetics', json={}).status_code == 401
 
 
+def test_custom_summary_padding_preserves_long_line_coverage(tmp_path):
+    client, db = setup(tmp_path)
+    with client:
+        seed(db)
+        # A sustained 20 s line has an audible final consonant beyond the local-query bound.
+        probabilities = np.tile([.98, .01, .01], (200, 1))
+        probabilities[1] = [.01, .98, .01]
+        probabilities[198] = [.01, .01, .98]
+        acoustic = AcousticResult(np.log(probabilities).astype(np.float32), {'a': 1, 'b': 2}, 0,
+            FrameMap(1000, 100, 100), ConcatMap(1000, 20000, (Piece(0, 20000, 0, 20000),)), 20)
+        request = JapaneseAlignmentRequest((JapaneseLine('line', 'ab', (JapaneseUnit('u', (0, 2), 'ab', 'latin', 'body'),)),))
+        decoded = decode_japanese(acoustic, request, config=JapaneseConfig(hint_mode='off'))
+        snapshot = initial_project('<tt xmlns="http://www.w3.org/ns/ttml"><body><p xml:id="line">ab</p></body></tt>')
+        persist_phonetics(tmp_path / 'projects', 'p', 'job', acoustic, decoded, finalize_japanese(decoded), snapshot)
+        endpoint = '/api/v1/jobs/job/phonetics'
+        summary = client.post(endpoint, json={'padding_ms': 0}).json()['lines'][0]
+        assert summary['decoded_romaji'] == 'ab' and 'decoded_peaks' not in summary
+        assert client.post(endpoint, json={'detail': 'full', 'line_ids': ['line']}).json()['code'] == 'phonetics_window_too_large'
+
+
 def test_replacement_and_project_deletion_remove_cache(tmp_path):
     with client_for(tmp_path) as client:
         pid = client.post('/api/v1/projects', json={'name': 'song', 'upload_id': upload(client)}, headers=HEADERS).json()['id']
