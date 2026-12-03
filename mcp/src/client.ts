@@ -605,6 +605,16 @@ export class StudioClient {
     });
   }
 
+  getAlignmentPhonetics(jobId: string, body: {
+    detail: 'summary' | 'anomalies' | 'full'; line_ids?: string[];
+    start_ms?: number; end_ms?: number; padding_ms: number; low_confidence_threshold: number;
+    candidates?: { label?: string; reading: string }[];
+  }): Promise<Record<string, unknown>> {
+    return this.json(`/jobs/${encodeURIComponent(jobId)}/phonetics`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+  }
+
   getJobResult<T = Record<string, unknown>>(jobId: string): Promise<T & { schema_version: string; job_id: string }> {
     return this.json(`/jobs/${encodeURIComponent(jobId)}/result`);
   }

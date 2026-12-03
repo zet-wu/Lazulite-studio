@@ -2,7 +2,7 @@
 
 `mcp/` 为外部大语言模型与支持 MCP（Model Context Protocol）的客户端提供语义工具层与 MCP Server，直接复用 `frontend/src/domain/` 与无浏览器依赖的 `frontend/src/adapters/`，通过 `/api/v1` 与 Lazulite Studio 后端通信。
 
-当前共注册 42 个工具、3 个工作流 Prompt（`full_lyric_workflow`、`refine_alignment_anomalies`、`visual_refine_song`）与 1 份参数说明资源（`lazulite://guides/alignment-and-segmentation`），覆盖项目与歌词读取、结构／时间／附属轨道编辑、分词与自动注音、人声分离、全局与局部自动对齐、异常行筛查、局部声谱图生成及音频切片听审。所有写入与结果应用均复用前端领域命令并通过 `If-Match` 乐观锁（CAS）提交保存，浏览器工作台可通过 SSE 实时同步并支持一步撤销。
+当前共注册 43 个工具、3 个工作流 Prompt（`full_lyric_workflow`、`refine_alignment_anomalies`、`visual_refine_song`）与 1 份参数说明资源（`lazulite://guides/alignment-and-segmentation`），覆盖项目与歌词读取、结构／时间／附属轨道编辑、分词与自动注音、人声分离、全局与局部自动对齐、声学读音核对、异常行筛查、局部声谱图生成及音频切片听审。所有写入与结果应用均复用前端领域命令并通过 `If-Match` 乐观锁（CAS）提交保存，浏览器工作台可通过 SSE 实时同步并支持一步撤销。
 
 默认工作流按异常与重点风险行复核；`visual_refine_song` 供用户显式选择较高 token 成本的全曲视觉精调。参数资源包含短间隙建议、长音／促音声学定界、读音核对、背景人声回退及 AMLL 纯空白正文词说明。
 
@@ -51,3 +51,5 @@ node mcp/dist/server.mjs --transport stdio --data-dir path/to/data
 - **全局与局部自动对齐**：`preview_alignment` 与 `start_alignment` 除了全曲对齐外，还支持传入互斥的 `scope_line_ids`、`scope_word_ids` 或 `scope_ids` 执行局部对齐，并可分别指定 `audio_source`（`vocals` / `original`）与 `crop_vocals`。局部对齐会截取所选目标的最小起点到最大终点作为连续音频窗口；因此重算不相邻的多处异常行时，应按单行或连续相邻行拆分为独立任务逐个预览、运行并应用。
 - **异常筛查与声谱/多候选对比复核**：`inspect_alignment_anomalies` 用于快速筛查极短音节、同行同元音时长失衡或缺失时间轴的候选行；筛出候选后，可配合 `get_timeline_visual` 查看人声能量曲线、局部声谱与编号读音条（检查长拖音尾音提前结束、间奏边界吸引或相邻词滑移），或调用 `get_audio_excerpt` 获取对应时间窗的音频切片复核；局部换模型重算后，可先不应用结果，使用 `compare_alignment_results` 在同一当前修订上对比“当前保存时间轴”与 1–2 个候选任务的时间轴与分歧边界（默认阈值 80 ms），确认后再调用 `apply_alignment_result` 或直接 `edit_timing` 微调端点。
 - **批处理闭合短空隙**：`batch_edit_lyrics` 的 `smooth` 操作会沿着同一行内的连续读音单元（有注音的词按各个注音、无注音的词按正文词）消除短于阈值的微小空隙或轻微重叠，并自动同步父词与父行的时间包络；`include_non_cjk` 默认关闭，开启后可一并处理拉丁字母等非中日韩读音（纯空白与标点始终跳过）。
+
+`inspect_alignment_phonetics(project_id, job_id)` 在初轴后返回全部覆盖行的紧凑读音摘要；日语优先使用 NextFire 任务，其他语言使用 MMS_FA。`anomalies` 使用低置信字符规则，`full` 支持最多 5 行或 15 秒窗口的峰流与 1–5 个候选读音评分。候选为窗口的完整显式读音；助词转换只作用于原正文投影，不改写显式候选。查询可用于已应用或未应用的成功任务，并保持文档和任务确认状态。任务矩阵按项目保留最近 10 次成功对齐，较早任务保留默认摘要。

@@ -61,6 +61,33 @@ async function resolveScope(client: import('../client').StudioClient, projectId:
 
 export function registerAlignmentTools(registry: ToolRegistry): void {
   registry.register({
+    name: 'inspect_alignment_phonetics',
+    description: 'Read-only acoustic pronunciation evidence from a succeeded alignment job, applied or unapplied. Default summary covers every job line: compare expected_romaji, decoded_romaji and low_chars before visual timing refinement. This is acoustic probability evidence, not authoritative lyrics. Prefer NextFire for Japanese and MMS_FA for non-Japanese; MMS_FA has mild Japanese s/z, t/d, k/g noise, so confirm isolated consonant differences with NextFire or local candidates. anomalies uses only pmax < threshold with nonblank top1_p >= 0.40. full requires up to 5 line_ids or an explicit window <= 15000 ms; candidates (1–5 explicit pronunciations in kana or Latin readings) require one line or a window. Correct confirmed readings via apply_readings/edit_lyrics, save, then rerun alignment.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    inputSchema: {
+      project_id: id(), job_id: id(),
+      detail: z.enum(['summary', 'anomalies', 'full']).default('summary'),
+      line_ids: z.array(id()).min(1).optional(),
+      start_ms: z.number().int().nonnegative().optional(),
+      end_ms: z.number().int().nonnegative().optional(),
+      padding_ms: z.number().int().min(0).max(2000).default(200),
+      low_confidence_threshold: z.number().min(0).max(1).default(.05),
+      candidates: z.array(z.object({label: z.string().min(1).optional(), reading: z.string().min(1).max(2000)})).min(1).max(5).optional(),
+    },
+    execute: async ({project_id, job_id, ...body}, {client}) => {
+      const window = body.start_ms !== undefined || body.end_ms !== undefined;
+      if (window && (body.start_ms === undefined || body.end_ms === undefined || body.end_ms <= body.start_ms || body.end_ms - body.start_ms > 15000)) invalid('Provide start_ms/end_ms together with a positive span <= 15000 ms.');
+      if (body.line_ids && (window || new Set(body.line_ids).size !== body.line_ids.length)) invalid('line_ids must be distinct and mutually exclusive with a time window.');
+      if (body.detail === 'full' && (!window && !body.line_ids || body.line_ids && body.line_ids.length > 5)) invalid('full requires up to 5 line_ids or a time window.');
+      if (body.candidates && !(window || body.line_ids?.length === 1)) invalid('candidates require exactly one line_id or a time window.');
+      const job = await client.getJob(job_id);
+      if (job.project_id !== project_id) throw toolError(422, 'project_mismatch', 'Alignment job belongs to another project.');
+      if (job.kind !== 'alignment') throw toolError(422, 'invalid_job_kind', 'Expected an alignment job.');
+      if (job.status !== 'succeeded') throw toolError(409, 'result_not_ready', 'Expected a succeeded alignment job.');
+      return client.getAlignmentPhonetics(job_id, body);
+    },
+  });
+  registry.register({
     name:'inspect_alignment_anomalies',
     description:'Read-only M8 anomaly scan after Japanese first-pass alignment. balanced flags short units OR adjacent same-vowel/reading imbalance; conservative only flags imbalance. Missing/invalid timings are also reported for repair. Use get_acoustics before choosing a safe row envelope and a different alignment model.',
     annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true},

@@ -13,7 +13,7 @@ it('advertises instructions, three usable workflow prompts and a readable guide 
   expect(client.getInstructions()).toContain(ALIGNMENT_GUIDE_URI);
   for(const term of ['get_timeline_visual','compare_alignment_results','discontiguous','not a complete error list','>1,000 ms','reverb','interlude','multilingual'])expect(client.getInstructions()).toContain(term);
   expect(client.getInstructions()).toContain('Never repeat local alignment with the same model');
-  expect((await client.listTools()).tools).toHaveLength(42);
+  expect((await client.listTools()).tools).toHaveLength(43);
   const prompts=await client.listPrompts();expect(prompts.prompts.map(p=>p.name)).toEqual(['full_lyric_workflow','refine_alignment_anomalies','visual_refine_song']);
   for(const prompt of prompts.prompts){
    const result=await client.getPrompt({name:prompt.name,arguments:{project_id:'p',...(prompt.name==='full_lyric_workflow'?{language:'ja',quality:'fast'}:prompt.name==='refine_alignment_anomalies'?{mode:'conservative'}:{language:'ja'})}});
