@@ -84,7 +84,7 @@ def test_backend_is_released_on_decode_failure(tmp_path,monkeypatch):
     monkeypatch.setattr(backend,'open_backend',lambda path,device:AcousticBackend(None))
     from server.alignment_models import model_snapshot
     selected=model_snapshot(tmp_path/'models/model')
-    monkeypatch.setattr(run,'align_japanese',lambda *a,**kw:(_ for _ in ()).throw(RuntimeError('injected')))
+    monkeypatch.setattr(run,'decode_japanese',lambda *a,**kw:(_ for _ in ()).throw(RuntimeError('injected')))
     with db.connect() as c: asset=c.execute("SELECT source_asset_id FROM projects WHERE id='p'").fetchone()[0]
     before=AcousticBackend.closes
     with pytest.raises(RuntimeError,match='injected'):
@@ -113,11 +113,11 @@ def test_audio_source_crop_and_scope_are_independent(tmp_path,monkeypatch,audio_
         def separate(self,audio):calls.append('separate');return super().separate(audio)
     monkeypatch.setattr(separation,'DemucsSeparator',lambda config:CountSeparator())
     monkeypatch.setattr(backend,'open_backend',lambda path,device:AcousticBackend(None))
-    captured=[];original=run.align_japanese
+    captured=[];original=run.compute_acoustics
     def align(prepared,*args,**kwargs):
         captured.append([(s.core_start,s.core_end) for s in prepared.segments])
         return original(prepared,*args,**kwargs)
-    monkeypatch.setattr(run,'align_japanese',align)
+    monkeypatch.setattr(run,'compute_acoustics',align)
     with db.connect() as c:asset=c.execute("SELECT source_asset_id FROM projects WHERE id='p'").fetchone()[0]
     params={'revision':revision,'asset_id':asset,'_model':model_snapshot(tmp_path/'models/model'),'convert_particles':False,'latin_normalize':True,'strip_tone_digits':False,'smart_extend':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'audio_source':audio_source,'crop_vocals':crop,'scope_ids':['a','b'] if local else None,'scope_envelope_ids':['line'] if local=='row' else None}
     result=run_alignment({'database':str(db.path),'root':str(tmp_path/'projects'),'project_id':'p','params':params,'asset_path':str(tmp_path/'projects/p/source/original'),'job_id':'matrix'},lambda *args:None,lambda:False)

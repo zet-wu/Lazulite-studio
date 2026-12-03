@@ -1027,6 +1027,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jobs/{jobId}/phonetics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read-only cached CTC pronunciation evidence. full requires <=5 line_ids or a <=15000 ms window; candidates require one line or window. line_ids and time windows are exclusive. Cached matrices are retained for the latest 10 successful alignment tasks; default summaries remain available. */
+        post: operations["inspectAlignmentPhonetics"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1742,6 +1759,86 @@ export interface components {
             lines: components["schemas"]["ReadingLine"][];
             /** @default false */
             auto_merge: boolean;
+        };
+        /** PhoneticCandidate */
+        PhoneticCandidate: {
+            /**
+             * Label
+             * @default null
+             */
+            label: string | null;
+            /** Reading */
+            reading: string;
+        };
+        /** PhoneticsQuery */
+        AlignmentPhoneticsQuery: {
+            /**
+             * Detail
+             * @default summary
+             * @enum {string}
+             */
+            detail: "summary" | "anomalies" | "full";
+            /**
+             * Line Ids
+             * @default null
+             */
+            line_ids: string[] | null;
+            /**
+             * Start Ms
+             * @default null
+             */
+            start_ms: number | null;
+            /**
+             * End Ms
+             * @default null
+             */
+            end_ms: number | null;
+            /**
+             * Padding Ms
+             * @default 200
+             */
+            padding_ms: number;
+            /**
+             * Low Confidence Threshold
+             * @default 0.05
+             */
+            low_confidence_threshold: number;
+            /**
+             * Candidates
+             * @default null
+             */
+            candidates: components["schemas"]["PhoneticCandidate"][] | null;
+        };
+        AlignmentPhonetics: {
+            /** @constant */
+            schema_version: "studio-alignment-phonetics-v1";
+            project_id: string;
+            job_id: string;
+            /** @enum {unknown} */
+            detail: "summary" | "anomalies" | "full";
+            model: {
+                name: string;
+                adapter: string;
+                is_japanese_specialized: boolean;
+            };
+            lines: ({
+                line_id: string;
+                line_number: number;
+                surface_text: string;
+                range_ms: number[] | null;
+                expected_romaji: string;
+                decoded_romaji: string;
+                low_chars: {
+                    [key: string]: unknown;
+                }[];
+            } & {
+                [key: string]: unknown;
+            })[];
+            window?: {
+                [key: string]: unknown;
+            };
+            low_confidence_threshold?: number;
+            top1_min_prob?: number;
         };
     };
     responses: {
@@ -3279,6 +3376,33 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+        };
+    };
+    inspectAlignmentPhonetics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobId: components["parameters"]["JobId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlignmentPhoneticsQuery"];
+            };
+        };
+        responses: {
+            /** @description Task-bound phonetic evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlignmentPhonetics"];
+                };
+            };
+            default: components["responses"]["Error"];
         };
     };
 }

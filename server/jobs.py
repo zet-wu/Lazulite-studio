@@ -33,6 +33,9 @@ class JobService:
                 t = now(); c.execute("UPDATE jobs SET status='interrupted',updated_at=?,finished_at=? WHERE id=?", (t,t,row[0]))
 
         self.revisions.recover()
+        from .alignment_phonetics import collect_phonetics
+        for directory in (db.paths.root / 'projects').glob('*/alignment'):
+            collect_phonetics(db, directory.parent.name)
 
     def _publish(self, project_id: str, job_id: str, kind: str, status: str, stage: str | None = None) -> None:
         if self.event_hub is not None:
@@ -172,6 +175,11 @@ class JobService:
             if record and record[2] in {'vocal','alignment'}:
                 try: self.vocal_runner.clean_unregistered(record[1], jid)
                 except OSError: logger.warning('未注册人声文件清理待重试：%s', jid)
+
+            if record and record[2] == 'alignment':
+                from .alignment_phonetics import collect_phonetics
+                try: collect_phonetics(self.db, record[1], jid)
+                except OSError: logger.warning('声学读音缓存清理待重试：%s', jid)
 
             if record:
                 self.revisions.collect(record[1])

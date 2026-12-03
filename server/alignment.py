@@ -98,7 +98,7 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     from lazulite.models.audio import AudioBuffer, VocalSegment, VocalAnalysis
     from lazulite.audio.preparation import prepare_existing_vocals
     from lazulite.models.japanese import JapaneseAlignmentRequest
-    from lazulite.alignment.japanese.run import align_japanese
+    from lazulite.alignment.japanese.run import compute_acoustics, decode_japanese, finalize_japanese
     from lazulite.alignment.japanese.run import JapaneseConfig
     from lazulite.alignment.japanese.backend import open_backend
     from .alignment_models import check_snapshot
@@ -154,9 +154,13 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     if not prepared.segments: raise ValueError('没有可用人声片段')
     backend = open_backend(params['_model']['path'], device=params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_ALIGNMENT_DEVICE','cpu')))
     try:
-        result = align_japanese(prepared, JapaneseAlignmentRequest.from_dict(projection['request']), backend=backend,
-            config=JapaneseConfig(hint_mode='auto' if params['use_hints'] else 'off', **{k:params[k] for k in ('line_blank', 'rest_blank', 'rest_token', 'latin_normalize', 'strip_tone_digits')}),
-            cancel=cancelled, event_sink=lambda event: emit('stage', event.stage))
+        config = JapaneseConfig(hint_mode='auto' if params['use_hints'] else 'off', **{k:params[k] for k in ('line_blank', 'rest_blank', 'rest_token', 'latin_normalize', 'strip_tone_digits')})
+        events = lambda event: emit('stage', event.stage)
+        acoustic = compute_acoustics(prepared, backend=backend, include_activity=config.rest_blank or config.rest_token,
+                                     cancel=cancelled, event_sink=events)
+        decoded = decode_japanese(acoustic, JapaneseAlignmentRequest.from_dict(projection['request']), config=config,
+                                  prepared=prepared, cancel=cancelled, event_sink=events)
+        result = finalize_japanese(decoded, completion=config.completion, cancel=cancelled, event_sink=events)
     except RuntimeError as exc:
         device = params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_ALIGNMENT_DEVICE','cpu'))
         if device_failure(exc, device): raise DeviceFailure('alignment', device) from exc
@@ -164,10 +168,6 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     finally:
         backend.close()
     if cancelled(): raise VocalCancelled()
-    with db.connect() as c:
-        current = c.execute('SELECT source_asset_id,current_revision FROM projects WHERE id=?', (pid,)).fetchone()
-    if not current or current['current_revision'] != params['revision'] or current['source_asset_id'] != asset:
-        raise ValueError('项目版本已改变，请重新运行')
     if result.status == 'unresolved': raise ValueError('无法计算对齐：' + ', '.join(issue.code for issue in result.issues))
     expected = [(m['unit_id'],m['line_id']) for m in projection['mapping']]
     if [(u.unit_id,u.line_id) for u in result.units] != expected:
@@ -179,4 +179,12 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     backend_info['model_name'] = params['_model']['name']
     from .alignment_postprocessing import object_timings
     timings = object_timings(result, projection['mapping'], audio, params['smart_extend'], segments=prepared.segments)
+    from .alignment_phonetics import persist_phonetics
+    with db.project_read(pid):
+        with db.connect() as c:
+            current = c.execute('SELECT source_asset_id,current_revision FROM projects WHERE id=?', (pid,)).fetchone()
+        if not current or current['current_revision'] != params['revision'] or current['source_asset_id'] != asset:
+            raise ValueError('项目版本已改变，请重新运行')
+        if cancelled(): raise VocalCancelled()
+        persist_phonetics(root, pid, request['job_id'], acoustic, decoded, result, snapshot)
     return {'kind':'alignment', 'selection':params.get('scope_ids'), 'vocal_result_id': metadata['id'] if metadata and params['audio_source'] == 'vocals' else None, 'vocal_segments': intersect_segments(selected_segments or metadata['segments'], duration_ms)[0] if metadata else None, 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}

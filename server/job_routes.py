@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
+from .alignment_phonetics import PhoneticsQuery, inspect_phonetics
 
 from typing import Literal
 
@@ -105,6 +106,9 @@ def create_job_router(service, project_exists, *, auth_dependency=None, write_de
             raise HTTPException(409, str(exc))
     @router.get("/jobs/{jid}", **read_auth)
     def get(jid): return public_job(owned(jid))
+    @router.post('/jobs/{jid}/phonetics', **read_auth)
+    def phonetics(jid: str, body: PhoneticsQuery):
+        return inspect_phonetics(service.db, owned(jid), body)
     @router.post("/jobs/{jid}/cancel", **write_auth)
     def cancel(jid): owned(jid); return public_job(service.cancel(jid))
     @router.post("/jobs/{jid}/acknowledge", **write_auth)

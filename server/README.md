@@ -14,7 +14,7 @@
 | `studio/media.py`、`studio/media_lifetime.py` | FFmpeg 解码、内存 PCM 代理、NumPy 波形峰值与页面租约回收 |
 | `jobs.py`、`job_routes.py`、`worker_process.py`、`process_supervisor.py`、`runtime_devices.py` | 单槽任务队列、子进程监督、内存事件取消与设备探测缓存 |
 | `vocals.py`、`vocal_audio.py`、`vocal_models.py`、`vocal_offset.py`、`vocal_worker.py`、`vocal_routes.py` | 人声分离与上传处理、偏移估算、声学分析与人声模型管理 |
-| `alignment.py`、`alignment_models.py`、`alignment_projection.py`、`alignment_postprocessing.py`、`alignment_worker.py` | CTC 对齐输入提取、模型目录管理、受监管子进程推理与尾点延长 |
+| `alignment.py`、`alignment_models.py`、`alignment_projection.py`、`alignment_postprocessing.py`、`alignment_phonetics.py`、`alignment_worker.py` | CTC 对齐输入提取、模型目录管理、受监管子进程推理、声学读音缓存查询与尾点延长 |
 | `reading.py`、`japanese_numbers.py`、`furigana.py`、`dictionaries.py`、`dictionary_format.py`、`dictionary_engine.py`、`dictionary_cache.py`、`dictionary_routes.py` | Sudachi/JmdictFurigana 日文注音（含数字量词与助词分析）、固定词典安装、扁平词形索引与读音候选 |
 | `shape_conversion.py`、`shape_routes.py`、`generate_shapes.py` | OpenCC 多目标字形转换分析与词典资源生成 |
 | `lyric_sources.py`、`embedded_lyrics.py`、`search_conditions.py` | 在线歌词源抓取、内嵌歌词读取与源音频标签搜索条件 |
@@ -46,3 +46,5 @@
 
 - **媒体打包**：`POST /projects/{pid}/packaging/download` 按指定已保存修订实时将歌词写入临时音频副本并返回流式下载，响应结束后自动清理临时目录。MP4/M4A 支持新增或覆盖 STPP 轨道并可选写入兼容 LRC，MP3 写入 USLT，FLAC 写入 LYRICS；`packaging.py` 在写入完成后执行单遍音频数据包与标签回读校验。
 - **本机便携运行**：`python -m server.portable --root <目录>` 仅监听 `127.0.0.1`（默认端口 15173），免密码同源托管 `frontend/dist`、后端 API 与内置 MCP 服务（`/mcp`），使用文件锁防止重复启动，并通过相对路径管理 `data/projects` 与 `data/settings.json`。复制便携目录为新资料库时，可在停服后执行 `--new-library-id` 重新生成库 ID。
+
+`POST /api/v1/jobs/{jid}/phonetics` 提供已成功对齐任务的只读声学证据。`alignment/<jid>/phonetics.json` 保存行摘要与逐字符置信度，`emissions.npz` 保存 float16 帧矩阵与源时间映射；局部查询最长 15 秒（含钳位后的 padding），候选读音在同一窗口内重打分。每项目保留最近 10 个成功任务的矩阵，较早摘要保持可查；取消、失败和重启中断的缓存被回收。源音频替换沿用整目录事务切换，项目删除沿用目录回收。
