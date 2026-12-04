@@ -4,6 +4,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from .alignment_phonetics import PhoneticsQuery, inspect_phonetics
+from .jobs import JobSourceChanged, ProjectJobBusy
 
 from typing import Literal
 
@@ -11,10 +12,20 @@ class JobParams(BaseModel):
     params: dict = {}
 
 class CpuRetry(BaseModel):
-    revision: str
+    revision: str | None = None
 
 class JobAcknowledge(BaseModel):
     state: Literal["applied", "dismissed"]
+
+def create_task(service, project_id, kind, params, *, idem_key, subject):
+    try:
+        return service.create(project_id, kind, params, idem_key=idem_key, subject=subject or 'local')
+    except ProjectJobBusy as exc:
+        raise HTTPException(409, {'code': 'project_busy', 'message': str(exc), 'retryable': True}) from exc
+    except JobSourceChanged as exc:
+        raise HTTPException(409, {'code': 'source_conflict', 'message': str(exc), 'retryable': False}) from exc
+    except ValueError as exc:
+        raise HTTPException(409, {'code': 'idempotency_mismatch', 'message': str(exc), 'retryable': False}) from exc
 
 def create_job_router(service, project_exists, *, auth_dependency=None, write_dependency=None, validate_request=None):
     router=APIRouter()
@@ -31,7 +42,8 @@ def create_job_router(service, project_exists, *, auth_dependency=None, write_de
         public = {k:v for k,v in request.items() if not k.startswith('_')}
         public['reused_vocal'] = bool(request.get('_reuse_vocal_id') or request.get('_has_vocal'))
         public['model'] = {kind: {key: model[key] for key in ('id', 'name', 'type') if key in model}
-                           for kind, model in (('alignment', request.get('_model')), ('vocal', request.get('_vocal_model'))) if model} or None
+                           for kind, model in (('alignment', request.get('_model')), ('vocal', request.get('_vocal_model')),
+                                               ('pitch', request.get('_pitch_model'))) if model} or None
         return {**item, 'request': public}
     def check_project(pid):
         if not project_exists(pid): raise HTTPException(404, {"code":"project_not_found","message":"project not found","retryable":False})
@@ -42,7 +54,7 @@ def create_job_router(service, project_exists, *, auth_dependency=None, write_de
         # current model, device or resource settings are consulted.
         incoming = dict(body.params)
         idem_key = request.headers.get('idempotency-key')
-        if kind in {'alignment','vocal'} and idem_key:
+        if kind in {'alignment','vocal','pitch'} and idem_key:
             with service.db.connect() as c:
                 previous = c.execute(
                     'SELECT j.*, i.request_hash FROM job_idempotency i JOIN jobs j ON j.id=i.job_id WHERE i.project_id=? AND i.idem_key=?',
@@ -60,9 +72,8 @@ def create_job_router(service, project_exists, *, auth_dependency=None, write_de
                 return public_job(old)
         if validate_request:
             validate_request(pid, kind, body.params)
-        if kind in {'alignment','vocal'}: body.params['_client_params'] = incoming
-        try: return public_job(service.create(pid, kind, body.params, idem_key=idem_key, subject=subject or "local"))
-        except ValueError as exc: raise HTTPException(409, {"code":"idempotency_mismatch","message":str(exc),"retryable":False})
+        if kind in {'alignment','vocal','pitch'}: body.params['_client_params'] = incoming
+        return public_job(create_task(service, pid, kind, body.params, idem_key=idem_key, subject=subject))
     @router.get("/projects/{pid}/jobs", **read_auth)
     def list_jobs(pid: str, limit: int=50):
         check_project(pid)
@@ -77,7 +88,7 @@ def create_job_router(service, project_exists, *, auth_dependency=None, write_de
         def reject(code, reason, message):
             raise HTTPException(409, {'code': code, 'message': message, 'retryable': False,
                                      'reason': reason, 'params': {'kind': old['kind'], 'status': old['status']}})
-        if old['kind'] not in {'vocal','alignment'}:
+        if old['kind'] not in {'vocal','alignment','pitch'}:
             reject('cpu_retry_unsupported_kind', 'unsupported_kind', '此任务类别不支持 CPU 重试')
         if old['status'] != 'failed':
             reject('job_not_failed', 'job_not_failed', f"当前任务状态为 {old['status']}，仅失败任务支持 CPU 重试")
@@ -87,12 +98,18 @@ def create_job_router(service, project_exists, *, auth_dependency=None, write_de
         revision = params.get('revision', params.get('bound_revision'))
         with service.db.connect() as c:
             project = c.execute('SELECT current_revision,source_asset_id FROM projects WHERE id=?', (old['project_id'],)).fetchone()
-        if not project or project[0] != revision or body.revision != revision or project[1] != params['asset_id']:
+        if (not project or project[1] != params['asset_id'] or
+                old['kind'] != 'pitch' and (project[0] != revision or body.revision != revision)):
             raise HTTPException(409, '项目版本或源音频已改变，请重新发起任务')
         if old['kind'] == 'alignment':
             from .alignment_models import check_snapshot
             try: check_snapshot(params['_model'])
             except ValueError as exc: raise HTTPException(409, str(exc))
+        if old['kind'] == 'pitch':
+            from .pitch_models import check_snapshot
+            try: check_snapshot(params['_pitch_model'])
+            except ValueError as exc: raise HTTPException(409, str(exc))
+            service.pitch_runner.ensure_vocal(old['project_id'], params['asset_id'], params['vocal_result_id'])
         fresh = {k:v for k,v in params.items() if k not in {'devices','cpu_retry','retry_of'}}
         if fresh.get('_vocal_model'):
             from .vocal_models import check_snapshot as check_vocal_snapshot
@@ -100,10 +117,8 @@ def create_job_router(service, project_exists, *, auth_dependency=None, write_de
             except ValueError as exc: raise HTTPException(409, str(exc))
         fresh['cpu_retry'] = True
         fresh['retry_of'] = jid
-        try:
-            return public_job(service.create(old['project_id'], old['kind'], fresh, idem_key=request.headers.get('idempotency-key'), subject=subject or 'local'))
-        except ValueError as exc:
-            raise HTTPException(409, str(exc))
+        return public_job(create_task(service, old['project_id'], old['kind'], fresh,
+                                      idem_key=request.headers.get('idempotency-key'), subject=subject))
     @router.get("/jobs/{jid}", **read_auth)
     def get(jid): return public_job(owned(jid))
     @router.post('/jobs/{jid}/phonetics', **read_auth)

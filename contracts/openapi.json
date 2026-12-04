@@ -557,7 +557,8 @@
               "type": "string",
               "enum": [
                 "vocal",
-                "alignment"
+                "alignment",
+                "pitch"
               ]
             }
           },
@@ -589,7 +590,8 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "description": "For kind=pitch, params follows PitchInput. Pitch binds to the source asset and vocal result."
       }
     },
     "/jobs/{jobId}": {
@@ -1579,12 +1581,10 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "revision"
-                ],
                 "properties": {
                   "revision": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Required for vocal and alignment jobs. Pitch retries are bound to their original source and vocal result."
                   }
                 }
               }
@@ -2594,6 +2594,93 @@
           }
         }
       }
+    },
+    "/pitch-models": {
+      "get": {
+        "operationId": "listPitchModels",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PitchModels"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/pitch": {
+      "get": {
+        "operationId": "getPitchTrack",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vocal_result_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start_ms",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "end_ms",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PitchTrack"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3244,8 +3331,7 @@
             "type": "object",
             "required": [
               "project_id",
-              "asset_id",
-              "revision"
+              "asset_id"
             ],
             "properties": {
               "project_id": {
@@ -3256,13 +3342,17 @@
               },
               "revision": {
                 "type": "string"
+              },
+              "vocal_result_id": {
+                "type": "string"
               }
             }
           },
           "kind": {
             "enum": [
               "alignment",
-              "vocal"
+              "vocal",
+              "pitch"
             ]
           },
           "alignment": {
@@ -3346,6 +3436,18 @@
               "type": "string"
             },
             "description": "Selected reading IDs, or null for global alignment"
+          },
+          "model_id": {
+            "type": "string",
+            "enum": [
+              "GAME-1.0-small",
+              "GAME-1.0-medium",
+              "GAME-1.0-large"
+            ]
+          },
+          "note_count": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "additionalProperties": true
@@ -5516,6 +5618,271 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "PitchModels": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "directory",
+          "editable",
+          "recommended_model_id",
+          "device",
+          "items"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "studio-pitch-models-v1"
+          },
+          "directory": {
+            "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "recommended_model_id": {
+            "type": "string",
+            "enum": [
+              "GAME-1.0-small",
+              "GAME-1.0-medium",
+              "GAME-1.0-large"
+            ]
+          },
+          "device": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "type",
+                "size",
+                "license",
+                "release_url",
+                "download_bytes",
+                "status",
+                "languages"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": [
+                    "GAME-1.0-small",
+                    "GAME-1.0-medium",
+                    "GAME-1.0-large"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "const": "game"
+                },
+                "size": {
+                  "type": "string",
+                  "enum": [
+                    "small",
+                    "medium",
+                    "large"
+                  ]
+                },
+                "license": {
+                  "type": "string",
+                  "const": "CC-BY-NC-SA-4.0"
+                },
+                "release_url": {
+                  "type": "string",
+                  "format": "uri"
+                },
+                "download_bytes": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ready",
+                    "missing",
+                    "invalid"
+                  ]
+                },
+                "languages": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "en",
+                      "ja",
+                      "yue",
+                      "zh"
+                    ]
+                  }
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "PitchInput": {
+        "type": "object",
+        "required": [
+          "asset_id",
+          "vocal_result_id"
+        ],
+        "properties": {
+          "asset_id": {
+            "type": "string"
+          },
+          "vocal_result_id": {
+            "type": "string"
+          },
+          "model_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "GAME-1.0-small",
+                  "GAME-1.0-medium",
+                  "GAME-1.0-large"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "language": {
+            "enum": [
+              "en",
+              "ja",
+              "yue",
+              "zh",
+              null
+            ]
+          },
+          "device": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "cpu"
+            ],
+            "default": "auto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PitchNote": {
+        "type": "object",
+        "required": [
+          "onset_ms",
+          "offset_ms",
+          "pitch"
+        ],
+        "properties": {
+          "onset_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "offset_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pitch": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PitchTrack": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "job_id",
+          "model_id",
+          "language",
+          "binding",
+          "frame_ms",
+          "notes",
+          "presence_ranges"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "studio-pitch-v1"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string",
+            "enum": [
+              "GAME-1.0-small",
+              "GAME-1.0-medium",
+              "GAME-1.0-large"
+            ]
+          },
+          "language": {
+            "enum": [
+              "en",
+              "ja",
+              "yue",
+              "zh",
+              null
+            ]
+          },
+          "binding": {
+            "type": "object",
+            "required": [
+              "project_id",
+              "asset_id",
+              "vocal_result_id"
+            ],
+            "properties": {
+              "project_id": {
+                "type": "string"
+              },
+              "asset_id": {
+                "type": "string"
+              },
+              "vocal_result_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "frame_ms": {
+            "type": "integer",
+            "const": 10
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PitchNote"
+            }
+          },
+          "presence_ranges": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
           }
         },
         "additionalProperties": false

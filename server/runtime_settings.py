@@ -27,7 +27,7 @@ PROJECT_KEY = re.compile(r'^(?:lazulite-romanization-mode|studio:sync-offset|stu
 
 
 def allowed_key(key):
-    return key in PREFERENCE_KEYS or PROJECT_KEY.fullmatch(key) is not None or key in {'device.vocal', 'device.alignment', 'port', 'alignment.models_dir', 'vocal.models_dir'}
+    return key in PREFERENCE_KEYS or PROJECT_KEY.fullmatch(key) is not None or key in {'device.vocal', 'device.alignment', 'port', 'alignment.models_dir', 'vocal.models_dir', 'pitch.models_dir'}
 
 
 class SettingsConflict(Exception):
@@ -72,7 +72,7 @@ class RuntimeSettings:
                     raise ValueError('频谱图高度必须为 36–216 px 的整数')
                 if value is not None and key == 'studio:timeline-layers':
                     layers = json.loads(value)
-                    if not isinstance(layers, dict) or set(layers) - {'line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'spectrum', 'energy', 'segments', 'staging', 'beat'} or any(type(v) is not bool for v in layers.values()):
+                    if not isinstance(layers, dict) or set(layers) - {'line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'spectrum', 'energy', 'segments', 'staging', 'beat', 'pitch'} or any(type(v) is not bool for v in layers.values()):
                         raise ValueError('时间轴图层偏好无效')
                 if value is not None and key == 'studio:timeline-default-beat-subdivision' and value not in {'1/4', '1/8', '1/16'}:
                     raise ValueError('节拍网格细分无效')
@@ -130,7 +130,7 @@ class RuntimeSettings:
                 if key == 'studio:vocal-model' and value not in {'demucs', 'bs-karaoke'}: raise ValueError('人声模型无效')
                 if key == 'studio:sync-style' and value not in {'sug', 'amll'}: raise ValueError('打轴风格无效')
                 if key == 'studio:editor-display' and value not in {'simple', 'advanced'}: raise ValueError('编辑显示模式无效')
-                if key in {'alignment.models_dir', 'vocal.models_dir'} and value is not None:
+                if key in {'alignment.models_dir', 'vocal.models_dir', 'pitch.models_dir'} and value is not None:
                     if not Path(value).is_absolute(): raise ValueError('模型总目录必须为绝对路径')
                     list(Path(value).iterdir())
                 if key == 'port' and (not value or not value.isdecimal() or not 1024 <= int(value) <= 65535): raise ValueError('端口范围为 1024–65535')

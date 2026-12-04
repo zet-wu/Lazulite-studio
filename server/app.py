@@ -667,6 +667,11 @@ def create_app(
     from .runtime_devices import RuntimeDevices
     devices = RuntimeDevices(preferences if cfg.mode == "local" else None,
                              (runtime_manifest or {'target':'windows-x64-cpu'}) if cfg.mode == 'local' else None)
+    from .pitch import PitchRunner, pitch_router
+    from .pitch_models import PitchModels
+    pitch_models = PitchModels(preferences, model_catalog.package_root)
+    pitch_runner = PitchRunner(db, vocal_runner, pitch_models, devices)
+    api.include_router(pitch_router(db, pitch_models, devices, auth=auth, project_exists=project))
 
     @api.get('/vocal-models')
     def vocal_catalog(refresh: bool = False, _=Depends(auth)):
@@ -737,6 +742,9 @@ def create_app(
         except (ValueError, ReadingUnavailable) as exc: fail('alignment_input_invalid', str(exc), 409)
 
     def validate_job_request(pid, kind, params):
+        if kind == 'pitch':
+            pitch_runner.validate(pid, params)
+            return
         if kind == 'alignment':
             try: snapshot = alignment_runner.validate(pid, params)
             except AlignmentRevisionMismatchError as exc: alignment_revision_mismatch(exc)
@@ -798,7 +806,8 @@ def create_app(
             return
         fail('job_kind_removed', '不支持此任务类别', 422)
 
-    job_service = JobService(db, devices=devices, asset_path=asset_path_for_project, vocal_runner=vocal_runner, alignment_runner=alignment_runner, event_hub=event_hub)
+    job_service = JobService(db, devices=devices, asset_path=asset_path_for_project, vocal_runner=vocal_runner,
+                             alignment_runner=alignment_runner, pitch_runner=pitch_runner, event_hub=event_hub)
     api.include_router(create_job_router(job_service, job_project_exists, auth_dependency=auth, write_dependency=write, validate_request=validate_job_request))
     api.include_router(build_vocal_router(vocal_runner, auth=auth, project_exists=project))
     api.include_router(build_analysis_router(configured_reading_proposer, write=write))

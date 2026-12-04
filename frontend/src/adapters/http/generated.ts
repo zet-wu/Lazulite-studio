@@ -157,6 +157,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description For kind=pitch, params follows PitchInput. Pitch binds to the source asset and vocal result. */
         post: operations["createTypedJob"];
         delete?: never;
         options?: never;
@@ -1076,6 +1077,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pitch-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPitchModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/pitch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPitchTrack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1240,10 +1273,11 @@ export interface components {
             binding: {
                 project_id: string;
                 asset_id: string;
-                revision: string;
+                revision?: string;
+                vocal_result_id?: string;
             };
             /** @enum {unknown} */
-            kind?: "alignment" | "vocal";
+            kind?: "alignment" | "vocal" | "pitch";
             alignment?: components["schemas"]["AlignmentResult"];
             mapping?: {
                 unit_id: string;
@@ -1263,6 +1297,9 @@ export interface components {
             }[];
             /** @description Selected reading IDs, or null for global alignment */
             selection?: string[] | null;
+            /** @enum {string} */
+            model_id?: "GAME-1.0-small" | "GAME-1.0-medium" | "GAME-1.0-large";
+            note_count?: number;
         } & {
             [key: string]: unknown;
         };
@@ -1912,6 +1949,70 @@ export interface components {
                 strength: number;
             } | null;
         };
+        PitchModels: {
+            /** @constant */
+            schema_version: "studio-pitch-models-v1";
+            directory: string;
+            editable: boolean;
+            /** @enum {string} */
+            recommended_model_id: "GAME-1.0-small" | "GAME-1.0-medium" | "GAME-1.0-large";
+            device: {
+                [key: string]: unknown;
+            };
+            items: {
+                /** @enum {string} */
+                id: "GAME-1.0-small" | "GAME-1.0-medium" | "GAME-1.0-large";
+                name: string;
+                /** @constant */
+                type: "game";
+                /** @enum {string} */
+                size: "small" | "medium" | "large";
+                /** @constant */
+                license: "CC-BY-NC-SA-4.0";
+                /** Format: uri */
+                release_url: string;
+                download_bytes: number;
+                /** @enum {string} */
+                status: "ready" | "missing" | "invalid";
+                languages: ("en" | "ja" | "yue" | "zh")[];
+                reason?: string;
+            }[];
+        };
+        PitchInput: {
+            asset_id: string;
+            vocal_result_id: string;
+            model_id?: ("GAME-1.0-small" | "GAME-1.0-medium" | "GAME-1.0-large") | null;
+            /** @enum {unknown} */
+            language?: "en" | "ja" | "yue" | "zh" | null;
+            /**
+             * @default auto
+             * @enum {string}
+             */
+            device: "auto" | "cpu";
+        };
+        PitchNote: {
+            onset_ms: number;
+            offset_ms: number;
+            pitch: number;
+        };
+        PitchTrack: {
+            /** @constant */
+            schema_version: "studio-pitch-v1";
+            job_id: string;
+            /** @enum {string} */
+            model_id: "GAME-1.0-small" | "GAME-1.0-medium" | "GAME-1.0-large";
+            /** @enum {unknown} */
+            language: "en" | "ja" | "yue" | "zh" | null;
+            binding: {
+                project_id: string;
+                asset_id: string;
+                vocal_result_id: string;
+            };
+            /** @constant */
+            frame_ms: 10;
+            notes: components["schemas"]["PitchNote"][];
+            presence_ranges: number[][];
+        };
     };
     responses: {
         /** @description Session expired */
@@ -2386,7 +2487,7 @@ export interface operations {
             };
             path: {
                 projectId: components["parameters"]["ProjectId"];
-                kind: "vocal" | "alignment";
+                kind: "vocal" | "alignment" | "pitch";
             };
             cookie?: never;
         };
@@ -3061,7 +3162,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    revision: string;
+                    /** @description Required for vocal and alignment jobs. Pitch retries are bound to their original source and vocal result. */
+                    revision?: string;
                 };
             };
         };
@@ -3523,6 +3625,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BeatFit"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listPitchModels: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PitchModels"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPitchTrack: {
+        parameters: {
+            query: {
+                asset_id: string;
+                vocal_result_id: string;
+                start_ms?: number;
+                end_ms?: number;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PitchTrack"];
                 };
             };
             default: components["responses"]["Error"];

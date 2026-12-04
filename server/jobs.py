@@ -13,14 +13,23 @@ logger = logging.getLogger(__name__)
 
 def now(): return datetime.now(timezone.utc).isoformat()
 
+class ProjectJobBusy(ValueError):
+    pass
+
+
+class JobSourceChanged(ValueError):
+    pass
+
+
 class JobService:
     """Durable single-slot executor. Current state and latest stage are committed for polling."""
-    def __init__(self, db: Database, *, asset_path=None, vocal_runner=None, alignment_runner=None, devices=None, event_hub=None):
+    def __init__(self, db: Database, *, asset_path=None, vocal_runner=None, alignment_runner=None, pitch_runner=None, devices=None, event_hub=None):
         self.db, self.asset_path = db, asset_path
         from .revisions import RevisionStore
         self.revisions = RevisionStore(db, db.paths.root / 'projects', event_hub=event_hub)
         self.vocal_runner = vocal_runner
         self.alignment_runner = alignment_runner
+        self.pitch_runner = pitch_runner
         self.devices = devices or RuntimeDevices()
         self.event_hub = event_hub
         self._closing = False
@@ -36,19 +45,24 @@ class JobService:
         from .alignment_phonetics import collect_phonetics
         for directory in (db.paths.root / 'projects').glob('*/alignment'):
             collect_phonetics(db, directory.parent.name)
+        if pitch_runner is not None:
+            from .pitch import collect_pitch
+            for directory in (db.paths.root / 'projects').glob('*/pitch'):
+                collect_pitch(db, directory.parent.name)
 
     def _publish(self, project_id: str, job_id: str, kind: str, status: str, stage: str | None = None) -> None:
         if self.event_hub is not None:
             self.event_hub.publish(project_id, "job_updated", job_id=job_id, kind=kind, status=status, stage=stage)
 
     def create(self, project_id, kind, request, *, idem_key=None, subject="local"):
-        if kind not in {'vocal', 'alignment'}:
+        if kind not in {'vocal', 'alignment', 'pitch'} or kind == 'pitch' and self.pitch_runner is None:
             raise ValueError("不支持此任务类别")
         digest=json.dumps([subject, kind, request],sort_keys=True,separators=(",",":"),ensure_ascii=False)
         analysis_only = kind == 'vocal' and request.get('_reuse_vocal_id') and (not request.get('extract_backing') or request.get('_reuse_backing_id'))
         need_devices = not (request.get('upload_id') or request.get('retry_analysis_id') or analysis_only)
         skip_vocal = bool(analysis_only or request.get('_has_vocal') or request.get('_skip_vocal'))
-        devices_snapshot = self.devices.snapshot(kind, cpu_retry=request.get('cpu_retry', False), skip_vocal=skip_vocal) if need_devices else {}
+        cpu_retry = request.get('cpu_retry', False) or kind == 'pitch' and request['device'] == 'cpu'
+        devices_snapshot = self.devices.snapshot(kind, cpu_retry=cpu_retry, skip_vocal=skip_vocal) if need_devices else {}
         with self._lock, self.db.transaction() as c:
             if self._closing: raise ValueError("服务正在停止，不再接受任务")
             if idem_key:
@@ -57,19 +71,19 @@ class JobService:
                     if old[0]!=digest: raise ValueError("idempotency key was used for another request")
                     return self.get(old[1])
             source = c.execute('SELECT source_asset_id FROM projects WHERE id=?', (project_id,)).fetchone()
-            if not source or source[0] != request.get('asset_id'): raise ValueError('源音频已改变，请重新发起任务')
+            if not source or source[0] != request.get('asset_id'): raise JobSourceChanged('源音频已改变，请重新发起任务')
             if kind == 'alignment':
                 revision = request.get('revision')
                 if not c.execute('SELECT 1 FROM revisions WHERE id=? AND project_id=?', (revision, project_id)).fetchone():
                     raise ValueError('项目输入版本已不可用，请重新保存后发起任务')
-            if kind == 'alignment' or request.get('cpu_retry'):
+            if kind == 'alignment' or request.get('cpu_retry') and kind == 'vocal':
                 revision = request.get('revision', request.get('bound_revision'))
                 current = c.execute('SELECT current_revision FROM projects WHERE id=?', (project_id,)).fetchone()
                 if not current or current[0] != revision: raise ValueError('项目版本已改变，请重新发起任务')
-            active = c.execute("SELECT id,kind FROM jobs WHERE project_id=? AND kind IN ('vocal','alignment') AND status IN ('queued','running','cancel_requested')", (project_id,)).fetchone()
-            if active and (kind != 'vocal' or active['kind'] != 'vocal'): raise ValueError('已有音频处理运行，请等待完成或取消')
+            active = c.execute("SELECT id,kind FROM jobs WHERE project_id=? AND status IN ('queued','running','cancel_requested')", (project_id,)).fetchone()
+            if active and (kind != 'vocal' or active['kind'] != 'vocal'): raise ProjectJobBusy('已有音频处理运行，请等待完成或取消')
             if active:
-                if request.get('upload_id'): raise ValueError('已有音频处理运行，请等待完成或取消')
+                if request.get('upload_id'): raise ProjectJobBusy('已有音频处理运行，请等待完成或取消')
                 return self.get(active[0])
             request['devices'] = devices_snapshot
             if kind == 'vocal' and request['devices']: request['device'] = request['devices']['vocal']['actual']
@@ -115,7 +129,7 @@ class JobService:
             with self.db.connect() as c: record=c.execute("SELECT * FROM jobs WHERE id=?",(jid,)).fetchone()
             if not record: return
             request=json.loads(record[4]); kind=record[2]
-            if kind in {'vocal', 'alignment'}:
+            if kind in {'vocal', 'alignment', 'pitch'}:
                 self.emit(jid, 'stage', 'preparing')
                 for snapshot in request['devices'].values():
                     if not snapshot.get('runtime_ok', True): raise EngineUnavailable(snapshot['reason'])
@@ -126,6 +140,8 @@ class JobService:
             elif kind == "alignment":
                 result = self.alignment_runner.run(record[1], self.asset_path(record[1]), request, jid,
                     lambda *x: self.emit(jid, *x), cancel_event.is_set)
+            elif kind == "pitch":
+                result = self.pitch_runner.run(record[1], request, jid, lambda *x: self.emit(jid, *x), cancel_event.is_set)
             else:
                 raise ValueError("不支持此任务类别")
             if kind == "alignment":
@@ -167,7 +183,7 @@ class JobService:
         except (EngineUnavailable, ReadingUnavailable) as exc: self._finish_error(jid,"capability_unavailable",str(exc))
         except Exception as exc:
             logger.warning("job %s failed (%s)", jid, type(exc).__name__)
-            self._finish_error(jid, "engine_error", str(exc) if kind == "alignment" or kind == "vocal" and isinstance(exc, ValueError) else "Lazulite engine failed; inspect server logs")
+            self._finish_error(jid, "engine_error", str(exc) if kind in {'alignment', 'pitch'} or kind == "vocal" and isinstance(exc, ValueError) else "Lazulite engine failed; inspect server logs")
 
         finally:
             with self._lock:
@@ -180,6 +196,10 @@ class JobService:
                 from .alignment_phonetics import collect_phonetics
                 try: collect_phonetics(self.db, record[1], jid)
                 except OSError: logger.warning('声学读音缓存清理待重试：%s', jid)
+            if record and record[2] == 'pitch':
+                from .pitch import collect_pitch
+                try: collect_pitch(self.db, record[1])
+                except OSError: logger.warning('音符分析缓存清理待重试：%s', jid)
 
             if record:
                 self.revisions.collect(record[1])
@@ -299,6 +319,7 @@ class JobService:
             time.sleep(.05)
         if self.vocal_runner is not None: self.vocal_runner.close()
         if self.alignment_runner is not None: self.alignment_runner.close()
+        if self.pitch_runner is not None: self.pitch_runner.close()
         from .process_supervisor import close_all
         close_all()
         self._pool.shutdown(wait=True, cancel_futures=True)

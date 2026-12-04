@@ -12,7 +12,8 @@ LABELS = {'cpu': 'CPU', 'cuda': 'NVIDIA GPU', 'mps': 'Apple GPU'}
 class DeviceFailure(RuntimeError):
     def __init__(self, stage, device):
         self.stage, self.device = stage, device
-        super().__init__(f'{"人声分离" if stage == "vocal" else "自动对齐"}的 {LABELS.get(device, device)} 计算失败，可使用 CPU 重试')
+        operation = {'vocal': '人声分离', 'alignment': '自动对齐', 'pitch': '音符分析'}[stage]
+        super().__init__(f'{operation}的 {LABELS.get(device, device)} 计算失败，可使用 CPU 重试')
 
 
 def device_failure(error, device):
@@ -54,12 +55,12 @@ class RuntimeDevices:
         values = self.settings.read()['values'] if self.settings else {}
         target = (self.manifest or {}).get('target')
         automatic = {'windows-x64-cpu': 'cpu', 'windows-x64-cuda': 'cuda', 'macos-arm64': 'mps'}.get(target, 'cpu')
-        stages = ('alignment',) if (kind == 'alignment' and skip_vocal) else ('vocal', 'alignment') if kind == 'alignment' else ('vocal',)
+        stages = ('vocal', 'alignment') if kind == 'alignment' and not skip_vocal else (kind,)
         snapshots = {}
         probed: dict[str, dict] = {}
         for stage in stages:
             if target:
-                preference = values.get('device.' + stage, 'auto')
+                preference = values.get('device.' + ('alignment' if stage == 'pitch' else stage), 'auto')
                 preferred = 'cpu' if cpu_retry or preference == 'cpu' else automatic
                 if preferred not in probed:
                     probed[preferred] = self._probe_cached(preferred)

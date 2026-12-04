@@ -22,6 +22,14 @@ export const handlers = [
     {id:'bs-karaoke',type:'bs-karaoke',name:'BS Karaoke',status:scenario()==='missing-vocal-model'?'invalid':'ready',reason:'Missing weights'},
   ]})),
   http.get(`${root}/alignment-models`,()=>response({directory:'/portable/models',editable:true,source:'portable',error:null,items:[]})),
+  http.get(`${root}/pitch-models`, () => response({
+    schema_version: 'studio-pitch-models-v1', directory: '/portable/pitch-models', editable: true,
+    recommended_model_id: 'GAME-1.0-small', device: { actual: 'cpu', preferred: 'cpu', label: 'CPU', runtime_ok: true },
+    items: Object.entries({ small: 46886125, medium: 184550485, large: 366297733 }).map(([size, download_bytes]) => ({
+      id: `GAME-1.0-${size}`, name: `GAME-1.0-${size}`, type: 'game', size, download_bytes, status: 'missing',
+      license: 'CC-BY-NC-SA-4.0', languages: [], release_url: 'https://github.com/openvpi/GAME/releases/tag/v1.0.0',
+    })),
+  })),
   // Synthetic demo analysis; linguistic behavior is exercised against the real service.
   http.post(`${root}/reading/particles`, () => response({ranges:[]})),
 
@@ -49,6 +57,8 @@ export const handlers = [
     { id: 'plain', label: 'USLT · und', error_code: 'invalid_format', error: '不支持的内嵌歌词结构', raw_text_preview: 'Plain lyric', raw_text_length: 11, raw_text: 'Plain lyric' },
   ] })),
   http.get(`${root}/projects/:projectId/vocals`, () => HttpResponse.json({items:[]})),
+  http.get(`${root}/projects/:projectId/pitch`, () => error(404, 'pitch_not_available', '此人声音轨暂无已完成的音符分析')),
+  http.post(`${root}/projects/:projectId/jobs/pitch`, () => error(422, 'pitch_model_unavailable', '演示服务未安装 GAME 模型')),
   http.get(`${root}/projects/:projectId/source-metadata`, () => response({asset_id:sampleProject.asset?.id,conditions:{title:"源音频标题",artist:"",album:""}})),
   http.get(`${root}/projects/:projectId/search-conditions`, () => response(searchConditions)),
   http.put(`${root}/projects/:projectId/search-conditions`, async ({request}) => { searchConditions=await request.json() as typeof searchConditions; return response(searchConditions); }),
