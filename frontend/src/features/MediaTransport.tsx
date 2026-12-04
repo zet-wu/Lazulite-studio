@@ -52,7 +52,9 @@ import { TimelineTracks, type TimelinePlaybackFrame } from './TimelineTracks';
 import { useCanvasMetrics } from './useCanvasMetrics';
 import { SpectrogramCanvas } from './SpectrogramCanvas';
 import { BeatGridPopover } from './BeatGridPopover';
+import { PitchTrack } from './PitchTrack';
 import { beatLinesInRange, beatSubdivision } from '../domain/beat-grid';
+import { pitchNoteSnapAnchors, type PitchNote } from '../domain/pitch';
 import { panViewport, waveformRequestWindow, zoomViewport, zoomFollowingViewport } from '../domain/timeline-viewport';
 import { captureLoop, emptyLoop, loopRange as activeLoopRange, setLoopA, setLoopB, type LoopState } from '../domain/timeline-loop';
 
@@ -195,6 +197,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const [snap, setSnap] = useState(true);
   const [snapToleranceMs] = useTimelineSnapTolerance();
   const [snapAnchors] = useTimelineSnapAnchors();
+  const [pitchNotes, setPitchNotes] = useState<PitchNote[]>([]);
   const [bottomExpanded, setExpanded] = useState(true);
   const expanded = !!timelineHost || bottomExpanded;
   const [swapWheel] = useTimelineSwapWheel();
@@ -248,6 +251,11 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const projectedDocument = useMemo(() => document ? projectTimeline(document, durationMs) : undefined, [document, durationMs]);
   const documentAnchors = useMemo(() => document ? documentTargets(document).flatMap(target => { const value = targetInterval(document, target); return value ? [value.beginMs, value.endMs].filter((time): time is number => time !== null) : []; }) : [], [document]);
   const segmentAnchors = useMemo(() => acousticSegments?.flatMap(segment => [segment.beginMs, segment.endMs]) ?? [], [acousticSegments]);
+  const noteAnchors = useMemo(() => visible.pitch ? pitchNoteSnapAnchors(pitchNotes, startMs, endMs, snapAnchors.note) : [], [visible.pitch, pitchNotes, startMs, endMs, snapAnchors.note]);
+  const combinedDocumentAnchors = useMemo(() => noteAnchors.length ? [...documentAnchors, ...noteAnchors] : documentAnchors, [documentAnchors, noteAnchors]);
+  const combinedSegmentAnchors = useMemo(() => noteAnchors.length ? [...segmentAnchors, ...noteAnchors] : segmentAnchors, [segmentAnchors, noteAnchors]);
+  const pitchVocalId = graphicSelection === 'backing' ? backingId : (vocalId ?? backingId);
+  const pitchVocalLabel = pitchVocalId && pitchVocalId === backingId ? t('media.backing') : pitchVocalId ? t('media.vocals') : undefined;
   const location = sharedSelection?.effective?.kind === 'segments'
     ? (selectedSegments.length ? {beginMs:Math.min(...selectedSegments.map(s=>s.beginMs)),endMs:Math.max(...selectedSegments.map(s=>s.endMs))} : null)
     : projectedDocument && sharedSelection?.effective ? selectionLocation(projectedDocument,sharedSelection.selection,durationMs) : null;
@@ -670,7 +678,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
         <IconButton data-role="secondary" disabled={disabled} icon="minus" label={t('media.zoomOut')} onClick={() => zoomAt(2, viewportRef.current.span ? (readPosition() - viewportRef.current.start) / viewportRef.current.span : 0.5)}/>
         <span className={styles.viewportRange}>{t('media.viewport')}{fmt(start)} – {fmt(end)}</span>
         <div className={styles.visibility} aria-label={t('media.layers')}>
-          {(['line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'beat', 'spectrum', ...(timelineHost?['energy','segments'] as const:[]), 'staging'] as const).map((key) => <button data-role="secondary" key={key} className={visible[key] ? styles.active : ''} aria-pressed={visible[key]} onClick={() => setVisible(key, !visible[key])}>
+          {(['line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'beat', 'pitch', 'spectrum', ...(timelineHost?['energy','segments'] as const:[]), 'staging'] as const).map((key) => <button data-role="secondary" key={key} className={visible[key] ? styles.active : ''} aria-pressed={visible[key]} onClick={() => setVisible(key, !visible[key])}>
             {t(timelineLayers[key])}
           </button>)}
         </div>
@@ -727,13 +735,14 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
       {timelineHost && <div className={styles.header}>{viewportTools}</div>}
 
       <div data-timeline-plot-area className={styles.plotArea}>
-        {timelineHost && acoustics && onAcoustics && onAssign ? <VocalTracks sourceDurationMs={asset?.source_duration_ms ?? null} locked={editingLocked} projectId={projectId} acoustics={acoustics} startMs={startMs} endMs={endMs} durationMs={durationMs} selectedLineId={selectedLineId??null} lineLabel={selectedLineId?`L${(document?.lines.filter(l=>!l.backgroundOf).findIndex(l=>l.id===(document.lines.find(l=>l.id===selectedLineId)?.backgroundOf??selectedLineId))??-1)+1}${document?.lines.find(l=>l.id===selectedLineId)?.backgroundOf?` ${t('outline.background')}`:''}`:''} apply={onAcoustics} assign={onAssign} pause={()=>audio.current?.pause()} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap} anchors={documentAnchors} showEnergy={visible.energy} showSegments={visible.segments}>{acousticPlots}</VocalTracks>:acousticPlots}
+        {timelineHost && acoustics && onAcoustics && onAssign ? <VocalTracks sourceDurationMs={asset?.source_duration_ms ?? null} locked={editingLocked} projectId={projectId} acoustics={acoustics} startMs={startMs} endMs={endMs} durationMs={durationMs} selectedLineId={selectedLineId??null} lineLabel={selectedLineId?`L${(document?.lines.filter(l=>!l.backgroundOf).findIndex(l=>l.id===(document.lines.find(l=>l.id===selectedLineId)?.backgroundOf??selectedLineId))??-1)+1}${document?.lines.find(l=>l.id===selectedLineId)?.backgroundOf?` ${t('outline.background')}`:''}`:''} apply={onAcoustics} assign={onAssign} pause={()=>audio.current?.pause()} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap} anchors={combinedDocumentAnchors} showEnergy={visible.energy} showSegments={visible.segments}>{acousticPlots}</VocalTracks>:acousticPlots}
         {document && onTimelineCommand && <>
 
           <TimelineTracks playbackFrame={timelinePlaybackFrame} follow={follow} locked={editingLocked} durationMs={asset?.source_duration_ms ?? null} document={document} selectedLineId={selectedLineId ?? null} startMs={startMs} endMs={endMs} positionMs={Math.round(position * 1e3)} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap}
-            visible={visible} externalAnchors={segmentAnchors}
+            visible={visible} externalAnchors={combinedSegmentAnchors}
             apply={onTimelineCommand} onLocate={locate} onPan={(nextStartMs) => { setFollow(false); setStart(panViewport({ startMs: 0, spanMs: Math.round(span * 1e3) }, durationMs, nextStartMs).startMs / 1e3); }} onError={setTimelineError} />
         </>}
+        {visible.pitch && <PitchTrack projectId={projectId} assetId={asset?.id ?? null} vocalResultId={pitchVocalId} vocalLabel={pitchVocalLabel} startMs={startMs} endMs={endMs} locked={editingLocked} onNotesChange={setPitchNotes} />}
         {visible.spectrum && asset && audioAvailable && <SpectrogramCanvas pcmRate={graphicVocal ? (graphicResult?.sample_rate ?? 48000) : isBrowserRuntime ? audioSampleRate(projectId) : 48000} vocal={graphicVocal} assetIdentity={`${asset.id}:${asset.asset_hash}:${graphicVocal}`} projectId={projectId} startMs={startMs} endMs={endMs} durationMs={durationMs} />}
       </div>
       </div>

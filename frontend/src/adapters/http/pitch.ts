@@ -44,7 +44,7 @@ export const pitchApi = {
       language?: PitchLanguage | null;
       device?: 'auto' | 'cpu';
     },
-    idempotencyKey = crypto.randomUUID(),
+    idempotencyKey: string = crypto.randomUUID(),
   ) =>
     apiJson<Job>(`/projects/${encodeURIComponent(projectId)}/jobs/pitch`, {
       method: 'POST',
@@ -65,7 +65,7 @@ export const pitchApi = {
   jobResult: (jobId: string) =>
     apiJson<PitchJobResult>(`/jobs/${encodeURIComponent(jobId)}/result`, { cache: 'no-store' }),
 
-  retryCpu: (jobId: string, idempotencyKey = crypto.randomUUID()) =>
+  retryCpu: (jobId: string, idempotencyKey: string = crypto.randomUUID()) =>
     apiJson<Job>(`/jobs/${encodeURIComponent(jobId)}/retry-cpu`, {
       method: 'POST',
       headers: jsonHeaders({ 'Idempotency-Key': idempotencyKey }),

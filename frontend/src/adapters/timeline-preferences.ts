@@ -2,10 +2,10 @@ import {usePreference} from './studio-preferences';
 import type { BeatSubdivision } from '../domain/beat-grid';
 export const timelineLayers = {
   line:'selection.line', word:'selection.word', ruby:'selection.ruby', romanization:'media.romanization', gap:'media.gaps',
-  karaoke:'media.countIn', wave:'media.waveform', beat:'media.beatGrid', spectrum:'media.spectrogram', energy:'media.energy', segments:'media.segments', staging:'timeline.staging',
+  karaoke:'media.countIn', wave:'media.waveform', beat:'media.beatGrid', pitch:'media.pitchTrack', spectrum:'media.spectrogram', energy:'media.energy', segments:'media.segments', staging:'timeline.staging',
 } as const;
 export type TimelineLayer = keyof typeof timelineLayers;
-export const defaultTimelineVisibility: Record<TimelineLayer,boolean> = {line:true,word:true,ruby:true,romanization:true,gap:true,karaoke:true,wave:true,beat:true,spectrum:false,energy:true,segments:true,staging:true};
+export const defaultTimelineVisibility: Record<TimelineLayer,boolean> = {line:true,word:true,ruby:true,romanization:true,gap:true,karaoke:true,wave:true,beat:true,pitch:false,spectrum:false,energy:true,segments:true,staging:true};
 export function useTimelineVisibility() {
   const [raw,save]=usePreference('studio:timeline-layers',JSON.stringify(defaultTimelineVisibility));
   const visible:Record<TimelineLayer,boolean>={...defaultTimelineVisibility,...JSON.parse(raw)};
