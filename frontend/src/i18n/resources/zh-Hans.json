@@ -1811,5 +1811,12 @@
   "settings.snapToleranceRange": "0–250 ms，设为 0 仅精确重合吸附",
   "settings.snapToleranceInvalid": "吸附容差应为 0–250 毫秒的整数。",
   "settings.snapAnchorBeat": "吸附到节拍网格",
-  "settings.snapAnchorNote": "吸附到音符边界"
+  "settings.snapAnchorNote": "吸附到音符边界",
+  "pitch.models": "音高与音符模型（GAME）",
+  "pitch.directoryServer": "模型目录由服务端环境变量 STUDIO_PITCH_MODELS_DIR 配置。",
+  "pitch.licenseNotice": "官方 GAME 权重采用 CC BY-NC-SA 4.0 许可（非商业、署名、相同方式共享），仅按需外部下载。",
+  "pitch.releaseLink": "官方权重发布页",
+  "pitch.layoutHint": "目录结构：<根目录>/GAME-1.0-small/{config.yaml,lang_map.json,model.pt}，medium / large 同理。",
+  "pitch.recommended": "当前设备推荐",
+  "pitch.modelMissing": "未找到模型文件"
 }

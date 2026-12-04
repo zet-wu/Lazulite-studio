@@ -1825,5 +1825,12 @@
   "settings.snapToleranceRange": "0–250 ms; 0 snaps only on exact alignment",
   "settings.snapToleranceInvalid": "Snap tolerance must be an integer between 0 and 250 ms.",
   "settings.snapAnchorBeat": "Snap to beat grid",
-  "settings.snapAnchorNote": "Snap to note boundaries"
+  "settings.snapAnchorNote": "Snap to note boundaries",
+  "pitch.models": "Pitch & Note Models (GAME)",
+  "pitch.directoryServer": "Model directory is configured on the server via STUDIO_PITCH_MODELS_DIR.",
+  "pitch.licenseNotice": "Official GAME weights are licensed under CC BY-NC-SA 4.0 (NonCommercial, Attribution, ShareAlike) and downloaded separately.",
+  "pitch.releaseLink": "Official Releases",
+  "pitch.layoutHint": "Expected layout: <root>/GAME-1.0-small/{config.yaml,lang_map.json,model.pt} (same for medium / large).",
+  "pitch.recommended": "Recommended",
+  "pitch.modelMissing": "Model files missing"
 }
