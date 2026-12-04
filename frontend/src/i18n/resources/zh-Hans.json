@@ -1785,5 +1785,6 @@
   "settings.amllPreview": "AMLL 预览",
   "settings.karaokePreview": "卡拉 OK 预览",
   "settings.karaokePreviewAutoScroll": "播放时自动滚动",
-  "settings.preview": "预览"
+  "settings.preview": "预览",
+  "media.beatGrid": "节拍线"
 }

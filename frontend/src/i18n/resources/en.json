@@ -1799,5 +1799,6 @@
   "settings.amllPreview": "AMLL preview",
   "settings.karaokePreview": "Karaoke preview",
   "settings.karaokePreviewAutoScroll": "Auto-scroll during playback",
-  "settings.preview": "Preview"
+  "settings.preview": "Preview",
+  "media.beatGrid": "Beat Grid"
 }

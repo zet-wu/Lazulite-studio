@@ -143,13 +143,13 @@ export function snapTime(timeMs: number, anchors: number[], toleranceMs: number)
 
 /** Shared pixel-to-time conversion for lyric and segment gestures. */
 export const timelineDelta = (pixels: number, width: number, spanMs: number) => Math.round(pixels / width * spanMs);
-export const snapTimelineTime = (timeMs: number, anchors: number[], spanMs: number, width: number, enabled: boolean) =>
-  Math.round(enabled ? snapTime(timeMs, anchors, spanMs * 8 / width) : timeMs);
+export const snapTimelineTime = (timeMs: number, anchors: number[], spanMs: number, width: number, enabled: boolean, toleranceMs?: number) =>
+  Math.round(enabled ? snapTime(timeMs, anchors, toleranceMs ?? spanMs * 8 / width) : timeMs);
 
 /** Compare both ends, preserving duration; callers validate their own complete transaction. */
-export function snapTimelineInterval(beginMs:number,endMs:number,anchors:number[],spanMs:number,width:number,enabled:boolean,accept:(delta:number,anchorIndex:number)=>boolean=()=>true):number {
+export function snapTimelineInterval(beginMs:number,endMs:number,anchors:number[],spanMs:number,width:number,enabled:boolean,accept:(delta:number,anchorIndex:number)=>boolean=()=>true,toleranceMs?:number):number {
   if(!enabled)return 0;
-  const tolerance=spanMs*8/width;
+  const tolerance=toleranceMs ?? spanMs*8/width;
   const candidates=anchors.flatMap((time,anchorIndex)=>[beginMs,endMs].map((end,side)=>({delta:Math.round(time-end),time,side,anchorIndex})))
     .filter(candidate=>Math.abs(candidate.delta)<=tolerance)
     .sort((a,b)=>Math.abs(a.delta)-Math.abs(b.delta)||a.side-b.side||a.time-b.time);

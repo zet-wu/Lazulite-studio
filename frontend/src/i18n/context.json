@@ -11685,5 +11685,9 @@
     "source": "预览",
     "params": [],
     "parameterNotes": {}
+  },
+  "media.beatGrid": {
+    "context": "media interface: media.beatGrid",
+    "source": "节拍线"
   }
 }
