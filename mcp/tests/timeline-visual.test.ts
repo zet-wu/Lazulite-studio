@@ -30,14 +30,23 @@ function decodePngPixels(bytes:Buffer){
  }
  return {width,height,pixels};
 }
-function fixture(audio=wav(),options:{short?:boolean;vocalStatus?:string;actualRange?:[number,number];jobs?:Record<string,{job:Record<string,unknown>;result?:Record<string,unknown>}>}={}){
+function fixture(audio=wav(),options:{short?:boolean;vocalStatus?:string;actualRange?:[number,number];reference?:'ready'|'missing';jobs?:Record<string,{job:Record<string,unknown>;result?:Record<string,unknown>}>}={}){
  const doc=createProjectDocument();doc.lyrics.lines=[{...createLine('','l'),beginMs:1000,endMs:options.short?2000:20000,words:[{...createWord('愛','w'),beginMs:1000,endMs:1800,rubyUnits:[{id:'r1',reading:'あ',beginMs:1000,endMs:1400},{id:'r2',reading:'い',beginMs:1420,endMs:1800}]},{...createWord('love','western'),beginMs:1800,endMs:2000}]}];
  doc.acoustics={backingAnalysisId:null,backingSegments:[],analysisId:'selected',segments:[{id:'s',beginMs:900,endMs:1900}]};
+ if (options.reference) {
+  doc.beatGrid = { bpm: 142.01, gridOffsetMs: 197.5, subdivision: '1/8' };
+  doc.lyrics.lines[0].words[0].rubyUnits[1].beginMs = 1480;
+ }
  const urls:URL[]=[];
  const f=projectFixture(doc,url=>{
   urls.push(url);
   if(url.pathname==='/api/v1/projects/p')return Response.json({asset:{id:'asset',source_duration_ms:30000,duration_ms:30000}});
   if(url.pathname.endsWith('/vocals'))return Response.json({items:['other','selected'].map(id=>({id,source_asset_id:'asset',audio_state:'current',status:options.vocalStatus??'ready',duration_ms:25000}))});
+  if (url.pathname.endsWith('/pitch')) {
+   if (options.reference === 'missing') return Response.json({code:'pitch_not_available',message:'No pitch cache',retryable:false},{status:404});
+   return Response.json({ job_id: 'pitch-job', model_id: 'GAME-1.0-small',
+    notes: [{ onset_ms: 1200, offset_ms: 1600, pitch: 64.75 }] });
+  }
   if(url.pathname.endsWith('/energy')){
    const rawStart=url.searchParams.get('start_ms')??'',rawEnd=url.searchParams.get('end_ms')??'';
    if(!/^\d+$/.test(rawStart)||!/^\d+$/.test(rawEnd)||Number(rawEnd)<=Number(rawStart)){
@@ -59,6 +68,33 @@ function fixture(audio=wav(),options:{short?:boolean;vocalStatus?:string;actualR
   throw new Error(`Unexpected ${url}`);
  },'asset');return {...f,urls};
 }
+
+it('combines a saved grid and cached notes with a reading-gap finding', async () => {
+ const studio = fixture(wav(), {short: true, reference: 'ready'});
+ const result = await createToolRegistry().call('get_timeline_visual', {
+  project_id: 'p', start_ms: 1000, end_ms: 2000, include_beat_grid: true, include_game_notes: true,
+ }, studio) as McpToolPayload;
+ const [text, image] = result.content as [{type:'text';text:string}, {type:'image';data:string}];
+ expect(JSON.parse(text.text)).toMatchObject({
+  image_size: [840, 386],
+  beat_grid: {bpm:142.01,gridOffsetMs:197.5,subdivision:'1/8'},
+  pitch: {included:true,job_id:'pitch-job',model_id:'GAME-1.0-small'},
+  game_notes: [{onset_ms:1200,offset_ms:1600,pitch:64.75}],
+  game_note_spans_gap: [{line_id:'l',left_unit_id:'r1',right_unit_id:'r2',begin_ms:1400,end_ms:1480}],
+ });
+ expect(decodePngPixels(Buffer.from(image.data,'base64')).height).toBe(386);
+ const query = studio.urls.find(url => url.pathname.endsWith('/pitch'))!.searchParams;
+ expect(Object.fromEntries(query)).toEqual({asset_id:'asset',vocal_result_id:'selected',start_ms:'1000',end_ms:'2000'});
+ expect(studio.writes()).toBe(0);
+
+ const missing = fixture(wav(), {short: true, reference: 'missing'});
+ const ordinary = await createToolRegistry().call('get_timeline_visual', {
+  project_id: 'p', start_ms: 1000, end_ms: 2000, include_game_notes: true,
+ }, missing) as McpToolPayload;
+ expect(JSON.parse((ordinary.content[0] as {type:'text';text:string}).text)).toMatchObject({
+  image_size: [840, 330], pitch: {included:false,reason:'pitch_not_available'},
+ });
+});
 function alignmentJob(id:string,overrides:{
  revision?:string;
  assetId?:string;

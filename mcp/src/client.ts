@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { ProjectSnapshot } from '../../frontend/src/domain/project-document';
+import type { components } from '../../frontend/src/adapters/http/generated';
 
 export type StudioIdentity = {
   nonce?: string;
@@ -613,6 +614,14 @@ export class StudioClient {
     return this.json(`/jobs/${encodeURIComponent(jobId)}/phonetics`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
+  }
+
+  getPitch(projectId: string, assetId: string, vocalResultId: string, start: number, end: number): Promise<components['schemas']['PitchTrack']> {
+    const query = new URLSearchParams({
+      asset_id: assetId, vocal_result_id: vocalResultId,
+      start_ms: String(Math.max(0, Math.floor(start))), end_ms: String(Math.ceil(end)),
+    });
+    return this.json(`/projects/${encodeURIComponent(projectId)}/pitch?${query}`);
   }
 
   getJobResult<T = Record<string, unknown>>(jobId: string): Promise<T & { schema_version: string; job_id: string }> {

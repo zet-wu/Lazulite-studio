@@ -3,6 +3,7 @@ import { mergeAlignment, type AlignmentResult } from '../../../frontend/src/doma
 import type { EnergyWindow } from '../../../frontend/src/domain/energy-window';
 import type { ProjectDocument } from '../../../frontend/src/domain/project-document';
 import type { StudioClient } from '../client';
+import type { components } from '../../../frontend/src/adapters/http/generated';
 import { createProjectEditorState, executeProjectCommand, validateSegments } from '../../../frontend/src/domain/project-document';
 import { mutateProjectDocument } from './cas';
 import { z } from 'zod';
@@ -68,6 +69,19 @@ async function fetchVisualEnergy(
     `${projectPath(projectId)}/vocals/${encodeURIComponent(resultId)}/energy?${new URLSearchParams({ start_ms: String(startMs), end_ms: String(endMs), buckets: String(VISUAL_PLOT_WIDTH) })}`,
   );
   return { data, vocal_result_id: resultId, reason: null };
+}
+
+async function fetchVisualPitch(client: StudioClient, pid: string, assetId: string | null, resultId: string | undefined,
+  actual: [number, number]): Promise<{ track: components['schemas']['PitchTrack'] | null; reason?: string }> {
+  if (!assetId || !resultId) return { track: null, reason: 'source_is_original' };
+  try {
+    return { track: await client.getPitch(pid, assetId, resultId, actual[0], actual[1]) };
+  } catch (error) {
+    if (error instanceof StudioHttpError && error.status === 404 && error.body?.code === 'pitch_not_available') {
+      return { track: null, reason: 'pitch_not_available' };
+    }
+    throw error;
+  }
 }
 function alignmentModelName(job: StudioJob, result: AlignmentResult): string | null {
   const model = job.request.model as { alignment?: { name?: string; id?: string } } | null | undefined;
@@ -183,14 +197,24 @@ export function registerAudioJobTools(registry: ToolRegistry) {
     },
   });
   registry.register({ name:'get_timeline_visual', description:'Read-only compact PNG of vocal RMS energy (when ready vocal analysis is available), a local logarithmic spectrogram, vocal activity, line ranges and numbered word/ruby reading leaves. Returns text JSON mapping image numbers to exact IDs/text/times plus an MCP image. Supply line_id OR start_ms/end_ms; maximum 15 seconds, line windows clamp automatically. Default vocal source uses the saved analysis selection when present. For continuous vowels prefer renewed onsets, then pitch/harmonic transitions and local RMS minima; distinguish sokuon pauses, breaths and real vowel tails. Cross-check readings, preserve acoustically correct boundaries, and try Demucs/original when BS Karaoke suppresses backing vocals. Inspect long sustained tails, overlap/reverb, silence boundaries and multilingual alignment errors alongside get_acoustics and get_audio_excerpt.',annotations:read,
-    inputSchema:{project_id:id(),line_id:id().optional(),start_ms:z.number().int().nonnegative().optional(),end_ms:z.number().int().positive().optional(),padding_ms:z.number().int().nonnegative().max(10000).default(500),source:z.enum(['vocal','original']).default('vocal'),vocal_result_id:id().optional()},
+    inputSchema:{project_id:id(),line_id:id().optional(),start_ms:z.number().int().nonnegative().optional(),end_ms:z.number().int().positive().optional(),padding_ms:z.number().int().nonnegative().max(10000).default(500),source:z.enum(['vocal','original']).default('vocal'),vocal_result_id:id().optional(),
+      include_beat_grid: z.boolean().default(false).describe('Draw the project’s saved reference grid without snapping any timing.'),
+      include_game_notes: z.boolean().default(false).describe('Show existing GAME notes and gaps spanned by a note for the selected vocal result. Reads cached analysis.'),
+    },
     execute:async(args,{client})=>{
       const envelope=await client.getDocumentEnvelope(args.project_id),doc=parseProject(envelope.document);
       const {bytes,actual,resultId,resultStatus}=await fetchExcerpt(args,client,15000,doc,envelope.source_asset_id);
-      const energyResult=await fetchVisualEnergy(client,args.project_id,args.source,resultId,resultStatus,actual);
-      const {png,energy,...metadata}=renderTimelineVisual(bytes,visualDocument(doc,resultId),actual,energyResult.data);
+      const [energyResult, pitch] = await Promise.all([
+        fetchVisualEnergy(client,args.project_id,args.source,resultId,resultStatus,actual),
+        args.include_game_notes ? fetchVisualPitch(client, args.project_id, envelope.source_asset_id, resultId, actual) : null,
+      ]);
+      const {png,energy,...metadata}=renderTimelineVisual(bytes,visualDocument(doc,resultId),actual,energyResult.data,
+        { notes: pitch?.track?.notes.filter(note => note.onset_ms < actual[1] && note.offset_ms > actual[0]), showBeatGrid: args.include_beat_grid });
       const energyMeta={...energy,vocal_result_id:energyResult.vocal_result_id,...(!energy.included&&energyResult.reason?{reason:energyResult.reason}:{})};
-      return contentPayload([{type:'text',text:JSON.stringify({project_id:args.project_id,revision:envelope.revision,source:args.source,vocal_result_id:resultId??null,actual_range_ms:actual,duration_ms:actual[1]-actual[0],energy:energyMeta,...metadata})},{type:'image',data:png.toString('base64'),mimeType:'image/png'}]);
+      const pitchMeta = pitch ? { pitch: pitch.track
+        ? { included: true, job_id: pitch.track.job_id, model_id: pitch.track.model_id }
+        : { included: false, reason: pitch.reason } } : {};
+      return contentPayload([{type:'text',text:JSON.stringify({project_id:args.project_id,revision:envelope.revision,source:args.source,vocal_result_id:resultId??null,actual_range_ms:actual,duration_ms:actual[1]-actual[0],energy:energyMeta,...pitchMeta,...metadata})},{type:'image',data:png.toString('base64'),mimeType:'image/png'}]);
     },
   });
   registry.register({

@@ -6,11 +6,14 @@ import { timeEnvelope } from '../../frontend/src/domain/lyric-commands';
 import { readingLeaves } from '../../frontend/src/domain/reading-units';
 import { timelineReadingGaps } from '../../frontend/src/domain/timeline-editing';
 import type { ProjectDocument } from '../../frontend/src/domain/project-document';
+import { beatSubdivision } from '../../frontend/src/domain/beat-grid';
+import type { components } from '../../frontend/src/adapters/http/generated';
 import { StudioHttpError } from './client';
 
 export const VISUAL_PLOT_WIDTH = 792;
 const WIDTH = 840, LEFT = 40, RIGHT = LEFT + VISUAL_PLOT_WIDTH;
 const ENERGY_HEIGHT = 48, ENERGY_GAP = 2;
+const NOTE_HEIGHT = 54;
 const invalidAudio = (message: string): never => { throw new StudioHttpError(422, {code:'invalid_audio',message,retryable:false}); };
 
 /** The excerpt boundary accepts only the backend's 16 kHz mono 16-bit PCM WAV. */
@@ -75,8 +78,11 @@ const GLYPHS:Record<string,string[]>={
  'I':['01110','00100','00100','00100','00100','00100','01110'],
  'L':['10000','10000','10000','10000','10000','10000','11111'],
  'M':['10001','11011','10101','10101','10001','10001','10001'],
+ 'N':['10001','11001','10101','10011','10001','10001','10001'],
+ 'O':['01110','10001','10001','10001','10001','10001','01110'],
  'R':['11110','10001','10001','11110','10100','10010','10001'],
  'S':['01111','10000','10000','01110','00001','00001','11110'],
+ 'T':['11111','00100','00100','00100','00100','00100','00100'],
  'U':['10001','10001','10001','10001','10001','10001','01110'],
 };
 type Color=readonly[number,number,number];
@@ -185,10 +191,25 @@ function drawSpectrogramAndRuler(
   segments.forEach(s=>canvas.block(s.begin_ms,s.end_ms,specBottom-6,6,[69,193,166]));
 }
 
-export function renderTimelineVisual(bytes:Buffer,doc:ProjectDocument,range:[number,number],energy?:EnergyWindow|null) {
+type PitchNote = components['schemas']['PitchNote'];
+
+function drawNotes(canvas: Canvas, notes: readonly PitchNote[], top: number) {
+  const pitches = notes.map(note => note.pitch);
+  const lower = Math.min(...pitches) - 1, upper = Math.max(...pitches) + 1;
+  canvas.rect(LEFT, top, RIGHT - LEFT, NOTE_HEIGHT, ENERGY_BG);
+  canvas.label('NOTE', 3, top + 24, ENERGY_LINE);
+  for (const note of notes) {
+    const y = top + 4 + (upper - note.pitch) / (upper - lower) * (NOTE_HEIGHT - 12);
+    canvas.block(note.onset_ms, note.offset_ms, y, 4, ENERGY_LINE);
+  }
+}
+
+export function renderTimelineVisual(bytes:Buffer,doc:ProjectDocument,range:[number,number],energy?:EnergyWindow|null,
+  reference: { notes?: readonly PitchNote[]; showBeatGrid?: boolean } = {}) {
   const pcm=excerptPcm(bytes),[start,end]=range;
   const energyView=energy?visibleEnergy(energy,start,end):null;
-  const specTop=energyView?28+ENERGY_HEIGHT+ENERGY_GAP:28;
+  const noteTop=energyView?28+ENERGY_HEIGHT+ENERGY_GAP:28;
+  const specTop=noteTop + (reference.notes ? NOTE_HEIGHT + ENERGY_GAP : 0);
   const specBottom=specTop+168;
   const height=specBottom+84;
   const visible=(begin:number|null,finish:number|null)=>begin!==null&&finish!==null&&finish>start&&begin<end;
@@ -204,6 +225,7 @@ export function renderTimelineVisual(bytes:Buffer,doc:ProjectDocument,range:[num
   const segments=doc.acoustics.segments.filter(s=>visible(s.beginMs,s.endMs)).map(s=>({segment_id:s.id,begin_ms:s.beginMs,end_ms:s.endMs}));
   const canvas=createCanvas(height,range);
   if(energyView)drawEnergyTrack(canvas,energyView,28,ENERGY_HEIGHT);
+  if (reference.notes) drawNotes(canvas, reference.notes, noteTop);
   drawSpectrogramAndRuler(canvas,pcm,segments,range,specTop,specBottom,28);
   lines.forEach(line=>{const b=canvas.block(line.begin_ms,line.end_ms,specBottom+1+(line.index%2)*8,8,UNIT_COLORS[(line.index-1)%4]);const text=`L${line.index}`;if(b.right-b.x>=text.length*6)canvas.label(text,b.x+2,specBottom+1+(line.index%2)*8);});
   units.forEach(unit=>{
@@ -211,11 +233,30 @@ export function renderTimelineVisual(bytes:Buffer,doc:ProjectDocument,range:[num
     for(const time of [unit.begin_ms,unit.end_ms]){const x=Math.round(canvas.xAt(time));if(x>=LEFT&&x<RIGHT){canvas.rect(x,specBottom-24,1,24,[131,157,177]);canvas.rect(x,y,1,21,INK);}}
     const text=String(unit.index);if(b.right-b.x>=text.length*6+3)canvas.label(text,b.x+2,y+7);
   });
-  ordered.flatMap(timelineReadingGaps).filter(g=>g.endMs>start&&g.beginMs<end).forEach(g=>canvas.block(g.beginMs,g.endMs,specBottom+69,10,g.overlap?[211,100,131]:[99,137,174]));
+  const gaps = ordered.flatMap(timelineReadingGaps).filter(g => g.endMs > start && g.beginMs < end);
+  gaps.forEach(g=>canvas.block(g.beginMs,g.endMs,specBottom+69,10,g.overlap?[211,100,131]:[99,137,174]));
+  const gameGaps = reference.notes ? gaps.flatMap(gap => {
+    if (gap.overlap || gap.endMs - gap.beginMs < 40) return [];
+    const note = reference.notes?.find(note => note.onset_ms < gap.beginMs && note.offset_ms > gap.endMs);
+    if (!note) return [];
+    const unitId = (target: typeof gap.leftTarget) => target.kind === 'ruby' ? target.rubyId : target.wordId;
+    return [{ line_id: gap.leftTarget.lineId, left_unit_id: unitId(gap.leftTarget), right_unit_id: unitId(gap.rightTarget),
+      begin_ms: gap.beginMs, end_ms: gap.endMs, note }];
+  }) : [];
+  if (reference.showBeatGrid && doc.beatGrid) {
+    const { division, stepMs, originMs } = beatSubdivision(doc.beatGrid);
+    for (let index = Math.ceil((start - originMs) / stepMs); originMs + index * stepMs < end; index++) {
+      const x = Math.round(canvas.xAt(originMs + index * stepMs));
+      canvas.rect(x, 24, 1, index % division === 0 ? 5 : 2, ENERGY_LINE);
+      canvas.brightenColumn(x, noteTop, specBottom, index % division === 0 ? 14 : 6);
+    }
+  }
   const energySummary:EnergyRenderSummary=energyView
     ? {included:true,upper_rms:energyView.upper,step_ms:energyView.step_ms,sample_count:energyView.values.length}
     : {included:false};
-  return {png:canvas.toPng(),image_size:[WIDTH,height] as [number,number],lines,units,segments_in_window:segments,energy:energySummary};
+  return {png:canvas.toPng(),image_size:[WIDTH,height] as [number,number],lines,units,segments_in_window:segments,energy:energySummary,
+    ...(doc.beatGrid ? { beat_grid: doc.beatGrid } : {}),
+    ...(reference.notes ? { game_notes: reference.notes, game_note_spans_gap: gameGaps } : {})};
 }
 
 export type ComparisonCandidateInput = {
