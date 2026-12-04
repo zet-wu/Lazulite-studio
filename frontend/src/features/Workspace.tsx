@@ -458,7 +458,7 @@ function ProjectEditor({ projectId, title, initialSnapshot, initialRevision, ass
     onSave={() => void editor.save()}
     saveForPackaging={editor.saveForPackaging}
     selectedLineId={selectedLineId} playheadLineId={playheadLineId} transport={asset ? transport : undefined} />
-    {asset ? <MediaTransport key={asset.id} editingLocked={editor.editingLocked} timelineHost={timelineHost} acoustics={editor.project.acoustics} onAcoustics={acoustics=>{if(editor.conflict)throw new MessageError(describeMessage('workspace.conflict'));editor.applyProject({type:'acoustics',acoustics});}} onAssign={(lineId,segment)=>{
+    {asset ? <MediaTransport key={asset.id} editingLocked={editor.editingLocked} timelineHost={timelineHost} acoustics={editor.project.acoustics} beatGrid={editor.project.beatGrid} onAcoustics={acoustics=>{if(editor.conflict)throw new MessageError(describeMessage('workspace.conflict'));editor.applyProject({type:'acoustics',acoustics});}} onBeatGrid={beatGrid=>{if(editor.conflict)throw new MessageError(describeMessage('workspace.conflict'));editor.applyProject({type:'beat-grid',beatGrid});}} onPrepareBeatFit={async()=>{const saved=await editor.saveForPackaging();return saved?.revision??null;}} onAssign={(lineId,segment)=>{
       try { if(!editor.apply(assignVocalSegmentCommand(editor.project,lineId,segment)))throw new MessageError(describeMessage('workspace.conflict'));setAssignmentError(null); }
       catch(e){if(e instanceof AssignmentError)setAssignmentError(e);throw e;}
     }} ref={transport} projectId={projectId} selectedLine={line ? { begin_ms: line.beginMs, end_ms: line.endMs } : undefined} asset={asset}

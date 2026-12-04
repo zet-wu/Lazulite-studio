@@ -1,6 +1,6 @@
 import { useNotice } from '../shared/MessageBar';
 import { useTrayEntry } from './FloatingTray';
-import {useTimelineSwapWheel, useTimelineVisibility, timelineLayers} from '../adapters/timeline-preferences';
+import {useTimelineSnapAnchors, useTimelineSnapTolerance, useTimelineSwapWheel, useTimelineVisibility, timelineLayers} from '../adapters/timeline-preferences';
 import { retainProjectMedia } from '../adapters/http/media-lifetime';
 import { isBrowserRuntime } from '../adapters/runtime';
 import { audioSampleRate, getAudioObjectUrl } from '../adapters/browser/media';
@@ -21,7 +21,7 @@ import { useAudioReview } from './AudioReviewContext';
 import { createPortal } from 'react-dom';
 import { VocalTracks } from './VocalTracks';
 import { vocalApi } from '../adapters/http/client';
-import type { Acoustics, VocalSegment } from '../domain/project-document';
+import type { Acoustics, BeatGrid, VocalSegment } from '../domain/project-document';
 import { IconButton } from '../shared/Controls';
 import { matchesBinding, shortcutInput, useShortcuts } from './shortcuts';
 import { PlaybackSpeed } from './PlaybackSpeed';
@@ -51,7 +51,8 @@ import { TimelineContent } from './TimelineContent';
 import { TimelineTracks, type TimelinePlaybackFrame } from './TimelineTracks';
 import { useCanvasMetrics } from './useCanvasMetrics';
 import { SpectrogramCanvas } from './SpectrogramCanvas';
-import { estimateBpm } from '../domain/bpm';
+import { BeatGridPopover } from './BeatGridPopover';
+import { beatLinesInRange, beatSubdivision } from '../domain/beat-grid';
 import { panViewport, waveformRequestWindow, zoomViewport, zoomFollowingViewport } from '../domain/timeline-viewport';
 import { captureLoop, emptyLoop, loopRange as activeLoopRange, setLoopA, setLoopB, type LoopState } from '../domain/timeline-loop';
 
@@ -64,8 +65,11 @@ const offset = (asset: Asset | null) => (asset?.proxy_offset_ms ?? 0) / 1e3;
 type Props = {
   timelineHost?: HTMLDivElement | null;
   acoustics?: Acoustics;
+  beatGrid?: BeatGrid;
   editingLocked?: boolean;
   onAcoustics?: (acoustics: Acoustics) => void;
+  onBeatGrid?: (beatGrid: BeatGrid | null) => void;
+  onPrepareBeatFit?: () => Promise<string | null>;
   onAssign?: (lineId: string, segment: VocalSegment) => void;
   projectId: string;
   selectedLine?: { begin_ms: number | null; end_ms: number | null };
@@ -88,7 +92,7 @@ export type TransportHandle = {
 };
 
 export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaTransport({
-  editingLocked, timelineHost, acoustics, onAcoustics, onAssign,
+  editingLocked, timelineHost, acoustics, beatGrid, onAcoustics, onBeatGrid, onPrepareBeatFit, onAssign,
   projectId,
   selectedLine,
   asset,
@@ -188,8 +192,9 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const [loop, setLoop] = useState<LoopState>(emptyLoop);
   const [error, setError] = useMessageText("");
   useEffect(() => isBrowserRuntime ? undefined : retainProjectMedia(projectId, cause => setError(errorMessage(cause))), [projectId, setError]);
-  const [bpm, setBpm] = useState(120);
   const [snap, setSnap] = useState(true);
+  const [snapToleranceMs] = useTimelineSnapTolerance();
+  const [snapAnchors] = useTimelineSnapAnchors();
   const [bottomExpanded, setExpanded] = useState(true);
   const expanded = !!timelineHost || bottomExpanded;
   const [swapWheel] = useTimelineSwapWheel();
@@ -203,9 +208,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   committedViewport.current = {start,span};
   layoutStart.current = start;
   Object.assign(viewportRef.current, {span,duration,follow});
-  const [bpmStatus, setBpmStatus] = useMessageText('');
   useEffect(() => () => { if (moveAnimation.current !== null) cancelAnimationFrame(moveAnimation.current); }, []);
-  const tapTimes = useRef<number[]>([]);
   const startMs = Math.round(start * 1e3);
   const end = Math.min(duration, start + span);
   const endMs = Math.round(end * 1e3);
@@ -642,30 +645,16 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const bandA = loop.aMs === null ? null : loop.aMs / 1e3;
   const bandB = loop.bMs === null ? null : loop.bMs / 1e3;
 
-  const tapBpm = () => {
-    const now = performance.now();
-    tapTimes.current = [...tapTimes.current.filter((value) => now - value < 3000), now].slice(-8);
-    const intervals = tapTimes.current.slice(1).map((value, index) => value - tapTimes.current[index]);
-    if (intervals.length >= 2) {
-      const sorted = intervals.slice().sort((left, right) => left - right);
-      setBpm(Math.round(60_000 / sorted[Math.floor(sorted.length / 2)]));
-    }
-  };
-  const autoBpm = async () => {
-    try {
-      setBpmStatus(message('media.analyzing'));
-      const window = await studioApi.getWaveform(projectId, 0, Math.min(Math.round(duration * 1e3), 20_000), 0);
-      const result = estimateBpm(window.minimum, window.maximum, window.bucket_ms);
-      if (result === null) { setBpmStatus(message('media.noBeat')); return; }
-      setBpm(result);
-      setBpmStatus(message('media.bpmDetected',{bpm:result}));
-    } catch {
-      setBpmStatus(message('media.bpmFailed'));
-    }
-  };
-  const beatMs = 60_000 / bpm;
-  const firstBeat = Math.ceil(Math.max(0,drawStartMs) / beatMs);
-  const beatCount = bpm > 0 && endMs > startMs ? Math.max(0, Math.min(500, Math.floor((drawEndMs - firstBeat * beatMs) / beatMs) + 1)) : 0;
+  const beatLines = useMemo(() => {
+    if (!visible.beat || !beatGrid || endMs <= startMs || width <= 0) return [];
+    const { stepMs, division } = beatSubdivision(beatGrid);
+    const pxPerMs = width / Math.max(1, endMs - startMs);
+    const quarterPx = stepMs * division * pxPerMs;
+    if (quarterPx < 4) return [];
+    const showMinor = stepMs * pxPerMs >= 6;
+    const raw = beatLinesInRange(beatGrid, Math.max(0, drawStartMs), drawEndMs, 600);
+    return showMinor ? raw : raw.filter((line) => line.major);
+  }, [visible.beat, beatGrid, startMs, endMs, drawStartMs, drawEndMs, width]);
   const maxTicks = Math.max(2, Math.floor(width / 82));
   const tickStep = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((value) => span / value <= maxTicks) ?? 600;
   const ticks = span > 0 ? Array.from({ length: Math.min(Math.ceil((maxTicks + 1)*(paddingMs?1.5:1)), Math.max(0, Math.floor(Math.min(duration,drawEndMs/1000) / tickStep) - Math.ceil(Math.max(0,drawStartMs/1000) / tickStep) + 1)) }, (_, index) => (Math.ceil(Math.max(0,drawStartMs/1000) / tickStep) + index) * tickStep) : [];
@@ -681,7 +670,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
         <IconButton data-role="secondary" disabled={disabled} icon="minus" label={t('media.zoomOut')} onClick={() => zoomAt(2, viewportRef.current.span ? (readPosition() - viewportRef.current.start) / viewportRef.current.span : 0.5)}/>
         <span className={styles.viewportRange}>{t('media.viewport')}{fmt(start)} – {fmt(end)}</span>
         <div className={styles.visibility} aria-label={t('media.layers')}>
-          {(['line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'spectrum', ...(timelineHost?['energy','segments'] as const:[]), 'staging'] as const).map((key) => <button data-role="secondary" key={key} className={visible[key] ? styles.active : ''} aria-pressed={visible[key]} onClick={() => setVisible(key, !visible[key])}>
+          {(['line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'beat', 'spectrum', ...(timelineHost?['energy','segments'] as const:[]), 'staging'] as const).map((key) => <button data-role="secondary" key={key} className={visible[key] ? styles.active : ''} aria-pressed={visible[key]} onClick={() => setVisible(key, !visible[key])}>
             {t(timelineLayers[key])}
           </button>)}
         </div>
@@ -708,7 +697,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
           className={styles.wave}
         />
         </TimelineContent><TimelineIndicators playback />
-        <TimelineContent>{snap && span <= 30 && Array.from({ length: beatCount }, (_, index) => <span key={index} className={styles.beatLine} style={{ left: `${((firstBeat + index) * beatMs - startMs) / (endMs - startMs) * 100}%` }} />)}
+        <TimelineContent>{beatLines.map((line, index) => <span key={index} className={line.major ? styles.beatLine : styles.beatSubLine} style={{ left: `${(line.timeMs - startMs) / (endMs - startMs) * 100}%` }} />)}
         {bandA != null && bandB != null && bandB > bandA && bandB >= start && bandA <= end && (
           <span
             className={styles.band}
@@ -731,16 +720,17 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
           const plot = (event.target as Element).closest<HTMLElement>('[data-timeline-pan]');
           if (plot) beginPan(event, plot, plot.dataset.timelinePan === 'seek');
         }} onPointerMove={movePan} onPointerUp={endPan} onPointerCancel={cancelPan} onLostPointerCapture={cancelPan}>
-        <div className={styles.timelineTools}><strong>{t('media.timeline')}</strong><label>BPM <input type="number" min="30" max="300" value={bpm} onChange={(event) => { const value = Number(event.target.value); if (value >= 30 && value <= 300) setBpm(value); }} /></label>
-          <button data-role="secondary" onClick={tapBpm}>Tap</button><button data-role="secondary" disabled={!asset} onClick={() => void autoBpm()}>{t('media.autoBpm')}</button><label><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} /> {t('media.snap')}</label><label><input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} /> {t('media.follow')}</label>{bpmStatus && <small role="status">{bpmStatus}</small>}</div>
+        <div className={styles.timelineTools}><strong>{t('media.timeline')}</strong>
+          {onBeatGrid && <BeatGridPopover projectId={projectId} assetId={asset?.id ?? null} beatGrid={beatGrid} locked={editingLocked} getPlayheadMs={() => readPosition() * 1e3} onApply={onBeatGrid} onPrepareFit={onPrepareBeatFit} />}
+          <label><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} /> {t('media.snap')}</label><label><input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} /> {t('media.follow')}</label></div>
 
       {timelineHost && <div className={styles.header}>{viewportTools}</div>}
 
       <div data-timeline-plot-area className={styles.plotArea}>
-        {timelineHost && acoustics && onAcoustics && onAssign ? <VocalTracks sourceDurationMs={asset?.source_duration_ms ?? null} locked={editingLocked} projectId={projectId} acoustics={acoustics} startMs={startMs} endMs={endMs} durationMs={durationMs} selectedLineId={selectedLineId??null} lineLabel={selectedLineId?`L${(document?.lines.filter(l=>!l.backgroundOf).findIndex(l=>l.id===(document.lines.find(l=>l.id===selectedLineId)?.backgroundOf??selectedLineId))??-1)+1}${document?.lines.find(l=>l.id===selectedLineId)?.backgroundOf?` ${t('outline.background')}`:''}`:''} apply={onAcoustics} assign={onAssign} pause={()=>audio.current?.pause()} bpm={bpm} snap={snap} anchors={documentAnchors} showEnergy={visible.energy} showSegments={visible.segments}>{acousticPlots}</VocalTracks>:acousticPlots}
+        {timelineHost && acoustics && onAcoustics && onAssign ? <VocalTracks sourceDurationMs={asset?.source_duration_ms ?? null} locked={editingLocked} projectId={projectId} acoustics={acoustics} startMs={startMs} endMs={endMs} durationMs={durationMs} selectedLineId={selectedLineId??null} lineLabel={selectedLineId?`L${(document?.lines.filter(l=>!l.backgroundOf).findIndex(l=>l.id===(document.lines.find(l=>l.id===selectedLineId)?.backgroundOf??selectedLineId))??-1)+1}${document?.lines.find(l=>l.id===selectedLineId)?.backgroundOf?` ${t('outline.background')}`:''}`:''} apply={onAcoustics} assign={onAssign} pause={()=>audio.current?.pause()} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap} anchors={documentAnchors} showEnergy={visible.energy} showSegments={visible.segments}>{acousticPlots}</VocalTracks>:acousticPlots}
         {document && onTimelineCommand && <>
 
-          <TimelineTracks playbackFrame={timelinePlaybackFrame} follow={follow} locked={editingLocked} durationMs={asset?.source_duration_ms ?? null} document={document} selectedLineId={selectedLineId ?? null} startMs={startMs} endMs={endMs} positionMs={Math.round(position * 1e3)} bpm={bpm} snap={snap}
+          <TimelineTracks playbackFrame={timelinePlaybackFrame} follow={follow} locked={editingLocked} durationMs={asset?.source_duration_ms ?? null} document={document} selectedLineId={selectedLineId ?? null} startMs={startMs} endMs={endMs} positionMs={Math.round(position * 1e3)} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap}
             visible={visible} externalAnchors={segmentAnchors}
             apply={onTimelineCommand} onLocate={locate} onPan={(nextStartMs) => { setFollow(false); setStart(panViewport({ startMs: 0, spanMs: Math.round(span * 1e3) }, durationMs, nextStartMs).startMs / 1e3); }} onError={setTimelineError} />
         </>}

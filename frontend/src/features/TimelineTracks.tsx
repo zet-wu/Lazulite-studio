@@ -23,12 +23,14 @@ import { useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, u
 import type { LyricCommand } from '../domain/lyric-commands';
 import type { LyricDocument, RomanizationContent } from '../domain/lyric-document';
 import { timelineReadingGaps, closeTimelineGap, type ReadingTarget, clearTimelineTimes, moveTimeline, resizeTimelineBoundary, timelineBoundaryTargets, snapTimelineInterval, snapTimelineTime, timelineDelta, type TimelineTarget } from '../domain/timeline-editing';
+import { beatSnapAnchors } from '../domain/beat-grid';
+import type { BeatGrid } from '../domain/project-document';
 import { packIntervals } from '../domain/pack-intervals';
 import styles from './media.module.css';
 
 export type TimelinePlaybackFrame = { positionMs: number; update: ((positionMs: number) => void) | null };
 
-type Props = { playbackFrame?: RefObject<TimelinePlaybackFrame>; follow?: boolean; locked?: boolean; document: LyricDocument; selectedLineId: string | null; startMs: number; endMs: number; positionMs: number; bpm: number; snap: boolean;
+type Props = { playbackFrame?: RefObject<TimelinePlaybackFrame>; follow?: boolean; locked?: boolean; document: LyricDocument; selectedLineId: string | null; startMs: number; endMs: number; positionMs: number; beatGrid?: BeatGrid; snapBeat?: boolean; snapToleranceMs?: number; snap: boolean;
   visible: { staging?: boolean; karaoke: boolean; line: boolean; word: boolean; ruby: boolean; gap: boolean; romanization: boolean };
   onLocate?: (begin:number,end:number)=>void;
   externalAnchors?: number[]; durationMs?: number | null;
@@ -37,7 +39,7 @@ type Drag = { linked: boolean; modifier: boolean; viewStartMs: number; pointerY?
 const timed = (begin: number | null, end: number | null): begin is number => begin !== null && end !== null;
 const intervalSpan = (begin: number, end: number): [number, number] => begin <= end ? [begin, end] : [end, begin];
 
-export function TimelineTracks({ playbackFrame, follow = false, locked, document, selectedLineId, startMs, endMs, positionMs, bpm, snap, visible, externalAnchors = [], durationMs = null, apply, onLocate, onPan, onError }: Props) {
+export function TimelineTracks({ playbackFrame, follow = false, locked, document, selectedLineId, startMs, endMs, positionMs, beatGrid, snapBeat = true, snapToleranceMs, snap, visible, externalAnchors = [], durationMs = null, apply, onLocate, onPan, onError }: Props) {
   useTranslation();
   const keys = useShortcuts();
   const editing = useProjectEditing();
@@ -227,8 +229,7 @@ export function TimelineTracks({ playbackFrame, follow = false, locked, document
     }
     const currentSelected = selectionTargets(document, nextSelection);
     const moving = target ? side !== 'move' ? [target] : (currentSelected.some(item => targetId(item) === targetId(target)) ? currentSelected : [target]) : [];
-    const basePoints = [...externalAnchors];
-    if (bpm > 0) for (let time = Math.ceil(startMs / (60000 / bpm)) * (60000 / bpm); time <= endMs && basePoints.length < 20000; time += 60000 / bpm) basePoints.push(Math.round(time));
+    const basePoints = [...externalAnchors, ...beatSnapAnchors(beatGrid, startMs, endMs, snapBeat)];
     const movingIds = new Set(moving.map(targetId));
     const moveSnapOptions = side === 'move' && target
       ? lyricSnapAnchors(document, null, item => movingIds.has(targetId(item)) || moving.some(m => m.kind === 'line' && item.lineId === m.lineId || m.kind === 'word' && item.kind === 'ruby' && item.wordId === m.wordId), basePoints)
@@ -296,7 +297,7 @@ export function TimelineTracks({ playbackFrame, follow = false, locked, document
           assertChangedTimes(current.baseTimes,lyricTimes(next),durationMs);
           return stableSnapAnchor(current.moveSnapOptions[index],next);
         }catch(error){if(error instanceof MessageError)return false;throw error;}
-      });
+      },snapToleranceMs);
       timeMs+=correction;
     }else if(current.side!=='select'&&current.side!=='pan'){
       let unsnapped = document;
@@ -306,7 +307,7 @@ export function TimelineTracks({ playbackFrame, follow = false, locked, document
       const movingIds = new Set(moving.map(targetId));
       const edges = current.target ? timelineBoundaryTargets(document, current.target, current.side as 'beginMs' | 'endMs', current.linked) : [];
       const options = lyricSnapAnchors(document, unsnapped, item => movingIds.has(targetId(item)), current.basePoints).filter(anchor => !anchor.target || !edges.some(edge => targetId(edge.target) === targetId(anchor.target!) && edge.side === anchor.side));
-      timeMs = snapTimelineTime(proposed, options.map(option => option.time), spanMs, current.width, snap);
+      timeMs = snapTimelineTime(proposed, options.map(option => option.time), spanMs, current.width, snap, snapToleranceMs);
     }
     const candidate: Drag['candidate'] = { timeMs, document, error: '' };
     if (current.target && Math.abs(clientX - current.x) >= 3) {
@@ -473,7 +474,7 @@ export function TimelineTracks({ playbackFrame, follow = false, locked, document
       { label:t('timeline.clearTimes'), disabled:!selectionTargets(document,selection).length, run:()=>{try{apply({type:'replace-document',document:clearTimelineTimes(document,selectionTargets(document,selection),editing)});requestFocus(selection,'timeline');}catch(cause){onError(errorMessage(cause));}} },
       { danger:true, label: t('timeline.deleteSelected'), disabled: !selection?.ids.length, run: () => commands.current?.remove() },
     ]} />}
-    {visible.karaoke && <KaraokeTrack durationMs={durationMs} startMs={startMs} endMs={endMs} snap={snap} bpm={bpm} anchors={karaokeAnchors} onError={onError}/>}
+    {visible.karaoke && <KaraokeTrack durationMs={durationMs} startMs={startMs} endMs={endMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapToleranceMs={snapToleranceMs} anchors={karaokeAnchors} onError={onError}/>}
     {visible.line && row('lines', overview.filter(item => !editing || lineLayout.lanes.has(item.id)).map(item => {
       const number = ordinalById.get(item.backgroundOf ?? item.id);
       const background = item.backgroundOf ? ` ${t('outline.background')}` : '';
@@ -504,7 +505,7 @@ export function TimelineTracks({ playbackFrame, follow = false, locked, document
     })}
     </div></div>
     {visible.gap && line && row('gaps', gaps.map(({ leftTarget: left, rightTarget: right, beginMs, endMs, overlap }) => <button data-role="secondary" disabled={locked} key={`${targetId(left)}:${targetId(right)}`} className={`${styles.gapBar} ${overlap ? styles.overlap : ''}`} style={{ left: pct(beginMs), width: `${Math.max(1, (endMs - beginMs) / spanMs * 100)}%` }} title={overlap ? t('timeline.removeOverlap') : t('timeline.closeGap')} onClick={() => closeGap(left, right)}>{overlap ? t('timeline.overlap') : t('timeline.gap')}</button>),[],1,t('timeline.gap'))}
-    {visible.staging !== false && <TimelineStaging clearPreview={drag?.clear} onDragTarget={setStagingTarget} document={document} startMs={startMs} endMs={endMs} durationMs={durationMs} snap={snap} bpm={bpm} anchors={externalAnchors} locked={locked} visible={visible} host={tracksRef} apply={apply} onLocate={onLocate} onError={onError}/>}
+    {visible.staging !== false && <TimelineStaging clearPreview={drag?.clear} onDragTarget={setStagingTarget} document={document} startMs={startMs} endMs={endMs} durationMs={durationMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapToleranceMs={snapToleranceMs} anchors={externalAnchors} locked={locked} visible={visible} host={tracksRef} apply={apply} onLocate={onLocate} onError={onError}/>}
   </div>;
 }
 

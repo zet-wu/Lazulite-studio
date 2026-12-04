@@ -81,7 +81,10 @@
   pointer-events: none;
 }
 .loopHandle { position: absolute; z-index: 4; top: 0; bottom: 0; width: 12px; transform: translateX(-50%); border-inline: 2px solid var(--blue); background: rgb(37 99 235 / 25%); cursor: ew-resize; touch-action: none; }
-.beatLine { position: absolute; inset-block: 0; width: 1px; background: #d6b27d77; pointer-events: none; }
+.beatLine { position: absolute; inset-block: 0; width: 1px; background: rgb(196 138 45 / 55%); pointer-events: none; }
+.beatSubLine { position: absolute; inset-block: 0; width: 1px; border-left: 1px dashed rgb(196 138 45 / 28%); pointer-events: none; }
+:global([data-theme='dark']) .beatLine { background: rgb(233 183 121 / 50%); }
+:global([data-theme='dark']) .beatSubLine { border-left-color: rgb(233 183 121 / 24%); }
 .spectrogram canvas { display: block; width: 100%; height: 100%; border-radius: 3px; }
 .spectrogram small, .spectrumHint { color: #756b5f; font-size: 11px; margin: 0; }
 .timelineTools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 11px; color: #5d6674; }

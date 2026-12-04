@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next';
 import type { LyricDocument } from '../domain/lyric-document';
 import type { LyricCommand } from '../domain/lyric-commands';
 import { prepareTimelineAssignment, applyTimelineAssignment, snapTimelineInterval, type TimelineTarget } from '../domain/timeline-editing';
+import { beatSnapAnchors } from '../domain/beat-grid';
+import type { BeatGrid } from '../domain/project-document';
 import { assertChangedTimes, lyricTimes, projectTimes } from '../domain/time-boundaries';
 import { errorMessage } from '../domain/messages';
 import { useProjectEditing } from './editor/ProjectEditingContext';
@@ -19,13 +21,13 @@ import { useEditorSelection } from './editor/SelectionContext';
 import { lyricSnapAnchors, stableSnapAnchor, targetId, targetInterval, targetSelection, type LyricSnapAnchor } from './editor/selection-targets';
 import styles from './media.module.css';
 
-type Props={onDragTarget:(target:TimelineTarget|null)=>void;clearPreview?: boolean;document:LyricDocument;startMs:number;endMs:number;durationMs:number|null;snap:boolean;bpm:number;anchors:number[];locked?:boolean;
+type Props={onDragTarget:(target:TimelineTarget|null)=>void;clearPreview?: boolean;document:LyricDocument;startMs:number;endMs:number;durationMs:number|null;snap:boolean;beatGrid?:BeatGrid;snapBeat?:boolean;snapToleranceMs?:number;anchors:number[];locked?:boolean;
   visible:{line:boolean;word:boolean;ruby:boolean;romanization:boolean};host:React.RefObject<HTMLDivElement|null>;
   apply:(command:LyricCommand)=>void;onLocate?:(begin:number,end:number)=>void;onError:(error:ReturnType<typeof errorMessage>|'')=>void};
 type Item=StagingItem;
 type Gesture={target:TimelineTarget;rows:StagingRow[];width:number;x:number;y:number;started:boolean;element:HTMLElement;pointer:number;candidate:LyricDocument|null;lane:HTMLElement|null;snapOptions:LyricSnapAnchor[];snapTimes:number[];baseTimes:ReturnType<typeof lyricTimes>};
 
-export function TimelineStaging({onDragTarget,clearPreview,document,startMs,endMs,durationMs,snap,bpm,anchors,locked,visible,host,apply,onLocate,onError}:Props){
+export function TimelineStaging({onDragTarget,clearPreview,document,startMs,endMs,durationMs,snap,beatGrid,snapBeat=true,snapToleranceMs,anchors,locked,visible,host,apply,onLocate,onError}:Props){
   const {t}=useTranslation();
   const editing=useProjectEditing();
   const {paddingMs=0}=useContext(TimelineIndicatorContext);
@@ -60,8 +62,7 @@ export function TimelineStaging({onDragTarget,clearPreview,document,startMs,endM
     if(event.button!==0)return;event.preventDefault();event.stopPropagation();
     window.getSelection()?.removeAllRanges();
     if(!item.assignable||locked){choose(item);return;}
-    const points=[...anchors];
-    if(bpm>0)for(let x=Math.ceil(startMs/(60000/bpm))*(60000/bpm);x<endMs&&points.length<20000;x+=60000/bpm)points.push(Math.round(x));
+    const points=[...anchors,...beatSnapAnchors(beatGrid,startMs,endMs,snapBeat)];
     const snapOptions=lyricSnapAnchors(document,null,target=>targetId(target)===targetId(item.target),points);
     const snapTimes=snapOptions.map(option=>option.time);
     const next:Gesture={target:item.target,rows,width:event.currentTarget.closest('[data-staging-lane]')!.getBoundingClientRect().width,x:event.clientX,y:event.clientY,started:false,element:event.currentTarget,pointer:event.pointerId,candidate:null,lane:null,snapOptions,snapTimes,baseTimes:lyricTimes(document)};
@@ -82,7 +83,7 @@ export function TimelineStaging({onDragTarget,clearPreview,document,startMs,endM
           let candidate=base;
           if(!assignment.fixed)snapTimelineInterval(assignment.beginMs,assignment.endMs,current.snapTimes,endMs-startMs,rect.width,snap,(delta,index)=>{
             try{const shifted=applyTimelineAssignment(document,current.target,assignment,delta,editing);assertChangedTimes(current.baseTimes,lyricTimes(shifted),durationMs);if(!stableSnapAnchor(current.snapOptions[index],shifted))return false;candidate=shifted;return true;}catch{return false;}
-          });
+          },snapToleranceMs);
           if(projectContext){
             const preview=executeProjectCommand(createProjectEditorState(projectContext.project),{type:'lyrics',command:{type:'replace-document',document:candidate}});
             assertChangedTimes(projectTimes(projectContext.project),projectTimes(preview.present),durationMs);

@@ -67,7 +67,7 @@ it('rejects a dragged block tail beyond the source and commits after moving back
   const box=vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockReturnValue({left:0,top:0,width:1000,height:100,right:1000,bottom:100,x:0,y:0,toJSON(){}});
   const document=createLyricDocument('歌');Object.assign(document.lines[0],{beginMs:8000,endMs:9500});
   const apply=vi.fn(),onError=vi.fn();
-  render(<SelectionProvider><InitialSelection id={document.lines[0].id}><TimelineTracks document={document} selectedLineId={document.lines[0].id} startMs={0} endMs={10000} durationMs={10000} positionMs={0} bpm={120} snap={false} visible={{karaoke:false,line:true,word:false,ruby:false,gap:false,romanization:false}} apply={apply} onPan={()=>{}} onError={onError}/></InitialSelection></SelectionProvider>);
+  render(<SelectionProvider><InitialSelection id={document.lines[0].id}><TimelineTracks document={document} selectedLineId={document.lines[0].id} startMs={0} endMs={10000} durationMs={10000} positionMs={0} snap={false} visible={{karaoke:false,line:true,word:false,ruby:false,gap:false,romanization:false}} apply={apply} onPan={()=>{}} onError={onError}/></InitialSelection></SelectionProvider>);
   const bar=screen.getByRole('button',{name:'时间轴行 L1'});
   bar.setPointerCapture=vi.fn();bar.hasPointerCapture=vi.fn(()=>false);
   Object.defineProperty(window.document,'elementFromPoint',{configurable:true,value:()=>bar});
@@ -170,7 +170,6 @@ it('commits drags released across the right-hand plot area and rejects labels, t
                 endMs={10000}
                 durationMs={10000}
                 positionMs={0}
-                bpm={120}
                 snap={false}
                 visible={{ staging: true, karaoke: false, line: true, word: true, ruby: false, gap: false, romanization: false }}
                 apply={apply}

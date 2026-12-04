@@ -15,6 +15,8 @@ import { visibleEnergy } from '../domain/energy-window';
 import { useAudioReview } from './AudioReviewContext';
 import { VocalFocus } from './VocalFocus';
 import { snapTimelineTime, timelineDelta } from '../domain/timeline-editing';
+import { beatSnapAnchors } from '../domain/beat-grid';
+import type { BeatGrid } from '../domain/project-document';
 import { createPortal } from 'react-dom';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -23,7 +25,7 @@ import { packIntervals } from '../domain/pack-intervals';
 import { editSegments } from '../domain/vocal-editing';
 import type { Acoustics, VocalSegment } from '../domain/project-document';
 import styles from './vocal.module.css';
-type Props = { sourceDurationMs: number | null; locked?: boolean; children: ReactNode; bpm: number; snap: boolean; anchors: number[]; showEnergy: boolean; showSegments: boolean; lineLabel: string; projectId: string; acoustics: Acoustics; startMs: number; endMs: number; durationMs: number; selectedLineId: string | null; apply: (acoustics: Acoustics) => void; assign: (lineId: string, segment: VocalSegment) => void; pause: () => void };
+type Props = { sourceDurationMs: number | null; locked?: boolean; children: ReactNode; beatGrid?: BeatGrid; snapBeat?: boolean; snapToleranceMs?: number; snap: boolean; anchors: number[]; showEnergy: boolean; showSegments: boolean; lineLabel: string; projectId: string; acoustics: Acoustics; startMs: number; endMs: number; durationMs: number; selectedLineId: string | null; apply: (acoustics: Acoustics) => void; assign: (lineId: string, segment: VocalSegment) => void; pause: () => void };
 type Drag = { viewStartMs: number; error?: string | Message; segment?: VocalSegment; side: 'move'|'beginMs'|'endMs'|'new'; x: number; now: number; width: number; left: number; document: Acoustics; ids: string[]; candidate: VocalSegment };
 export const VOCAL_LINE_MIME = 'application/x-studio-vocal-line';
 export function VocalTracks(props: Props) {
@@ -82,9 +84,8 @@ function VocalTrackContent(props: Props) {
   const sorted=useMemo(()=>[...acoustics.segments].sort((a,b)=>a.beginMs-b.beginMs||a.endMs-b.endMs||a.id.localeCompare(b.id)),[acoustics]);
   const labels=useMemo(()=>new Map(sorted.map((s,i)=>[s.id,`S${i+1}`])),[sorted]);
   const snapAt=(time:number,d:Drag)=>{
-    const beat=60000/props.bpm;
-    const anchors=[...props.anchors,...acoustics.segments.filter(s=>!d.ids.includes(s.id)).flatMap(s=>[s.beginMs,s.endMs]),Math.round(time/beat)*beat];
-    return snapTimelineTime(time, anchors, span, d.width, props.snap);
+    const anchors=[...props.anchors,...acoustics.segments.filter(s=>!d.ids.includes(s.id)).flatMap(s=>[s.beginMs,s.endMs]),...beatSnapAnchors(props.beatGrid,startMs,endMs,props.snapBeat ?? true)];
+    return snapTimelineTime(time, anchors, span, d.width, props.snap, props.snapToleranceMs);
   };
   const candidate = (d:Drag): VocalSegment => {
     const durationMs = props.sourceDurationMs;

@@ -23,7 +23,7 @@ function fixture() {
 for (const custom of [false,true]) it(`deletes vocal selection from lane/child with ${custom?'custom':'default'} binding`,()=>{
  if(custom)localStorage.setItem('lazulite-shortcuts',JSON.stringify({...defaultBindings,remove:{...defaultBindings.remove,code:'Backspace',alt:true}}));
  const {project}=fixture(), apply=vi.fn(), leaked=vi.fn();
- function View(){const review=useAudioReview();return <div onKeyDown={leaked}><button onClick={()=>review.setSelected(['s'])}>select</button><VocalTracks sourceDurationMs={4000} projectId="p" acoustics={project.acoustics} startMs={0} endMs={4000} durationMs={4000} bpm={0} snap={false} anchors={[]} showEnergy={false} showSegments lineLabel="" selectedLineId={null} apply={apply} assign={()=>{}} pause={()=>{}}><input aria-label="input"/></VocalTracks></div>;}
+ function View(){const review=useAudioReview();return <div onKeyDown={leaked}><button onClick={()=>review.setSelected(['s'])}>select</button><VocalTracks sourceDurationMs={4000} projectId="p" acoustics={project.acoustics} startMs={0} endMs={4000} durationMs={4000} snap={false} anchors={[]} showEnergy={false} showSegments lineLabel="" selectedLineId={null} apply={apply} assign={()=>{}} pause={()=>{}}><input aria-label="input"/></VocalTracks></div>;}
  const view=render(<QueryClientProvider client={new QueryClient()}><AudioReviewProvider><View/></AudioReviewProvider></QueryClientProvider>);
  fireEvent.click(view.getByText('select'));const lane=view.container.querySelector('[data-vocal-lane]')!;
  key(view.getByLabelText('input'),custom?'Backspace':'Delete',{altKey:custom});expect(apply).not.toHaveBeenCalled();leaked.mockClear();
@@ -34,7 +34,7 @@ for (const custom of [false,true]) it(`deletes vocal selection from lane/child w
 
 it('deletes a cue from its handle or selected track container without reaching lyric shortcuts',()=>{
  const {project}=fixture(), apply=vi.fn(), leaked=vi.fn();
- function View(){const shared=useEditorSelection()!;return <div onKeyDown={leaked}><button onClick={()=>shared.selectCue('c','l')}>select</button><KaraokeTrack startMs={0} endMs={4000} snap={false} bpm={0} anchors={[]} onError={()=>{}}/></div>;}
+ function View(){const shared=useEditorSelection()!;return <div onKeyDown={leaked}><button onClick={()=>shared.selectCue('c','l')}>select</button><KaraokeTrack startMs={0} endMs={4000} snap={false} anchors={[]} onError={()=>{}}/></div>;}
  const view=render(<SelectionProvider><KaraokeContext.Provider value={{project,apply,locked:false}}><View/></KaraokeContext.Provider></SelectionProvider>);
  key(view.container.querySelector('[data-cue-id] button')!);expect(apply).toHaveBeenLastCalledWith({type:'karaoke',command:{kind:'remove',id:'c'}});
  fireEvent.click(view.getByText('select'));apply.mockClear();key(view.container.querySelector('[tabindex="-1"]')!);
@@ -43,10 +43,10 @@ it('deletes a cue from its handle or selected track container without reaching l
 
 it('honors locks, repeats, IME and open dialogs for cue deletion',()=>{
  const {project}=fixture(),apply=vi.fn();
- const view=render(<SelectionProvider><KaraokeContext.Provider value={{project,apply,locked:true}}><KaraokeTrack startMs={0} endMs={4000} snap={false} bpm={0} anchors={[]} onError={()=>{}}/></KaraokeContext.Provider></SelectionProvider>);
+ const view=render(<SelectionProvider><KaraokeContext.Provider value={{project,apply,locked:true}}><KaraokeTrack startMs={0} endMs={4000} snap={false} anchors={[]} onError={()=>{}}/></KaraokeContext.Provider></SelectionProvider>);
  const handle=view.container.querySelector('[data-cue-id] button')!;
  key(handle);expect(apply).not.toHaveBeenCalled();
- view.rerender(<SelectionProvider><KaraokeContext.Provider value={{project,apply,locked:false}}><KaraokeTrack startMs={0} endMs={4000} snap={false} bpm={0} anchors={[]} onError={()=>{}}/></KaraokeContext.Provider></SelectionProvider>);
+ view.rerender(<SelectionProvider><KaraokeContext.Provider value={{project,apply,locked:false}}><KaraokeTrack startMs={0} endMs={4000} snap={false} anchors={[]} onError={()=>{}}/></KaraokeContext.Provider></SelectionProvider>);
  key(handle,'Delete',{repeat:true});key(handle,'Delete',{isComposing:true});
  const dialog=document.createElement('div');dialog.setAttribute('role','dialog');document.body.append(dialog);key(handle);dialog.remove();
  expect(apply).not.toHaveBeenCalled();

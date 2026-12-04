@@ -11689,5 +11689,116 @@
   "media.beatGrid": {
     "context": "media interface: media.beatGrid",
     "source": "节拍线"
+  },
+  "beatGrid.unset": {
+    "context": "beat grid popover: beatGrid.unset",
+    "source": "节拍"
+  },
+  "beatGrid.title": {
+    "context": "beat grid popover: beatGrid.title",
+    "source": "项目节拍与相位"
+  },
+  "beatGrid.offset": {
+    "context": "beat grid popover: beatGrid.offset",
+    "source": "相位偏移"
+  },
+  "beatGrid.usePlayhead": {
+    "context": "beat grid popover: beatGrid.usePlayhead",
+    "source": "设为播放头"
+  },
+  "beatGrid.fitOnsets": {
+    "context": "beat grid popover: beatGrid.fitOnsets",
+    "source": "按起唱拟合"
+  },
+  "beatGrid.fitting": {
+    "context": "beat grid popover: beatGrid.fitting",
+    "source": "正在拟合相位…"
+  },
+  "beatGrid.subdivision": {
+    "context": "beat grid popover: beatGrid.subdivision",
+    "source": "网格细分"
+  },
+  "beatGrid.candidates": {
+    "context": "beat grid popover: beatGrid.candidates",
+    "source": "测速候选"
+  },
+  "beatGrid.driftingWarning": {
+    "context": "beat grid popover: beatGrid.driftingWarning",
+    "source": "曲速存在漂移，不建议整曲使用单一网格。"
+  },
+  "beatGrid.insufficientSignal": {
+    "context": "beat grid popover: beatGrid.insufficientSignal",
+    "source": "音频节奏信号不足，请手动输入或 Tap 测速。"
+  },
+  "beatGrid.offsetFromPlayhead": {
+    "context": "beat grid popover: beatGrid.offsetFromPlayhead",
+    "source": "已设为当前播放头（{{offset}}）",
+    "placeholders": [
+      "offset"
+    ]
+  },
+  "beatGrid.saveRequired": {
+    "context": "beat grid popover: beatGrid.saveRequired",
+    "source": "请先保存项目后再按起唱拟合。"
+  },
+  "beatGrid.fitInsufficient": {
+    "context": "beat grid popover: beatGrid.fitInsufficient",
+    "source": "有效起唱不足或相位一致性偏低（{{count}} 行）。",
+    "placeholders": [
+      "count"
+    ]
+  },
+  "beatGrid.fitApplied": {
+    "context": "beat grid popover: beatGrid.fitApplied",
+    "source": "已拟合相位 {{offset}}（{{count}} 行，匹配度 {{strength}}%）",
+    "placeholders": [
+      "count",
+      "offset",
+      "strength"
+    ]
+  },
+  "beatGrid.bpmInvalid": {
+    "context": "beat grid popover: beatGrid.bpmInvalid",
+    "source": "BPM 应在 30 到 300 之间。"
+  },
+  "beatGrid.offsetInvalid": {
+    "context": "beat grid popover: beatGrid.offsetInvalid",
+    "source": "请输入有效的毫秒偏移。"
+  },
+  "beatGrid.clear": {
+    "context": "beat grid popover: beatGrid.clear",
+    "source": "清除"
+  },
+  "beatGrid.apply": {
+    "context": "beat grid popover: beatGrid.apply",
+    "source": "应用"
+  },
+  "settings.beatAndSnap": {
+    "context": "settings interface: settings.beatAndSnap",
+    "source": "节拍与吸附"
+  },
+  "settings.defaultBeatSubdivision": {
+    "context": "settings interface: settings.defaultBeatSubdivision",
+    "source": "新建项目默认节拍细分"
+  },
+  "settings.snapTolerance": {
+    "context": "settings interface: settings.snapTolerance",
+    "source": "吸附容差"
+  },
+  "settings.snapToleranceRange": {
+    "context": "settings interface: settings.snapToleranceRange",
+    "source": "0–250 ms，设为 0 仅精确重合吸附"
+  },
+  "settings.snapToleranceInvalid": {
+    "context": "settings interface: settings.snapToleranceInvalid",
+    "source": "吸附容差应为 0–250 毫秒的整数。"
+  },
+  "settings.snapAnchorBeat": {
+    "context": "settings interface: settings.snapAnchorBeat",
+    "source": "吸附到节拍网格"
+  },
+  "settings.snapAnchorNote": {
+    "context": "settings interface: settings.snapAnchorNote",
+    "source": "吸附到音符边界"
   }
 }
