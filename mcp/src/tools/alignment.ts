@@ -62,24 +62,39 @@ async function resolveScope(client: import('../client').StudioClient, projectId:
 export function registerAlignmentTools(registry: ToolRegistry): void {
   registry.register({
     name: 'inspect_alignment_phonetics',
-    description: 'Read-only acoustic pronunciation evidence from a succeeded alignment job, applied or unapplied. Default summary covers every job line: compare expected_romaji, decoded_romaji and low_chars before visual timing refinement. This is acoustic probability evidence, not authoritative lyrics. Prefer NextFire for Japanese and MMS_FA for non-Japanese; MMS_FA has mild Japanese s/z, t/d, k/g noise, so confirm isolated consonant differences with NextFire or local candidates. anomalies uses only pmax < threshold with nonblank top1_p >= 0.40. full requires up to 5 line_ids or an explicit window <= 15000 ms; candidates (1–5 explicit pronunciations in kana or Latin readings) require one line or a window. Correct confirmed readings via apply_readings/edit_lyrics, save, then rerun alignment.',
+    description: 'Read-only acoustic pronunciation evidence from a succeeded alignment job, applied or unapplied. Compare expected_romaji, decoded_romaji and low_chars in the default summary before visual timing refinement. Use acoustic probabilities as pronunciation evidence and check uncertain lyrics against the recording. Prefer NextFire for Japanese and MMS_FA for non-Japanese. Confirm isolated Japanese s/z, t/d or k/g differences from MMS_FA with NextFire or local candidate scores. Correct confirmed readings via apply_readings or edit_lyrics, save, then rerun alignment.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       project_id: id(), job_id: id(),
-      detail: z.enum(['summary', 'anomalies', 'full']).default('summary'),
-      line_ids: z.array(id()).min(1).optional(),
-      start_ms: z.number().int().nonnegative().optional(),
-      end_ms: z.number().int().nonnegative().optional(),
-      padding_ms: z.number().int().min(0).max(2000).default(200),
-      low_confidence_threshold: z.number().min(0).max(1).default(.05),
-      candidates: z.array(z.object({label: z.string().min(1).optional(), reading: z.string().min(1).max(2000)})).min(1).max(5).optional(),
+      detail: z.enum(['summary', 'anomalies', 'full']).default('summary')
+        .describe('summary includes every selected line. anomalies keeps lines with pmax below threshold and nonblank top1_p >= 0.40. full requires up to five lines or a time window.'),
+      line_ids: z.array(id()).min(1).optional()
+        .describe('Distinct line IDs from this alignment job. Mutually exclusive with start_ms/end_ms.'),
+      start_ms: z.number().int().nonnegative().optional()
+        .describe('Source-audio start in ms. Supply with end_ms to request full window detail.'),
+      end_ms: z.number().int().nonnegative().optional()
+        .describe('Source-audio end in ms. The span from start_ms must be positive and at most 15000 ms.'),
+      padding_ms: z.number().int().min(0).max(2000).default(200)
+        .describe('Context to add on each side of the free-decode range, in ms. Full query windows are capped at 15000 ms.'),
+      low_confidence_threshold: z.number().min(0).max(1).default(0.05),
+      candidates: z.array(z.object({ label: z.string().min(1).optional(), reading: z.string().min(1).max(2000) })).min(1).max(5).optional()
+        .describe('Explicit kana or Latin pronunciations of the entire selection. Requires exactly one line ID or a time window and returns full detail.'),
     },
     execute: async ({project_id, job_id, ...body}, {client}) => {
-      const window = body.start_ms !== undefined || body.end_ms !== undefined;
-      if (window && (body.start_ms === undefined || body.end_ms === undefined || body.end_ms <= body.start_ms || body.end_ms - body.start_ms > 15000)) invalid('Provide start_ms/end_ms together with a positive span <= 15000 ms.');
-      if (body.line_ids && (window || new Set(body.line_ids).size !== body.line_ids.length)) invalid('line_ids must be distinct and mutually exclusive with a time window.');
-      if (body.detail === 'full' && (!window && !body.line_ids || body.line_ids && body.line_ids.length > 5)) invalid('full requires up to 5 line_ids or a time window.');
-      if (body.candidates && !(window || body.line_ids?.length === 1)) invalid('candidates require exactly one line_id or a time window.');
+      const { start_ms, end_ms, line_ids, detail, candidates } = body;
+      const window = start_ms !== undefined || end_ms !== undefined;
+      if (window && (start_ms === undefined || end_ms === undefined || end_ms <= start_ms || end_ms - start_ms > 15000)) {
+        invalid('Provide start_ms/end_ms together with a positive span <= 15000 ms.');
+      }
+      if (line_ids && (window || new Set(line_ids).size !== line_ids.length)) {
+        invalid('line_ids must be distinct and mutually exclusive with a time window.');
+      }
+      if (detail === 'full' && !window && (!line_ids || line_ids.length > 5)) {
+        invalid('full requires up to 5 line_ids or a time window.');
+      }
+      if (candidates && !window && line_ids?.length !== 1) {
+        invalid('candidates require exactly one line_id or a time window.');
+      }
       const job = await client.getJob(job_id);
       if (job.project_id !== project_id) throw toolError(422, 'project_mismatch', 'Alignment job belongs to another project.');
       if (job.kind !== 'alignment') throw toolError(422, 'invalid_job_kind', 'Expected an alignment job.');

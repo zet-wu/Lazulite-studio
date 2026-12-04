@@ -1,27 +1,66 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { expect, it } from 'vitest';
 import { createProjectDocument } from '../../frontend/src/domain/project-document';
-import { createToolRegistry } from '../src/mcp-server';
+import { createMcpServer, createToolRegistry } from '../src/mcp-server';
 import { projectFixture } from './project-fixture';
 
 it('queries succeeded applied/unapplied jobs with compact defaults and local candidates without writes', async () => {
-  const calls: {url: URL; init?: RequestInit}[] = [];
-  const f = projectFixture(createProjectDocument(), (url, init) => {
-    calls.push({url, init});
-    return Response.json(url.pathname.endsWith('/phonetics')
-      ? {schema_version:'studio-alignment-phonetics-v1', lines:[{line_id:'line', expected_romaji:'hoo', decoded_romaji:'hoho', low_chars:[]}]}
-      : {id:'job /1', project_id:'p', kind:'alignment', status:'succeeded', acknowledged_state:'applied'});
+  const line = { line_id: 'line', expected_romaji: 'hoo', decoded_romaji: 'hoho', low_chars: [] };
+  const queryBodies: unknown[] = [];
+  const fixture = projectFixture(createProjectDocument(), (url, init) => {
+    const path = url.pathname;
+    if (path === '/api/v1/jobs/job%20%2F1' || path === '/api/v1/jobs/pending') {
+      expect(init?.method ?? 'GET').toBe('GET');
+      return Response.json({
+        project_id: 'p', kind: 'alignment', status: 'succeeded',
+        acknowledged_state: path.endsWith('/pending') ? null : 'applied',
+      });
+    }
+    expect(['/api/v1/jobs/job%20%2F1/phonetics', '/api/v1/jobs/pending/phonetics']).toContain(path);
+    expect(init?.method).toBe('POST');
+    const body = JSON.parse(String(init?.body));
+    queryBodies.push(body);
+    const result = { schema_version: 'studio-alignment-phonetics-v1', detail: 'summary', lines: [line] };
+    const evidence = { actual_range_ms: [0, 15000], decoded_peaks: [{ char: 'h', time_ms: 120, prob: 0.9 }] };
+    if (body.start_ms !== undefined) return Response.json({ ...result, detail: 'full', window: evidence });
+    if (body.detail === 'full') {
+      const candidates = [{ reading: 'ほほ', total_logp: -10 }, { reading: 'ほお', total_logp: -20 }];
+      return Response.json({ ...result, detail: 'full', lines: [{ ...line, ...evidence, candidates }] });
+    }
+    return Response.json(result);
   });
-  const registry = createToolRegistry();
-  expect(registry.get('inspect_alignment_phonetics')?.annotations).toMatchObject({readOnlyHint:true, destructiveHint:false, idempotentHint:true});
-  expect(await registry.call('inspect_alignment_phonetics', {project_id:'p', job_id:'job /1'}, f)).toMatchObject({lines:[{decoded_romaji:'hoho'}]});
-  expect(calls.at(-1)!.url.pathname).toBe('/api/v1/jobs/job%20%2F1/phonetics');
-  expect(calls.at(-1)!.init?.method).toBe('POST');
-  expect(JSON.parse(String(calls.at(-1)!.init?.body))).toEqual({detail:'summary',padding_ms:200,low_confidence_threshold:.05});
-  const args = {project_id:'p', job_id:'job /1', detail:'full', line_ids:['line'], candidates:[{label:'live',reading:'ほほ'},{reading:'ほお'}]};
-  await registry.call('inspect_alignment_phonetics', args, f);
-  expect(JSON.parse(String(calls.at(-1)!.init?.body))).toMatchObject({detail:'full',candidates:args.candidates});
-  await registry.call('inspect_alignment_phonetics', {project_id:'p',job_id:'job /1',start_ms:0,end_ms:15000}, f);
-  expect(f.writes()).toBe(0);
+  const server = createMcpServer(fixture.client);
+  const client = new Client({ name: 'phonetics-test', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  try {
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    const name = 'inspect_alignment_phonetics';
+    const tools = await client.listTools();
+    expect(tools.tools.find(tool => tool.name === name)?.annotations)
+      .toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
+    const inspect = async (args: Record<string, unknown>) => {
+      const result = await client.callTool({ name, arguments: { project_id: 'p', ...args } });
+      expect(result.isError).toBeFalsy();
+      const [content] = result.content as Array<{ type: string; text: string }>;
+      expect(content.type).toBe('text');
+      return JSON.parse(content.text);
+    };
+
+    expect(await inspect({ job_id: 'job /1' })).toMatchObject({ detail: 'summary', lines: [line] });
+    expect(queryBodies.at(-1)).toEqual({ detail: 'summary', padding_ms: 200, low_confidence_threshold: 0.05 });
+    const candidates = [{ label: 'live', reading: 'ほほ' }, { reading: 'ほお' }];
+    expect(await inspect({ job_id: 'pending', detail: 'full', line_ids: ['line'], candidates }))
+      .toMatchObject({ detail: 'full', lines: [{ candidates: [{ total_logp: -10 }, { total_logp: -20 }] }] });
+    expect(queryBodies.at(-1)).toMatchObject({ detail: 'full', line_ids: ['line'], candidates });
+    expect(await inspect({ job_id: 'pending', start_ms: 0, end_ms: 15000 }))
+      .toMatchObject({ detail: 'full', window: { decoded_peaks: [{ char: 'h', time_ms: 120 }] } });
+    expect(queryBodies.at(-1)).toMatchObject({ start_ms: 0, end_ms: 15000 });
+    expect(fixture.writes()).toBe(0);
+  } finally {
+    await client.close();
+    await server.close();
+  }
 });
 
 it('rejects invalid scopes before HTTP and enforces task project/kind/status binding', async () => {
