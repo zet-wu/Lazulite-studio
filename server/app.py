@@ -531,6 +531,10 @@ def create_app(
             MediaProbe(row[6], row[7] or 0, row[8], row[9], None, None, row[3]),
         )
 
+    from .beat_grid import beat_grid_router
+    api.include_router(beat_grid_router(db, revisions, auth=auth, fail=fail, asset_for=asset_for,
+                                        asset_model=asset_model, media_lifetime=media_lifetime))
+
     @api.put('/projects/{pid}/media-users/{page_id}')
     def media_heartbeat(pid: str, page_id: uuid.UUID, _=Depends(write)):
         project(pid)

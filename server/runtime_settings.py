@@ -19,6 +19,7 @@ PREFERENCE_KEYS = {
     'lazulite-editor-columns', 'studio.playback-rate',
     'studio:sync-style', 'studio:sync-mode', 'studio:sync-offset',
     'studio:timeline-layers', 'studio:staging-ignored-characters',
+    'studio:timeline-default-beat-subdivision', 'studio:timeline-snap-tolerance-ms', 'studio:timeline-snap-anchors',
     'studio:timeline-swap-wheel', 'studio:timeline-swap-boundary-drag', 'studio:timeline-auto-expand', 'studio:spectrum-height',
     'studio:reading-dictionary', 'studio:ui-language', 'studio:quick-split',
 }
@@ -71,8 +72,16 @@ class RuntimeSettings:
                     raise ValueError('频谱图高度必须为 36–216 px 的整数')
                 if value is not None and key == 'studio:timeline-layers':
                     layers = json.loads(value)
-                    if not isinstance(layers, dict) or set(layers) - {'line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'spectrum', 'energy', 'segments', 'staging'} or any(type(v) is not bool for v in layers.values()):
+                    if not isinstance(layers, dict) or set(layers) - {'line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'spectrum', 'energy', 'segments', 'staging', 'beat'} or any(type(v) is not bool for v in layers.values()):
                         raise ValueError('时间轴图层偏好无效')
+                if value is not None and key == 'studio:timeline-default-beat-subdivision' and value not in {'1/4', '1/8', '1/16'}:
+                    raise ValueError('节拍网格细分无效')
+                if value is not None and key == 'studio:timeline-snap-tolerance-ms' and (not value.isdecimal() or not 0 <= int(value) <= 250):
+                    raise ValueError('吸附容差应为 0–250 毫秒整数')
+                if value is not None and key == 'studio:timeline-snap-anchors':
+                    anchors = json.loads(value)
+                    if not isinstance(anchors, dict) or set(anchors) - {'beat', 'note'} or any(type(enabled) is not bool for enabled in anchors.values()):
+                        raise ValueError('吸附锚点偏好无效')
                 if value is not None and key == 'studio:quick-split':
                     options = json.loads(value)
                     flags = {'splitCjk', 'japaneseMora'}

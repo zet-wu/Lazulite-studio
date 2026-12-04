@@ -3,6 +3,7 @@ import { parseProject } from '../../../frontend/src/adapters/project-codec';
 import { toRomaji } from 'wanakana';
 import { lineText } from '../../../frontend/src/domain/lyric-document';
 import { timeEnvelope } from '../../../frontend/src/domain/lyric-commands';
+import { beatDeviationMs } from '../../../frontend/src/domain/beat-grid';
 import { id, invalid, requireLine } from './editing';
 import { z } from 'zod';
 import { localAlignmentTargets, mergeAlignment, type AlignmentResult } from '../../../frontend/src/domain/alignment';
@@ -137,9 +138,13 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
         }
         const scope=localAlignmentTargets(doc.lyrics,'lines',[line.id]);
         if(!reasons.size)return [];
-        return [{line_id:line.id,line_number:ordered.indexOf(line)+1,text:lineText(line),reasons:[...reasons],line_envelope_ms:[scope.beginMs,scope.endMs],flagged_units:[...flags.values()]}];
+        const grid = doc.beatGrid;
+        const flagged = [...flags.values()].map(unit => grid && unit.begin_ms !== null
+          ? { ...unit, begin_beat_deviation_ms: beatDeviationMs(unit.begin_ms, grid) } : unit);
+        return [{line_id:line.id,line_number:ordered.indexOf(line)+1,text:lineText(line),reasons:[...reasons],line_envelope_ms:[scope.beginMs,scope.endMs],flagged_units:flagged}];
       });
-      return {revision:envelope.revision,scanned_lines:lines.length,anomaly_count:anomalies.length,anomalies};
+      return {revision:envelope.revision,scanned_lines:lines.length,anomaly_count:anomalies.length,anomalies,
+        ...(doc.beatGrid ? { beat_grid: doc.beatGrid } : {})};
     },
   });
 

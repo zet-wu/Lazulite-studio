@@ -1044,6 +1044,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/beat-grid/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["estimateBeatGrid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{projectId}/beat-grid/fit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["fitBeatGrid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1328,6 +1360,7 @@ export interface components {
                     };
                     sugSingerNames?: components["schemas"]["SugSingerName"][];
                 };
+                beatGrid?: components["schemas"]["BeatGrid"];
             };
             source_asset_id: string | null;
         };
@@ -1839,6 +1872,45 @@ export interface components {
             };
             low_confidence_threshold?: number;
             top1_min_prob?: number;
+        };
+        BeatGrid: {
+            bpm: number;
+            gridOffsetMs: number;
+            /** @enum {string} */
+            subdivision: "1/4" | "1/8" | "1/16";
+        };
+        BeatEstimate: {
+            /** @constant */
+            schema_version: "studio-beat-estimate-v1";
+            asset_id: string;
+            candidates: {
+                bpm: number;
+                strength: number;
+                grid_offset_ms: number | null;
+                half_bpm: number | null;
+                double_bpm: number | null;
+            }[];
+            stability: {
+                /** @enum {string} */
+                status: "stable" | "drifting" | "insufficient_evidence";
+                windows: {
+                    start_ms: number;
+                    end_ms: number;
+                    bpm: number;
+                }[];
+            };
+        };
+        BeatFit: {
+            /** @constant */
+            schema_version: "studio-beat-fit-v1";
+            asset_id: string | null;
+            revision: string;
+            bpm: number;
+            onset_count: number;
+            phase: {
+                grid_offset_ms: number;
+                strength: number;
+            } | null;
         };
     };
     responses: {
@@ -3400,6 +3472,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlignmentPhonetics"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    estimateBeatGrid: {
+        parameters: {
+            query: {
+                asset_id: string;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BeatEstimate"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    fitBeatGrid: {
+        parameters: {
+            query: {
+                revision: string;
+                bpm: number;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BeatFit"];
                 };
             };
             default: components["responses"]["Error"];

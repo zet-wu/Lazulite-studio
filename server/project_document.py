@@ -49,6 +49,12 @@ class AmllSettings(BaseModel):
     noWordAgents: StrictBool
     noIndependentBackground: StrictBool
 
+class BeatGrid(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True, allow_inf_nan=False)
+    bpm: float = Field(ge=30, le=300)
+    gridOffsetMs: float = Field(ge=-9007199254740991, le=9007199254740991)
+    subdivision: Literal['1/4', '1/8', '1/16']
+
 class ProjectSnapshot(BaseModel):
     model_config = ConfigDict(extra='forbid')
     schemaVersion: Literal['studio-project-v9']
@@ -58,6 +64,7 @@ class ProjectSnapshot(BaseModel):
     lyrics: Lyrics
     acoustics: Acoustics
     editing: Editing
+    beatGrid: BeatGrid | None = None
 
 def initial_project(ttml: str) -> dict:
     from .amll_compatibility import DEFAULTS
@@ -96,6 +103,8 @@ def _validate_snapshot(model: ProjectSnapshot) -> dict:
     from .time_units import normalize_ttml_tree, serialize_ttml
     from .amll_compatibility import validate_amll
     snapshot = model.model_dump()
+    if snapshot['beatGrid'] is None:
+        del snapshot['beatGrid']
     root = validate_ttml(snapshot['lyrics']['draftTtml'])
     normalize_ttml_tree(root)
     snapshot['lyrics']['draftTtml'] = serialize_ttml(root)

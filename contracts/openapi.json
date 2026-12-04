@@ -2518,6 +2518,82 @@
           }
         }
       }
+    },
+    "/projects/{projectId}/beat-grid/estimate": {
+      "get": {
+        "operationId": "estimateBeatGrid",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "asset_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeatEstimate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/beat-grid/fit": {
+      "get": {
+        "operationId": "fitBeatGrid",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bpm",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "minimum": 30,
+              "maximum": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeatFit"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3657,6 +3733,9 @@
                 ],
                 "title": "Karaoke",
                 "type": "object"
+              },
+              "beatGrid": {
+                "$ref": "#/components/schemas/BeatGrid"
               }
             },
             "additionalProperties": false
@@ -5238,6 +5317,205 @@
           },
           "top1_min_prob": {
             "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BeatGrid": {
+        "type": "object",
+        "required": [
+          "bpm",
+          "gridOffsetMs",
+          "subdivision"
+        ],
+        "properties": {
+          "bpm": {
+            "type": "number",
+            "minimum": 30,
+            "maximum": 300
+          },
+          "gridOffsetMs": {
+            "type": "number",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "subdivision": {
+            "type": "string",
+            "enum": [
+              "1/4",
+              "1/8",
+              "1/16"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "BeatEstimate": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "asset_id",
+          "candidates",
+          "stability"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "studio-beat-estimate-v1"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "bpm",
+                "strength",
+                "grid_offset_ms",
+                "half_bpm",
+                "double_bpm"
+              ],
+              "properties": {
+                "bpm": {
+                  "type": "number",
+                  "minimum": 30,
+                  "maximum": 300
+                },
+                "strength": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "grid_offset_ms": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "half_bpm": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "double_bpm": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "stability": {
+            "type": "object",
+            "required": [
+              "status",
+              "windows"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "stable",
+                  "drifting",
+                  "insufficient_evidence"
+                ]
+              },
+              "windows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "start_ms",
+                    "end_ms",
+                    "bpm"
+                  ],
+                  "properties": {
+                    "start_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "end_ms": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "bpm": {
+                      "type": "number",
+                      "minimum": 30,
+                      "maximum": 300
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "BeatFit": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "asset_id",
+          "revision",
+          "bpm",
+          "onset_count",
+          "phase"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "const": "studio-beat-fit-v1"
+          },
+          "asset_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "string"
+          },
+          "bpm": {
+            "type": "number",
+            "minimum": 30,
+            "maximum": 300
+          },
+          "onset_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "phase": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "grid_offset_ms",
+                  "strength"
+                ],
+                "properties": {
+                  "grid_offset_ms": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "strength": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false

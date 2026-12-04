@@ -7,6 +7,7 @@ import { applyLyricTransaction, type LyricCommand } from './lyric-commands';
 import { createLyricDocument, type LyricDocument } from './lyric-document';
 
 export type VocalSegment = { id: string; beginMs: number; endMs: number };
+export type BeatGrid = { bpm: number; gridOffsetMs: number; subdivision: '1/4' | '1/8' | '1/16' };
 export type Acoustics = { analysisId: string | null; segments: VocalSegment[]; backingAnalysisId: string | null; backingSegments: VocalSegment[] };
 export type ProjectDocument = {
   schemaVersion: 'studio-project-v9';
@@ -16,10 +17,11 @@ export type ProjectDocument = {
   lineOrder: string[];
   acoustics: Acoustics;
   editing: ProjectEditing;
+  beatGrid?: BeatGrid;
 };
 export type ProjectSnapshot = Omit<ProjectDocument, 'lyrics' | 'acoustics'> & { lyrics: { draftTtml: string }; acoustics: Omit<Acoustics, 'backingAnalysisId'|'backingSegments'> & Partial<Pick<Acoustics, 'backingAnalysisId'|'backingSegments'>> };
 export type ProjectEditorState = { present: ProjectDocument; past: ProjectDocument[]; future: ProjectDocument[] };
-export type ProjectCommand = { type: 'karaoke'; command: KaraokeCommand } | { type: 'alignment'; source: ProjectDocument; project: ProjectDocument } | { type: 'amll-setting'; rule: AmllRule; enabled: boolean } | { type: 'background-position'; lineId: string; before: boolean } | { type: 'amll-batch'; rule: AmllRule; ids?: string[]; duetAgents?: string[] } | { type: 'duet'; lineId: string; duet: boolean } | { type: 'lyrics'; command: LyricCommand } | { type: 'acoustics'; acoustics: Acoustics };
+export type ProjectCommand = { type: 'karaoke'; command: KaraokeCommand } | { type: 'alignment'; source: ProjectDocument; project: ProjectDocument } | { type: 'amll-setting'; rule: AmllRule; enabled: boolean } | { type: 'background-position'; lineId: string; before: boolean } | { type: 'amll-batch'; rule: AmllRule; ids?: string[]; duetAgents?: string[] } | { type: 'duet'; lineId: string; duet: boolean } | { type: 'lyrics'; command: LyricCommand } | { type: 'acoustics'; acoustics: Acoustics } | { type: 'beat-grid'; beatGrid: BeatGrid | null };
 export function createProjectDocument(lyrics = createLyricDocument()): ProjectDocument {
   return { schemaVersion: 'studio-project-v9', lyrics, karaoke: createKaraoke(lyrics), amll: createAmllSettings(), lineOrder: [], editing: createProjectEditing(), acoustics: { analysisId: null, segments: [], backingAnalysisId: null, backingSegments: [] } };
 }
@@ -41,6 +43,12 @@ export function executeProjectCommand(state: ProjectEditorState, command: Projec
     if (command.source !== state.present) throw new MessageError(message('project.alignmentStale'));
     if (command.project === state.present) return state;
     present = command.project;
+  } else if (command.type === 'beat-grid') {
+    const before = state.present.beatGrid, after = command.beatGrid;
+    if (before?.bpm === after?.bpm && before?.gridOffsetMs === after?.gridOffsetMs && before?.subdivision === after?.subdivision) return state;
+    present = { ...state.present };
+    if (after) present.beatGrid = { ...after };
+    else delete present.beatGrid;
   } else if (command.type === 'amll-setting') {
     const amll = {...state.present.amll};
     if (amll.simplified && amllDependencies.includes(command.rule)) throw new MessageError(message('project.simpleLocked'));
@@ -166,7 +174,11 @@ export function redoProjectCommand(state: ProjectEditorState): ProjectEditorStat
 
 /** A source replacement keeps lyric history but removes every old acoustic state. */
 export function clearAcousticHistory(state: ProjectEditorState): ProjectEditorState {
-  const clean = (project: ProjectDocument): ProjectDocument => ({...project, acoustics:{analysisId:null,segments:[],backingAnalysisId:null,backingSegments:[]}});
+  const clean = (project: ProjectDocument): ProjectDocument => {
+    const next = {...project, acoustics:{analysisId:null,segments:[],backingAnalysisId:null,backingSegments:[]}};
+    delete next.beatGrid;
+    return next;
+  };
   const present = clean(state.present);
   const compact = (items: ProjectDocument[], anchor: ProjectDocument, reverse: boolean) => {
     const result: ProjectDocument[] = []; let previous=JSON.stringify(anchor);

@@ -1,6 +1,6 @@
 import { parseLyricTtml } from '../src/adapters/ttml/lyric-codec';
 import { expect, it } from 'vitest';
-import { createProjectDocument, createProjectEditorState, executeProjectCommand, undoProjectCommand, redoProjectCommand } from '../src/domain/project-document';
+import { clearAcousticHistory, createProjectDocument, createProjectEditorState, executeProjectCommand, undoProjectCommand, redoProjectCommand } from '../src/domain/project-document';
 import { createLyricDocument } from '../src/domain/lyric-document';
 import { serializeProject, parseProject } from '../src/adapters/project-codec';
 it('uses one history for acoustic and lyric edits; lyric import retains acoustics', () => {
@@ -17,6 +17,19 @@ it('uses one history for acoustic and lyric edits; lyric import retains acoustic
   expect(serializeProject(imported.present).lyrics.draftTtml).not.toContain('analysis');
   expect(() => executeProjectCommand(imported, { type: 'acoustics', acoustics: { ...acoustics, segments: [{ id: 's', beginMs: 400, endMs: 300 }] } })).toThrow();
   expect(imported.past).toHaveLength(2);
+});
+
+it('persists a fractional beat grid in project history and clears it on source replacement', () => {
+  const initial = createProjectEditorState(createProjectDocument(createLyricDocument('song')));
+  const beatGrid = { bpm: 142.01, gridOffsetMs: 197.5, subdivision: '1/16' } as const;
+  const edited = executeProjectCommand(initial, { type: 'beat-grid', beatGrid });
+  expect(edited.present.lyrics).toBe(initial.present.lyrics);
+  expect(parseProject(serializeProject(edited.present)).beatGrid).toEqual(beatGrid);
+  expect(undoProjectCommand(edited).present.beatGrid).toBeUndefined();
+  expect(redoProjectCommand(undoProjectCommand(edited)).present.beatGrid).toEqual(beatGrid);
+  const replacement = clearAcousticHistory(edited);
+  expect(replacement.present.beatGrid).toBeUndefined();
+  expect(undoProjectCommand(replacement).present.beatGrid).toBeUndefined();
 });
 it('bounds the single history to 256 entries', () => {
  let state = createProjectEditorState(createProjectDocument());

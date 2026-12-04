@@ -60,6 +60,20 @@ export const handlers = [
   http.get(`${root}/projects/:projectId/packaging`, ({ params }) => params.projectId === 'sample-project' ? response({ filename: 'hoshi.m4a', format_label: 'M4A', asset_id: 'sample-asset', supported: true, container: 'mp4', tracks: [], error: null }) : error(404, 'project_not_found', '项目不存在')),
   http.post(`${root}/projects/:projectId/packaging/download`, ({ params }) => params.projectId !== 'sample-project' ? error(404, 'project_not_found', '项目不存在') : error(422, 'mock_packaging', '演示模式不生成媒体文件，请连接真实服务打包')),
   http.get(`${root}/projects/:projectId/document`, ({ params }) => scenario() === 'error' ? error(503, 'service_unavailable', '服务暂不可用', true) : params.projectId === 'sample-project' ? response(scenario() === 'empty' ? emptyDocument : scenario() === 'no-music' ? {...currentDocument, source_asset_id:null} : currentDocument) : error(404, 'project_not_found', '项目不存在')),
+  http.get(`${root}/projects/:projectId/beat-grid/estimate`, ({ request }) => {
+    const asset_id = new URL(request.url).searchParams.get('asset_id');
+    if (scenario() === 'no-music') return error(404, 'audio_not_found', '上传音乐后可用');
+    if (asset_id !== sampleProject.asset?.id) return error(409, 'source_conflict', '源音频已改变');
+    return response({ schema_version: 'studio-beat-estimate-v1', asset_id,
+      candidates: [{ bpm: 120, strength: 0.93, grid_offset_ms: 0, half_bpm: 60, double_bpm: 240 }],
+      stability: { status: 'stable', windows: [] } });
+  }),
+  http.get(`${root}/projects/:projectId/beat-grid/fit`, ({ request }) => {
+    const params = new URL(request.url).searchParams, revision = params.get('revision');
+    if (revision !== currentDocument.revision) return error(412, 'revision_conflict', '项目已更新');
+    return response({ schema_version: 'studio-beat-fit-v1', asset_id: currentDocument.source_asset_id, revision,
+      bpm: Number(params.get('bpm')), onset_count: 3, phase: { grid_offset_ms: 0, strength: 0.87 } });
+  }),
   http.put(`${root}/projects/:projectId/media-users/:pageId`, () => new HttpResponse(null, { status: 204 })),
   http.delete(`${root}/projects/:projectId/media-users/:pageId`, () => new HttpResponse(null, { status: 204 })),
   http.get(`${root}/projects/:projectId/waveform`, ({ params, request }) => {
