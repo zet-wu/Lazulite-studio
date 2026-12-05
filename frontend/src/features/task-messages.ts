@@ -14,7 +14,7 @@ export function taskSummary(job: Job): string {
   operation = i18n.t('pitch.taskTarget', { target: i18n.t(job.request?.pitch_track_role === 'backing' ? 'media.backing' : 'media.vocals') });
   model = models?.pitch?.name;
   device = devices?.pitch?.label;
- } else if (stage === 'analyzing' && job.kind === 'vocal') {
+ } else if (stage === 'analyzing') {
   operation = i18n.t('vocal.acousticAnalysis');
  } else if (job.kind === 'vocal' || stage === 'separating') {
   const backing = stage === 'separating_backing';

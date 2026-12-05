@@ -27,7 +27,7 @@ test('local alignment overrides skipped rows, snapshots source/crop options and 
  await dialog.getByRole('switch',{name:'人声片段裁切',exact:true}).uncheck();
  await dialog.getByRole('combobox',{name:'对齐模型',exact:true}).selectOption({label:'model · torchaudio-mms-fa'});
  await expect(dialog.getByRole('button',{name:'开始对齐',exact:true})).toBeEnabled();
- for(const theme of ['light','dark']){await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);await page.screenshot({path:info.outputPath(`local-alignment-${theme}.png`)});}
+ for(const theme of ['light','dark']){await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);await page.screenshot({path:info.outputPath(`local-alignment-${theme}.png`)});}
  await dialog.getByRole('button',{name:'开始对齐',exact:true}).click();
  await expect.poll(()=>params).toMatchObject({scope_ids:['a','b'],scope_envelope_ids:['selected'],audio_source:'original',crop_vocals:false});
  await expect.poll(async()=> (await(await page.request.get(url)).json()).document.lyrics.draftTtml).toContain('begin="00:00.600"');

@@ -10,7 +10,7 @@ for(const theme of ['light','dark'])test(`reading gaps support keyboard batch to
  });
  await importLyrics(page,{name:'reading-gaps.ttml',mimeType:'application/xml',buffer:Buffer.from(xml)});
  await page.locator('[data-outline-drag]').first().click();
- await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+ await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);
  await page.locator('[data-top-menu="tools"] summary').click();await page.getByRole('button',{name:'批处理',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'批处理',exact:true});await dialog.getByRole('button',{name:'消除读音间空隙',exact:true}).click();
  await dialog.getByLabel(/间隙或重叠阈值/).fill('25');await expect(dialog.getByRole('status')).toContainText('将调整 0 处读音边界');

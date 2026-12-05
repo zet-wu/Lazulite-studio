@@ -5,7 +5,7 @@ const xml=`<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns
 async function load(page:import('@playwright/test').Page){await page.setViewportSize({width:1440,height:1000});await page.goto('/projects/sample-project/edit');await importLyrics(page,{name:'karaoke.ttml',mimeType:'application/xml',buffer:Buffer.from(xml)});await page.getByRole('button',{name:'卡拉 OK',exact:true}).click();}
 test('yellow slots insert once on double click, share cue properties and keep original literal circles',async({page},info)=>{
  await load(page);
- for(const theme of ['light','dark']){await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);await page.screenshot({path:info.outputPath(`karaoke-${theme}.png`)});}
+ for(const theme of ['light','dark']){await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);await page.screenshot({path:info.outputPath(`karaoke-${theme}.png`)});}
  await page.getByRole('button',{name:'插入行内导唱',exact:true}).dblclick();
  await expect(page.locator('main [data-cue-id]')).toHaveCount(1);
  await expect(page.getByLabel('导唱开始秒数')).toHaveValue('5');

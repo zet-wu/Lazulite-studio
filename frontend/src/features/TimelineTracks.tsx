@@ -19,7 +19,7 @@ import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import { useEditorSelection } from './editor/SelectionContext';
 import { lyricSnapAnchors, stableSnapAnchor, documentTargets, targetId, targetSelection, selectionKind, selectionTargets, targetInterval, type LyricSnapAnchor } from './editor/selection-targets';
 import { TimelineIndicators, TimelineIndicatorContext } from './TimelineIndicators';
-import { useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent, type RefObject } from 'react';
 import type { LyricCommand } from '../domain/lyric-commands';
 import type { LyricDocument, RomanizationContent } from '../domain/lyric-document';
 import { timelineReadingGaps, closeTimelineGap, type ReadingTarget, clearTimelineTimes, moveTimeline, resizeTimelineBoundary, timelineBoundaryTargets, snapTimelineInterval, snapTimelineTime, timelineDelta, type TimelineTarget } from '../domain/timeline-editing';
@@ -30,8 +30,9 @@ import styles from './media.module.css';
 
 export type TimelinePlaybackFrame = { positionMs: number; update: ((positionMs: number) => void) | null };
 
-type Props = { playbackFrame?: RefObject<TimelinePlaybackFrame>; follow?: boolean; locked?: boolean; document: LyricDocument; selectedLineId: string | null; startMs: number; endMs: number; positionMs: number; beatGrid?: BeatGrid; snapBeat?: boolean; snapToleranceMs?: number; snap: boolean;
-  visible: { staging?: boolean; karaoke: boolean; line: boolean; word: boolean; ruby: boolean; gap: boolean; romanization: boolean };
+export type LyricTrackSlots = Record<'karaoke'|'line'|'expanded'|'gap'|'staging', ReactNode>;
+type Props = { renderTracks?: (tracks: LyricTrackSlots) => ReactNode; playbackFrame?: RefObject<TimelinePlaybackFrame>; follow?: boolean; locked?: boolean; document: LyricDocument; selectedLineId: string | null; startMs: number; endMs: number; positionMs: number; beatGrid?: BeatGrid; snapBeat?: boolean; snapToleranceMs?: number; snap: boolean;
+  visible: { expanded?: boolean; staging?: boolean; karaoke: boolean; line: boolean; word: boolean; ruby: boolean; gap: boolean; romanization: boolean };
   onLocate?: (begin:number,end:number)=>void;
   externalAnchors?: number[]; durationMs?: number | null;
   apply: (command: LyricCommand) => void; onPan: (startMs: number) => void; onError: (message: string | Message) => void };
@@ -39,7 +40,7 @@ type Drag = { linked: boolean; modifier: boolean; viewStartMs: number; pointerY?
 const timed = (begin: number | null, end: number | null): begin is number => begin !== null && end !== null;
 const intervalSpan = (begin: number, end: number): [number, number] => begin <= end ? [begin, end] : [end, begin];
 
-export function TimelineTracks({ playbackFrame, follow = false, locked, document, selectedLineId, startMs, endMs, positionMs, beatGrid, snapBeat = true, snapToleranceMs, snap, visible, externalAnchors = [], durationMs = null, apply, onLocate, onPan, onError }: Props) {
+export function TimelineTracks({ renderTracks, playbackFrame, follow = false, locked, document, selectedLineId, startMs, endMs, positionMs, beatGrid, snapBeat = true, snapToleranceMs, snap, visible, externalAnchors = [], durationMs = null, apply, onLocate, onPan, onError }: Props) {
   useTranslation();
   const keys = useShortcuts();
   const editing = useProjectEditing();
@@ -443,7 +444,7 @@ export function TimelineTracks({ playbackFrame, follow = false, locked, document
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(target, event.shiftKey, event.ctrlKey || event.metaKey); }
         if (!locked && (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10')) { event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); if(!commands.current?.openContext(event.currentTarget,box.left,box.bottom)){choose(target);setMenu({ x: box.left, y: box.bottom, target: event.currentTarget });} }
-        if (!event.defaultPrevented && !event.repeat && !event.nativeEvent.isComposing && !shortcutInput(event.target,event.code) && !locked && !dragRef.current) { const action = (['merge', 'split', 'remove'] as const).find(action => matchesBinding(event.nativeEvent, keys[action])); if (action) { event.preventDefault(); event.stopPropagation(); commands.current?.[action](); } }
+        if (!(event.target as Element).closest('[data-acoustic-track]') && !event.defaultPrevented && !event.repeat && !event.nativeEvent.isComposing && !shortcutInput(event.target,event.code) && !locked && !dragRef.current) { const action = (['merge', 'split', 'remove'] as const).find(action => matchesBinding(event.nativeEvent, keys[action])); if (action) { event.preventDefault(); event.stopPropagation(); commands.current?.[action](); } }
       }}>
       {narrow && <><span data-time-color className={styles.narrowColor} style={{ width: (right - clippedBegin) / spanMs * plotWidth }} /><span className={styles.narrowMarker} title={t('timeline.narrow')} /></>}
       {(!narrow || leftGhost) && <span className={`${styles.trackHandle} ${reversed ? styles.reversedLeftHandle : ''} ${leftGhost ? styles.temporaryHandle : ''}`} title={leftGhost ? leftDescription : undefined} aria-label={t(leftSide === 'beginMs' ? 'timeline.beginBoundary' : 'timeline.endBoundary',{label})} onPointerDown={(event) => begin(event, target, leftSide, leftValue)} onPointerMove={move} onPointerUp={finish} />}
@@ -461,26 +462,14 @@ export function TimelineTracks({ playbackFrame, follow = false, locked, document
       apply({ type: 'replace-document', document: changed }); onError('');
     } catch (cause) { onError(errorMessage(cause)); }
   };
-  return <div ref={tracksRef} className={styles.tracks} data-editable-timeline aria-label={t('timeline.editable')} tabIndex={-1} onFocusCapture={() => { area.current = 'timeline'; }}
-    onKeyDown={event => { if (!event.defaultPrevented && !event.repeat && !event.nativeEvent.isComposing && !shortcutInput(event.target,event.code) && !locked && !dragRef.current) { const action = (['merge', 'split', 'remove'] as const).find(action => matchesBinding(event.nativeEvent, keys[action])); if (action) { event.preventDefault(); event.stopPropagation(); commands.current?.[action](); } } }}
-    onCopy={event => { if ((event.target as Element).closest('input,textarea,[contenteditable="true"]')) return; if (!commands.current?.canCopy || window.getSelection()?.toString()) return; const value = commands.current.copy(); if (value) { event.preventDefault(); event.clipboardData.setData('text/plain', value.text); event.clipboardData.setData('application/x-lazulite-lyric', commands.current.clipboardToken()); } }}
-    onCut={event => { if ((event.target as Element).closest('input,textarea,[contenteditable="true"]')) return; if (!commands.current?.canCopy || window.getSelection()?.toString()) return; const value = commands.current.cut(); if (value) { event.preventDefault(); event.clipboardData.setData('text/plain', value.text); event.clipboardData.setData('application/x-lazulite-lyric', commands.current.clipboardToken()); } }}
-    onPaste={event => { if ((event.target as Element).closest('input,textarea,[contenteditable="true"]')) return; event.preventDefault(); commands.current?.paste(event.clipboardData.getData('application/x-lazulite-lyric') === commands.current.clipboardToken() ? undefined : event.clipboardData.getData('text/plain')); }}>
-    {drag?.candidate.error && createPortal(<p role="alert" className={styles.dragError} style={{left:Math.max(8,Math.min(drag.current+12,window.innerWidth-328)),top:Math.min((drag.pointerY??drag.y)+12,window.innerHeight-60)}}>{typeof drag.candidate.error==='string'?drag.candidate.error:formatMessage(drag.candidate.error)}</p>,window.document.body)}
-    {menu && !locked && <ContextMenu target={menu.target} x={menu.x} y={menu.y} title={t('timeline.menu')} close={closeMenu} actions={[
-      { label: t('common.copy'), disabled: !commands.current?.canCopy, run: () => { commands.current?.copy(); } },
-      { label: t('common.cut'), disabled: !commands.current?.canCopy, run: () => { commands.current?.cut(); } },
-      { label: t('common.paste'), disabled: !commands.current?.canPaste, run: () => commands.current?.paste() },
-      { label:t('timeline.clearTimes'), disabled:!selectionTargets(document,selection).length, run:()=>{try{apply({type:'replace-document',document:clearTimelineTimes(document,selectionTargets(document,selection),editing)});requestFocus(selection,'timeline');}catch(cause){onError(errorMessage(cause));}} },
-      { danger:true, label: t('timeline.deleteSelected'), disabled: !selection?.ids.length, run: () => commands.current?.remove() },
-    ]} />}
-    {visible.karaoke && <KaraokeTrack durationMs={durationMs} startMs={startMs} endMs={endMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapToleranceMs={snapToleranceMs} anchors={karaokeAnchors} onError={onError}/>}
-    {visible.line && row('lines', overview.filter(item => !editing || lineLayout.lanes.has(item.id)).map(item => {
+  const trackSlots: LyricTrackSlots = {
+karaoke: (visible.karaoke && <KaraokeTrack durationMs={durationMs} startMs={startMs} endMs={endMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapToleranceMs={snapToleranceMs} anchors={karaokeAnchors} onError={onError}/>),
+line: (visible.line && row('lines', overview.filter(item => !editing || lineLayout.lanes.has(item.id)).map(item => {
       const number = ordinalById.get(item.backgroundOf ?? item.id);
       const background = item.backgroundOf ? ` ${t('outline.background')}` : '';
       return bar({ kind: 'line', lineId: item.id }, t('timeline.lineLabel', { number, background }), item.beginMs!, item.endMs!, false, undefined, `L${number}${background}`);
-    }), [], lineLayout.laneCount,t('edit.lineUnit'),'line')}
-    <div ref={scrollRef} className={styles.expandedTracks} style={!expandedLines.length ? { display: 'none' } : undefined}><div style={expandedLines.length > 20 ? { height: virtual.getTotalSize(), position: 'relative' } : undefined}>
+    }), [], lineLayout.laneCount,t('edit.lineUnit'),'line')),
+expanded: (visible.expanded !== false && (<div ref={scrollRef} className={styles.expandedTracks} style={!expandedLines.length ? { display: 'none' } : undefined}><div style={expandedLines.length > 20 ? { height: virtual.getTotalSize(), position: 'relative' } : undefined}>
     {(expandedLines.length > 20 ? virtual.getVirtualItems() : expandedLines.map((line, index) => ({ index, key: line.id, start: 0 }))).map(virtualRow => {
       const item = displayedById.get(expandedLines[virtualRow.index].id)!;
       const label = `L${ordinalById.get(item.backgroundOf ?? item.id)}${item.backgroundOf ? ` ${t('outline.background')}` : ''}`;
@@ -503,9 +492,24 @@ export function TimelineTracks({ playbackFrame, follow = false, locked, document
         </div>))}
       </section>;
     })}
-    </div></div>
-    {visible.gap && line && row('gaps', gaps.map(({ leftTarget: left, rightTarget: right, beginMs, endMs, overlap }) => <button data-role="secondary" disabled={locked} key={`${targetId(left)}:${targetId(right)}`} className={`${styles.gapBar} ${overlap ? styles.overlap : ''}`} style={{ left: pct(beginMs), width: `${Math.max(1, (endMs - beginMs) / spanMs * 100)}%` }} title={overlap ? t('timeline.removeOverlap') : t('timeline.closeGap')} onClick={() => closeGap(left, right)}>{overlap ? t('timeline.overlap') : t('timeline.gap')}</button>),[],1,t('timeline.gap'))}
-    {visible.staging !== false && <TimelineStaging clearPreview={drag?.clear} onDragTarget={setStagingTarget} document={document} startMs={startMs} endMs={endMs} durationMs={durationMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapToleranceMs={snapToleranceMs} anchors={externalAnchors} locked={locked} visible={visible} host={tracksRef} apply={apply} onLocate={onLocate} onError={onError}/>}
+    </div></div>)),
+gap: (visible.gap && line && row('gaps', gaps.map(({ leftTarget: left, rightTarget: right, beginMs, endMs, overlap }) => <button data-role="secondary" disabled={locked} key={`${targetId(left)}:${targetId(right)}`} className={`${styles.gapBar} ${overlap ? styles.overlap : ''}`} style={{ left: pct(beginMs), width: `${Math.max(1, (endMs - beginMs) / spanMs * 100)}%` }} title={overlap ? t('timeline.removeOverlap') : t('timeline.closeGap')} onClick={() => closeGap(left, right)}>{overlap ? t('timeline.overlap') : t('timeline.gap')}</button>),[],1,t('timeline.gap'))),
+staging: (visible.staging !== false && <TimelineStaging clearPreview={drag?.clear} onDragTarget={setStagingTarget} document={document} startMs={startMs} endMs={endMs} durationMs={durationMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapToleranceMs={snapToleranceMs} anchors={externalAnchors} locked={locked} visible={visible} host={tracksRef} apply={apply} onLocate={onLocate} onError={onError}/>)
+  };
+  return <div ref={tracksRef} className={renderTracks ? styles.plotArea : styles.tracks} data-timeline-plot-area={renderTracks ? true : undefined} data-editable-timeline aria-label={t('timeline.editable')} tabIndex={-1} onFocusCapture={event => { if (!(event.target as Element).closest('[data-acoustic-track]')) area.current = 'timeline'; }}
+    onKeyDown={event => { if (!(event.target as Element).closest('[data-acoustic-track]') && !event.defaultPrevented && !event.repeat && !event.nativeEvent.isComposing && !shortcutInput(event.target,event.code) && !locked && !dragRef.current) { const action = (['merge', 'split', 'remove'] as const).find(action => matchesBinding(event.nativeEvent, keys[action])); if (action) { event.preventDefault(); event.stopPropagation(); commands.current?.[action](); } } }}
+    onCopy={event => { if ((event.target as Element).closest('[data-acoustic-track]')) return; if ((event.target as Element).closest('input,textarea,[contenteditable="true"]')) return; if (!commands.current?.canCopy || window.getSelection()?.toString()) return; const value = commands.current.copy(); if (value) { event.preventDefault(); event.clipboardData.setData('text/plain', value.text); event.clipboardData.setData('application/x-lazulite-lyric', commands.current.clipboardToken()); } }}
+    onCut={event => { if ((event.target as Element).closest('[data-acoustic-track]')) return; if ((event.target as Element).closest('input,textarea,[contenteditable="true"]')) return; if (!commands.current?.canCopy || window.getSelection()?.toString()) return; const value = commands.current.cut(); if (value) { event.preventDefault(); event.clipboardData.setData('text/plain', value.text); event.clipboardData.setData('application/x-lazulite-lyric', commands.current.clipboardToken()); } }}
+    onPaste={event => { if ((event.target as Element).closest('[data-acoustic-track]')) return; if ((event.target as Element).closest('input,textarea,[contenteditable="true"]')) return; event.preventDefault(); commands.current?.paste(event.clipboardData.getData('application/x-lazulite-lyric') === commands.current.clipboardToken() ? undefined : event.clipboardData.getData('text/plain')); }}>
+    {drag?.candidate.error && createPortal(<p role="alert" className={styles.dragError} style={{left:Math.max(8,Math.min(drag.current+12,window.innerWidth-328)),top:Math.min((drag.pointerY??drag.y)+12,window.innerHeight-60)}}>{typeof drag.candidate.error==='string'?drag.candidate.error:formatMessage(drag.candidate.error)}</p>,window.document.body)}
+    {menu && !locked && <ContextMenu target={menu.target} x={menu.x} y={menu.y} title={t('timeline.menu')} close={closeMenu} actions={[
+      { label: t('common.copy'), disabled: !commands.current?.canCopy, run: () => { commands.current?.copy(); } },
+      { label: t('common.cut'), disabled: !commands.current?.canCopy, run: () => { commands.current?.cut(); } },
+      { label: t('common.paste'), disabled: !commands.current?.canPaste, run: () => commands.current?.paste() },
+      { label:t('timeline.clearTimes'), disabled:!selectionTargets(document,selection).length, run:()=>{try{apply({type:'replace-document',document:clearTimelineTimes(document,selectionTargets(document,selection),editing)});requestFocus(selection,'timeline');}catch(cause){onError(errorMessage(cause));}} },
+      { danger:true, label: t('timeline.deleteSelected'), disabled: !selection?.ids.length, run: () => commands.current?.remove() },
+    ]} />}
+    {renderTracks ? renderTracks(trackSlots) : Object.values(trackSlots)}
   </div>;
 }
 

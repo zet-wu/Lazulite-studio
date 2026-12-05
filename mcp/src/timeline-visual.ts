@@ -1,3 +1,4 @@
+import {midiToNoteName} from '../../frontend/src/domain/pitch';
 import { deflateSync } from 'node:zlib';
 import { computeSpectrogram, SPECTRUM_WIDTH, SPECTRUM_HEIGHT } from '../../frontend/src/domain/spectrogram';
 import { visibleEnergy, type EnergyWindow } from '../../frontend/src/domain/energy-window';
@@ -13,7 +14,7 @@ import { StudioHttpError } from './client';
 export const VISUAL_PLOT_WIDTH = 792;
 const WIDTH = 840, LEFT = 40, RIGHT = LEFT + VISUAL_PLOT_WIDTH;
 const ENERGY_HEIGHT = 48, ENERGY_GAP = 2;
-const NOTE_HEIGHT = 54;
+const NOTE_HEIGHT = 20;
 const invalidAudio = (message: string): never => { throw new StudioHttpError(422, {code:'invalid_audio',message,retryable:false}); };
 
 /** The excerpt boundary accepts only the backend's 16 kHz mono 16-bit PCM WAV. */
@@ -75,6 +76,9 @@ const GLYPHS:Record<string,string[]>={
  'D':['11110','10001','10001','10001','10001','10001','11110'],
  'E':['11111','10000','10000','11110','10000','10000','11111'],
  'F':['11111','10000','10000','11110','10000','10000','10000'],
+ 'G':['01110','10001','10000','10111','10001','10001','01110'],
+ '#':['01010','01010','11111','01010','11111','01010','01010'],
+ '-':['00000','00000','00000','11111','00000','00000','00000'],
  'I':['01110','00100','00100','00100','00100','00100','01110'],
  'L':['10000','10000','10000','10000','10000','10000','11111'],
  'M':['10001','11011','10101','10101','10001','10001','10001'],
@@ -194,14 +198,25 @@ function drawSpectrogramAndRuler(
 type PitchNote = components['schemas']['PitchNote'];
 
 function drawNotes(canvas: Canvas, notes: readonly PitchNote[], top: number) {
-  const pitches = notes.map(note => note.pitch);
-  const lower = Math.min(...pitches) - 1, upper = Math.max(...pitches) + 1;
   canvas.rect(LEFT, top, RIGHT - LEFT, NOTE_HEIGHT, ENERGY_BG);
-  canvas.label('NOTE', 3, top + 24, ENERGY_LINE);
-  for (const note of notes) {
-    const y = top + 4 + (upper - note.pitch) / (upper - lower) * (NOTE_HEIGHT - 12);
-    canvas.block(note.onset_ms, note.offset_ms, y, 4, ENERGY_LINE);
-  }
+  canvas.label('NOTE', 3, top + 6, ENERGY_LINE);
+  notes.forEach((note,index) => {
+    const color: Color = index % 2 ? [16,76,72] : [14,61,58];
+    const block = canvas.block(note.onset_ms, note.offset_ms, top, NOTE_HEIGHT, color);
+    canvas.line(block.x,top,block.x,top+NOTE_HEIGHT-1,ENERGY_LINE);
+    const text = midiToNoteName(Math.round(note.pitch));
+    if (block.right-block.x >= text.length*6+3) canvas.label(text,block.x+2,top+6,INK);
+  });
+}
+function drawNoteTicks(canvas: Canvas, notes: readonly PitchNote[], top: number) {
+  notes.forEach((note,index) => {
+    const times=[note.onset_ms];
+    if (!notes[index+1] || note.offset_ms < notes[index+1].onset_ms) times.push(note.offset_ms);
+    times.forEach(time=>{
+      const x=canvas.xAt(time);
+      if (x>=LEFT && x<RIGHT) canvas.line(x,top,x,top+18,[52,108,102]);
+    });
+  });
 }
 
 export function renderTimelineVisual(bytes:Buffer,doc:ProjectDocument,range:[number,number],energy?:EnergyWindow|null,
@@ -209,7 +224,7 @@ export function renderTimelineVisual(bytes:Buffer,doc:ProjectDocument,range:[num
   const pcm=excerptPcm(bytes),[start,end]=range;
   const energyView=energy?visibleEnergy(energy,start,end):null;
   const noteTop=energyView?28+ENERGY_HEIGHT+ENERGY_GAP:28;
-  const specTop=noteTop + (reference.notes ? NOTE_HEIGHT + ENERGY_GAP : 0);
+  const specTop=noteTop + (reference.notes?.length ? NOTE_HEIGHT + ENERGY_GAP : 0);
   const specBottom=specTop+168;
   const height=specBottom+84;
   const visible=(begin:number|null,finish:number|null)=>begin!==null&&finish!==null&&finish>start&&begin<end;
@@ -225,8 +240,9 @@ export function renderTimelineVisual(bytes:Buffer,doc:ProjectDocument,range:[num
   const segments=doc.acoustics.segments.filter(s=>visible(s.beginMs,s.endMs)).map(s=>({segment_id:s.id,begin_ms:s.beginMs,end_ms:s.endMs}));
   const canvas=createCanvas(height,range);
   if(energyView)drawEnergyTrack(canvas,energyView,28,ENERGY_HEIGHT);
-  if (reference.notes) drawNotes(canvas, reference.notes, noteTop);
+  if (reference.notes?.length) drawNotes(canvas, reference.notes, noteTop);
   drawSpectrogramAndRuler(canvas,pcm,segments,range,specTop,specBottom,28);
+  if (reference.notes?.length) drawNoteTicks(canvas,reference.notes,specTop);
   lines.forEach(line=>{const b=canvas.block(line.begin_ms,line.end_ms,specBottom+1+(line.index%2)*8,8,UNIT_COLORS[(line.index-1)%4]);const text=`L${line.index}`;if(b.right-b.x>=text.length*6)canvas.label(text,b.x+2,specBottom+1+(line.index%2)*8);});
   units.forEach(unit=>{
     const y=specBottom+19+(unit.index%2)*23,b=canvas.block(unit.begin_ms,unit.end_ms,y,21,UNIT_COLORS[(unit.index-1)%4]);
@@ -277,11 +293,12 @@ export function renderComparisonVisual(
   savedDoc:ProjectDocument,
   candidates:ComparisonCandidateInput[],
   range:[number,number],
-  options:{energy?:EnergyWindow|null;divergenceThresholdMs:number},
+  options:{energy?:EnergyWindow|null;divergenceThresholdMs:number;notes?:readonly PitchNote[]},
 ) {
   const pcm=excerptPcm(bytes),[start,end]=range;
   const energyView=options.energy?visibleEnergy(options.energy,start,end):null;
-  const specTop=energyView?28+ENERGY_HEIGHT+ENERGY_GAP:28;
+  const noteTop=energyView?28+ENERGY_HEIGHT+ENERGY_GAP:28;
+  const specTop=noteTop+(options.notes?.length?NOTE_HEIGHT+ENERGY_GAP:0);
   const specHeight=152,specBottom=specTop+specHeight;
   const lineTop=specBottom+2,trackHeight=38,trackGap=4,diffHeight=14;
   const tracksTop=lineTop+18;
@@ -366,7 +383,9 @@ export function renderComparisonVisual(
   const segments=savedDoc.acoustics.segments.filter(s=>visible(s.beginMs,s.endMs)).map(s=>({segment_id:s.id,begin_ms:s.beginMs,end_ms:s.endMs}));
   const canvas=createCanvas(height,range);
   if(energyView)drawEnergyTrack(canvas,energyView,28,ENERGY_HEIGHT);
+  if (options.notes?.length) drawNotes(canvas,options.notes,noteTop);
   drawSpectrogramAndRuler(canvas,pcm,segments,range,specTop,specBottom,28);
+  if (options.notes?.length) drawNoteTicks(canvas,options.notes,specTop);
 
   lines.forEach(line=>{
     const b=canvas.block(line.begin_ms,line.end_ms,lineTop+(line.index%2)*8,8,UNIT_COLORS[(line.index-1)%4]);

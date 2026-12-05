@@ -17,7 +17,7 @@ test('automatic mora segmentation uses keyboard controls, applies once and suppo
   await page.screenshot({ path: testInfo.outputPath('mora-light.png') });
   await cjk.uncheck(); await expect(mora).toBeDisabled();
   await cjk.check(); await expect(mora).toBeEnabled();
-  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; document.documentElement.classList.add('dark'); });
   await mora.focus();
   await page.screenshot({ path: testInfo.outputPath('mora-dark.png') });
   await dialog.getByRole('button', { name: '应用', exact: true }).click();

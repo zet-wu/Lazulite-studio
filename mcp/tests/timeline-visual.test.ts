@@ -3,7 +3,7 @@ import { inflateSync } from 'node:zlib';
 import { createProjectDocument } from '../../frontend/src/domain/project-document';
 import { createLine, createWord } from '../../frontend/src/domain/lyric-document';
 import { createToolRegistry } from '../src/mcp-server';
-import { excerptPcm } from '../src/timeline-visual';
+import { excerptPcm, renderTimelineVisual } from '../src/timeline-visual';
 import type { McpToolPayload } from '../src/tools/registry';
 import { projectFixture } from './project-fixture';
 
@@ -76,13 +76,13 @@ it('combines a saved grid and cached notes with a reading-gap finding', async ()
  }, studio) as McpToolPayload;
  const [text, image] = result.content as [{type:'text';text:string}, {type:'image';data:string}];
  expect(JSON.parse(text.text)).toMatchObject({
-  image_size: [840, 386],
+  image_size: [840, 352],
   beat_grid: {bpm:142.01,gridOffsetMs:197.5,subdivision:'1/8'},
   pitch: {included:true,job_id:'pitch-job',model_id:'GAME-1.0-small'},
   game_notes: [{onset_ms:1200,offset_ms:1600,pitch:64.75}],
   game_note_spans_gap: [{line_id:'l',left_unit_id:'r1',right_unit_id:'r2',begin_ms:1400,end_ms:1480}],
  });
- expect(decodePngPixels(Buffer.from(image.data,'base64')).height).toBe(386);
+ expect(decodePngPixels(Buffer.from(image.data,'base64')).height).toBe(352);
  const query = studio.urls.find(url => url.pathname.endsWith('/pitch'))!.searchParams;
  expect(Object.fromEntries(query)).toEqual({asset_id:'asset',vocal_result_id:'selected',start_ms:'1000',end_ms:'2000'});
  expect(studio.writes()).toBe(0);
@@ -327,4 +327,23 @@ it('brackets fractional decoded excerpt bounds into integer energy queries while
   expect(url.searchParams.get('start_ms')).toBe('1000');
   expect(url.searchParams.get('end_ms')).toBe('2000');
  }
+});
+
+it('uses a single note lane, leaves empty notes height-free, and draws spectrogram onset ticks',()=>{
+ const doc=createProjectDocument();
+ const plain=renderTimelineVisual(wav(),doc,[0,1000]);
+ expect(renderTimelineVisual(wav(),doc,[0,1000],null,{notes:[]}).image_size).toEqual(plain.image_size);
+ const notes=[{onset_ms:100,offset_ms:300,pitch:68},{onset_ms:400,offset_ms:600,pitch:7}];
+ const rendered=renderTimelineVisual(wav(),doc,[0,1000],null,{notes});
+ expect(rendered.image_size[1]-plain.image_size[1]).toBe(22);
+ const {width,pixels}=decodePngPixels(rendered.png);
+ const rgb=(x:number,y:number)=>[...pixels.subarray(y*(width*3+1)+1+x*3,y*(width*3+1)+1+x*3+3)];
+ expect(rgb(119,51)).not.toEqual(rgb(118,51));
+});
+it('comparison visual optionally fetches cached pitch without changing candidates',async()=>{
+ const f=fixture(wav(),{jobs:{candidate:alignmentJob('candidate')}});
+ const result=await createToolRegistry().call('compare_alignment_results',{project_id:'p',job_ids:['candidate'],start_ms:1000,end_ms:2000,include_game_notes:true},f) as McpToolPayload;
+ const meta=JSON.parse((result.content[0] as {text:string}).text);
+ expect(meta.pitch.included).toBe(true);expect(meta.game_notes[0].pitch).toBe(64.75);
+ expect(f.writes()).toBe(0);
 });

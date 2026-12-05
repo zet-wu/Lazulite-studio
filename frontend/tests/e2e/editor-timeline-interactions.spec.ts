@@ -1,3 +1,4 @@
+import {setTimelineLayer} from '../fixtures/timeline-setup';
 import { importLyrics } from '../fixtures/import-lyrics';
 import { expect, test } from '@playwright/test';
 import { listText, overlapTtml, performanceTtml, timelineTtml } from '../fixtures/large-document';
@@ -210,16 +211,16 @@ test('limits PCM concurrency and stops requests on hide', async ({ page }) => {
   });
   await page.goto('/projects/sample-project/edit');
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '放大波形' }).click();
-  const toggle = page.getByLabel('时间轴图层').getByRole('button', { name: '声谱图', exact: true });
-  await toggle.click();
+  const toggle = () => setTimelineLayer(page,'声谱图');
+  await toggle();
   await expect.poll(() => page.locator('[data-spectrum-ready]').getAttribute('data-spectrum-ready')).toBe('4');
   expect(await page.evaluate(() => (window as unknown as { pcmCounters: { peak: number } }).pcmCounters.peak)).toBeLessThanOrEqual(2);
-  await toggle.click();
+  await toggle();
   const before = requests;
   await page.getByRole('button', { name: '后移窗口' }).click();
   await page.waitForTimeout(300);
   expect(requests).toBe(before);
-  await toggle.click();
+  await toggle();
   await expect(page.locator('[data-spectrum-ready]')).toBeVisible();
 });
 

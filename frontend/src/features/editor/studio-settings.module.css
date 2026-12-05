@@ -8,3 +8,16 @@
 .content > h2 { margin:0 0 8px; font-size:18px; }
 .content > h3 { margin:16px 0 0; font-size:14px; }
 @media (max-width:760px) { .layout { grid-template-columns:140px minmax(0,1fr); gap:16px; } }
+
+.trackHeading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.trackHeading h3 { margin:0; font-size:14px; }
+.trackCards { list-style:none; padding:0; margin:8px 0 0; display:grid; gap:6px; }
+.trackCard { border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--panel); padding:4px 8px; }
+.trackControls { display:flex; align-items:center; gap:6px; }
+.trackName { flex:1; font-size:12px; }
+.trackName small { margin-inline-start:8px; color:var(--muted); }
+.trackGrip { cursor:grab; }
+.trackControls > :last-child { width:auto; padding:0; }
+.trackControls > :last-child > span { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+.trackChildren { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:4px 0 4px 26px; font-size:11px; }
+.trackChildren label { display:flex; align-items:center; gap:4px; }

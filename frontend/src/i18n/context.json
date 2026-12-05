@@ -2733,12 +2733,6 @@
     "params": [],
     "parameterNotes": {}
   },
-  "task.retryCpu": {
-    "context": "task interface: task.retryCpu",
-    "source": "使用 CPU 重试",
-    "params": [],
-    "parameterNotes": {}
-  },
   "alignment.retry": {
     "context": "alignment interface: alignment.retry",
     "source": "重试自动对齐",
@@ -3193,7 +3187,7 @@
   },
   "task.deviceFailed": {
     "context": "task interface: task.deviceFailed",
-    "source": "计算设备运行失败，可使用 CPU 重试。诊断：{{diagnostic}}",
+    "source": "计算设备运行失败。诊断：{{diagnostic}}",
     "params": [
       "diagnostic"
     ],
@@ -11845,26 +11839,6 @@
     "context": "pitch models settings: pitch.models",
     "source": "音高与音符模型（GAME）"
   },
-  "pitch.directoryServer": {
-    "context": "pitch models settings: pitch.directoryServer",
-    "source": "模型目录由服务端环境变量 STUDIO_PITCH_MODELS_DIR 配置。"
-  },
-  "pitch.licenseNotice": {
-    "context": "pitch models settings: pitch.licenseNotice",
-    "source": "官方 GAME 权重采用 CC BY-NC-SA 4.0 许可（非商业、署名、相同方式共享），仅按需外部下载。"
-  },
-  "pitch.releaseLink": {
-    "context": "pitch models settings: pitch.releaseLink",
-    "source": "官方权重发布页"
-  },
-  "pitch.layoutHint": {
-    "context": "pitch models settings: pitch.layoutHint",
-    "source": "目录结构：<根目录>/GAME-1.0-small/{config.yaml,lang_map.json,model.pt}，medium / large 同理。"
-  },
-  "pitch.recommended": {
-    "context": "pitch models settings: pitch.recommended",
-    "source": "当前设备推荐"
-  },
   "pitch.modelMissing": {
     "context": "pitch models settings: pitch.modelMissing",
     "source": "未找到模型文件"
@@ -11874,52 +11848,36 @@
     "source": "音符"
   },
   "pitch.noAudio": {
-    "context": "pitch track: pitch.noAudio",
-    "source": "上传音频后可使用音符参考轨。"
+    "context": "Studio settings and audio timeline",
+    "source": "暂无音频",
+    "params": [],
+    "parameterNotes": {}
   },
   "pitch.noVocal": {
-    "context": "pitch track: pitch.noVocal",
-    "source": "当前源音频暂无可用人声结果，请先分离或上传人声。"
+    "context": "Studio settings and audio timeline",
+    "source": "暂无人声",
+    "params": [],
+    "parameterNotes": {}
   },
   "pitch.modelUnavailable": {
-    "context": "pitch track: pitch.modelUnavailable",
-    "source": "未检测到就绪的 GAME 模型，请在“设置 → 模型与设备”配置权重目录。"
+    "context": "Studio settings and audio timeline",
+    "source": "暂无就绪 GAME 模型",
+    "params": [],
+    "parameterNotes": {}
   },
   "pitch.loadingCache": {
     "context": "pitch track: pitch.loadingCache",
     "source": "正在读取音符缓存…"
   },
   "pitch.noCache": {
-    "context": "pitch track: pitch.noCache",
-    "source": "当前人声轨暂无音符缓存，点击“提取音符”开始分析。"
+    "context": "Studio settings and audio timeline",
+    "source": "暂无音符缓存",
+    "params": [],
+    "parameterNotes": {}
   },
   "pitch.emptyNotes": {
     "context": "pitch track: pitch.emptyNotes",
     "source": "当前人声轨未检测到音符。"
-  },
-  "pitch.sourceConflict": {
-    "context": "pitch track: pitch.sourceConflict",
-    "source": "源音频已改变，请重新加载项目。"
-  },
-  "pitch.projectBusy": {
-    "context": "pitch track: pitch.projectBusy",
-    "source": "项目有其他音频任务运行中，请在活动任务结束后重试。"
-  },
-  "pitch.stagePreparing": {
-    "context": "pitch track: pitch.stagePreparing",
-    "source": "正在准备音符分析…"
-  },
-  "pitch.stageLoading": {
-    "context": "pitch track: pitch.stageLoading",
-    "source": "正在加载 GAME 模型…"
-  },
-  "pitch.stageTranscribing": {
-    "context": "pitch track: pitch.stageTranscribing",
-    "source": "正在提取音符与音高…"
-  },
-  "pitch.cancelled": {
-    "context": "pitch track: pitch.cancelled",
-    "source": "音符分析已取消。"
   },
   "pitch.failed": {
     "context": "pitch track: pitch.failed",
@@ -11928,10 +11886,6 @@
   "pitch.analyze": {
     "context": "pitch track: pitch.analyze",
     "source": "提取音符"
-  },
-  "pitch.reanalyze": {
-    "context": "pitch track: pitch.reanalyze",
-    "source": "重新分析"
   },
   "pitch.modelSelect": {
     "context": "pitch track: pitch.modelSelect",
@@ -11949,13 +11903,6 @@
     "context": "pitch track: pitch.autoLanguage",
     "source": "不指定语言"
   },
-  "pitch.noteCount": {
-    "context": "pitch track: pitch.noteCount",
-    "source": "{{count}} 个音符",
-    "placeholders": [
-      "count"
-    ]
-  },
   "settings.gpuAcceleration": {
     "context": "Shared compute toggle",
     "source": "启用 GPU 加速",
@@ -11970,6 +11917,84 @@
     ],
     "parameterNotes": {
       "target": "Vocal or backing track"
+    }
+  },
+  "pitch.autoAnalyze": {
+    "context": "Studio settings and audio timeline",
+    "source": "自动分析音符",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.modelsResources": {
+    "context": "Studio settings and audio timeline",
+    "source": "模型与资源",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.computeAnalysis": {
+    "context": "Studio settings and audio timeline",
+    "source": "计算与分析",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.expandedTrack": {
+    "context": "Studio settings and audio timeline",
+    "source": "展开行",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.pitchView": {
+    "context": "Studio settings and audio timeline",
+    "source": "音符轨道视图",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.pitchCollapsed": {
+    "context": "Studio settings and audio timeline",
+    "source": "折叠（单轨音名）",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.pitchExpanded": {
+    "context": "Studio settings and audio timeline",
+    "source": "展开（音高卷帘）",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.trackOrderReset": {
+    "context": "Studio settings and audio timeline",
+    "source": "恢复默认",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "settings.moveTrackUp": {
+    "context": "Studio settings and audio timeline",
+    "source": "上移 {{track}}",
+    "params": [
+      "track"
+    ],
+    "parameterNotes": {
+      "track": "Track display name"
+    }
+  },
+  "settings.moveTrackDown": {
+    "context": "Studio settings and audio timeline",
+    "source": "下移 {{track}}",
+    "params": [
+      "track"
+    ],
+    "parameterNotes": {
+      "track": "Track display name"
+    }
+  },
+  "settings.reorderTrack": {
+    "context": "Studio settings and audio timeline",
+    "source": "重排 {{track}}",
+    "params": [
+      "track"
+    ],
+    "parameterNotes": {
+      "track": "Track display name"
     }
   }
 }

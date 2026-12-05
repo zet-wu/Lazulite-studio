@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { formatModelBytes, midiToNoteName, pitchNoteSnapAnchors, pitchRange } from '../src/domain/pitch';
+import { midiToNoteName, pitchNoteSnapAnchors, pitchRange } from '../src/domain/pitch';
 
 it('formats floating MIDI values into note names and cent offsets', () => {
   expect(midiToNoteName(60)).toBe('C4');
@@ -23,5 +23,4 @@ it('extracts snap anchors from pitch note boundaries within the viewport', () =>
   ];
   expect(pitchNoteSnapAnchors(notes, 800, 2000, false)).toEqual([]);
   expect(pitchNoteSnapAnchors(notes, 800, 2000, true)).toEqual([900, 1100, 1500]);
-  expect(formatModelBytes(46886125)).toBe('44.7 MB');
 });

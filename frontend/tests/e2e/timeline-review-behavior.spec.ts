@@ -87,7 +87,7 @@ test('height endpoints repaint without fetching PCM or rebuilding workers across
   await expect.poll(()=>page.locator('[data-spectrum-ready]').evaluate((node:HTMLElement)=>node.dataset.spectrumReady===node.dataset.spectrumWanted)).toBe(true);
   const baseline={workers,pcm};
   for(const height of [36,216]){
-   await preference(page,'studio:spectrum-height',String(height));const plot=page.getByLabel('声谱图',{exact:true});
+   await preference(page,'studio:spectrum-height',String(height));const plot=page.locator('canvas[aria-label="声谱图"]');
    await expect.poll(()=>plot.evaluate((canvas:HTMLCanvasElement)=>canvas.height)).toBe(Math.round(height*await page.evaluate(()=>devicePixelRatio)));
   }
   expect({workers,pcm}).toEqual(baseline);

@@ -121,3 +121,12 @@ def test_per_request_model_reuses_only_matching_results(tmp_path, monkeypatch):
             reply=client.post('/api/v1/projects/p/jobs/vocal',json={'params':{'asset_id':asset,'model_id':invalid}},headers={'origin':'http://studio'})
             assert reply.status_code==422
         assert client.get('/api/v1/settings').json()['values'].get('studio:vocal-model','demucs')=='demucs'
+
+
+def test_bs_karaoke_dispatch_accepts_mps(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from server.vocal_models import separator_for
+    monkeypatch.setitem(sys.modules,'lazulite.audio.bs_karaoke',SimpleNamespace(
+        BSKaraokeConfig=lambda **config:config,BSKaraokeSeparator=lambda config:config))
+    assert separator_for({'type':'bs-karaoke','files':[],'config':{}},'mps')['device']=='mps'

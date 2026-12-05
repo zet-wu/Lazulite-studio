@@ -46,6 +46,13 @@ export function beatLinesInRange(grid: BeatGrid, startMs: number, endMs: number,
   return lines;
 }
 
+export function visibleBeatLines(grid: BeatGrid, startMs:number, endMs:number, pxPerMs:number): BeatLine[] {
+  const {stepMs,division}=beatSubdivision(grid);
+  if (stepMs*division*pxPerMs < 4) return [];
+  const showMinor=stepMs*pxPerMs >= 6;
+  return beatLinesInRange(showMinor?grid:{...grid,subdivision:'1/4'},startMs,endMs,600);
+}
+
 export function beatSnapAnchors(grid: BeatGrid | undefined, startMs: number, endMs: number, enabled = true): number[] {
   if (!enabled || !grid) return [];
   return beatLinesInRange(grid, startMs, endMs, 4000).map((line) => Math.round(line.timeMs));

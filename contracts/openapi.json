@@ -591,7 +591,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "For kind=alignment, params follows AlignmentInput. For kind=pitch, params follows PitchInput. Pitch binds to the source asset and vocal result."
+        "description": "For kind=alignment, params follows AlignmentInput. For kind=vocal, params follows VocalInput; auto_analyze_pitch defaults to false and queues independent serial pitch tasks only after successful separation or upload. For kind=pitch, params follows PitchInput and binds to current source audio and each selected vocal result; a batch returns its first Job and all children are available in the job list."
       }
     },
     "/jobs/{jobId}": {
@@ -6312,6 +6312,73 @@
             "items": {
               "type": "string"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "VocalInput": {
+        "type": "object",
+        "required": [
+          "asset_id"
+        ],
+        "properties": {
+          "asset_id": {
+            "type": "string"
+          },
+          "auto_analyze_pitch": {
+            "type": "boolean",
+            "default": false
+          },
+          "model_id": {
+            "type": "string",
+            "enum": [
+              "demucs",
+              "bs-karaoke"
+            ]
+          },
+          "upload_id": {
+            "type": "string"
+          },
+          "offset_ms": {
+            "type": "number"
+          },
+          "retry_analysis_id": {
+            "type": "string"
+          },
+          "track_role": {
+            "type": "string",
+            "enum": [
+              "vocal",
+              "backing"
+            ]
+          },
+          "force_separation": {
+            "type": "boolean"
+          },
+          "extract_backing": {
+            "type": "boolean"
+          },
+          "backing_lead_model": {
+            "type": "string",
+            "enum": [
+              "demucs",
+              "bs-karaoke"
+            ]
+          },
+          "backing_vocal_model": {
+            "type": "string",
+            "enum": [
+              "demucs",
+              "bs-karaoke"
+            ]
+          },
+          "backing_stft_mid": {
+            "type": "boolean"
+          },
+          "backing_mid_weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3
           }
         },
         "additionalProperties": false

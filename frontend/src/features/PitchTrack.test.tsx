@@ -1,12 +1,13 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {cleanup, render, screen, waitFor} from '@testing-library/react';
-import {afterEach, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {ApiError} from '../adapters/http/client';
 import {pitchApi} from '../adapters/http/pitch';
 import {usePitchTrack, EMPTY_NOTES} from './usePitchTrack';
 import {PitchTrack} from './PitchTrack';
 
-afterEach(()=>{cleanup();vi.restoreAllMocks();});
+beforeEach(()=>vi.stubGlobal('ResizeObserver',class {observe(){} unobserve(){} disconnect(){}}));
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 function Connected({view='collapsed'}:{view?:'collapsed'|'expanded'}) {
  const track=usePitchTrack('p','a','v');
  return <PitchTrack assetId="a" vocalResultId="v" startMs={0} endMs={4000} track={track} view={view}/>;

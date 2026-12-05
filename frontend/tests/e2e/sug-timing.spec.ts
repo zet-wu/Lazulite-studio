@@ -18,7 +18,7 @@ test('SUG carries shared starts, closes stops on release and switches style with
  await stops.first().click();await expect(stops.first()).toHaveAttribute('aria-pressed','true');
  await page.getByRole('button',{name:'撤销',exact:true}).click();await expect(stops.first()).toHaveAttribute('aria-pressed','false');
  await stops.first().click({button:'right'});await expect(stops.first()).toHaveAttribute('aria-pressed','true');
- for(const theme of ['light','dark']){await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);await page.screenshot({path:info.outputPath(`sug-${theme}.png`)});}
+ for(const theme of ['light','dark']){await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);await page.screenshot({path:info.outputPath(`sug-${theme}.png`)});}
  await page.locator('[data-settings-button]').click();await page.getByRole('dialog').getByRole('button',{name:'编辑',exact:true}).click();
  const select=page.getByLabel('打轴风格',{exact:true});await select.selectOption('amll');await page.keyboard.press('Escape');
  await expect(page.locator('main [data-sync-marker="stop"]')).toHaveCount(0);

@@ -165,3 +165,35 @@ def test_pitch_batch_serializes_tracks_and_retains_idempotent_intent(tmp_path, c
         assert calls==[rid,'backing']
         assert client.post('/api/v1/projects/p/jobs/pitch',json={'params':params},headers=headers).json()['id']==first
         assert len([job for job in client.get('/api/v1/projects/p/jobs').json()['items'] if job['kind']=='pitch'])==2
+
+
+def test_pitch_directory_uses_portable_settings_boundary(tmp_path):
+    from server.pitch_models import PitchModels
+    from server.runtime_settings import RuntimeSettings
+    settings=RuntimeSettings(tmp_path/'settings.json')
+    models=PitchModels(settings,tmp_path)
+    default=tmp_path/'pitch-models';default.mkdir()
+    custom=tmp_path/'external';custom.mkdir()
+    models.apply(str(custom));assert models.directory()==custom
+    models.apply(None);assert models.directory()==default
+    assert 'pitch.models_dir' not in settings.read()['values']
+    with pytest.raises(ValueError): models.apply('relative')
+
+
+def test_backing_separation_enqueues_both_tracks_after_vocal_success(tmp_path,catalog,monkeypatch):
+    monkeypatch.setattr('server.vocal_models.VocalModels.capture', lambda self,kind=None:{'type':kind or 'demucs','name':kind or 'demucs','config':{},'files':[]})
+    calls=[]
+    def calculate(_worker,request,emit,cancelled):
+        calls.append(request['vocal_result_id']);return {'notes':[]}
+    monkeypatch.setattr('server.pitch.WorkerProcess.run',calculate)
+    client,_=setup(tmp_path)
+    with client:
+        response=client.post('/api/v1/projects/p/jobs/vocal',json={'params':{'asset_id':'p','extract_backing':True,'auto_analyze_pitch':True}},headers=HEADERS)
+        assert response.status_code==202,response.text
+        jid=response.json()['id'];assert wait(client,jid)['status']=='succeeded'
+        result=client.get('/api/v1/jobs/'+jid+'/result').json()
+        deadline=time.monotonic()+3
+        while len(calls)<2 and time.monotonic()<deadline:time.sleep(.01)
+        assert calls==[result['analysis_id'],result['backing_analysis_id']]
+        jobs=client.get('/api/v1/projects/p/jobs').json()['items']
+        assert all(wait(client,job['id'])['status']=='succeeded' for job in jobs)

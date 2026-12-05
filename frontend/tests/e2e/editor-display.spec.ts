@@ -55,14 +55,14 @@ test('model cards support keyboard selection and persistence',async({page})=>{
   await page.goto('/projects/sample-project/edit');
   await page.locator('[data-settings-button]').click();
   const dialog=page.getByRole('dialog',{name:'设置',exact:true});
-  await dialog.getByRole('button',{name:'模型与计算',exact:true}).click();
+  await dialog.getByRole('button',{name:'模型与资源',exact:true}).click();
   const group=dialog.getByRole('radiogroup',{name:'人声分离模型管理'});
   const demucs=group.getByRole('radio',{name:/Demucs/}),bs=group.getByRole('radio',{name:/BS Karaoke/});
   await expect(demucs).toHaveAttribute('aria-checked','true');
   await demucs.focus();await page.keyboard.press('ArrowRight');
   await expect(bs).toBeFocused();await expect(bs).toHaveAttribute('aria-checked','true');
   await page.keyboard.press('Escape');await page.locator('[data-settings-button]').click();
-  await dialog.getByRole('button',{name:'模型与计算',exact:true}).click();
+  await dialog.getByRole('button',{name:'模型与资源',exact:true}).click();
   await expect(bs).toHaveAttribute('aria-checked','true');
 });
 
@@ -72,7 +72,7 @@ test('model selection rolls back after failed save',async({page})=>{
   await page.evaluate(async()=>{const path='/src/adapters/preferences.ts';const adapter=await import(path);await adapter.loadPreferences();});
   await page.locator('[data-settings-button]').click();
   const dialog=page.getByRole('dialog',{name:'设置',exact:true});
-  await dialog.getByRole('button',{name:'模型与计算',exact:true}).click();
+  await dialog.getByRole('button',{name:'模型与资源',exact:true}).click();
   await dialog.getByRole('radio',{name:/BS Karaoke/}).click();
   await expect(dialog.getByRole('radio',{name:/Demucs/})).toHaveAttribute('aria-checked','true');
   await expect(dialog.getByRole('alert').first()).toBeVisible();
@@ -103,7 +103,7 @@ test('unavailable vocal model shows its reason and cannot be selected',async({pa
   await page.goto('/projects/sample-project/edit?scenario=missing-vocal-model');
   await page.locator('[data-settings-button]').click();
   const dialog=page.getByRole('dialog',{name:'设置',exact:true});
-  await dialog.getByRole('button',{name:'模型与计算',exact:true}).click();
+  await dialog.getByRole('button',{name:'模型与资源',exact:true}).click();
   await expect(dialog.getByRole('radio',{name:/BS Karaoke/})).toBeDisabled();
   await expect(dialog.getByRole('radio',{name:/BS Karaoke/})).toContainText('Missing weights');
 });

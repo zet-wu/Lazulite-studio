@@ -14,7 +14,8 @@ import { SettingsPanel } from './editor/SettingsDialog';
 export function PitchModels() {
   const { t } = useTranslation();
   const cache = useQueryClient();
-  const [selected, select] = usePreference('studio:pitch-model', 'auto');
+  const [preference, select] = usePreference('studio:pitch-model', 'auto');
+  const selected = ['small','medium','large'].includes(preference) ? `GAME-1.0-${preference}` : preference;
   const directoryId = useId();
   const [catalog, setCatalog] = useState<PitchModelsCatalog | null>(null);
   const [draft, setDraft] = useState('');

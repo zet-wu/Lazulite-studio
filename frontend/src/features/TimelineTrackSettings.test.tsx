@@ -1,0 +1,23 @@
+import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import {afterEach,expect,it} from 'vitest';
+import {TimelineTrackSettings} from './TimelineTrackSettings';
+import {preferences} from '../adapters/preferences';
+afterEach(()=>{cleanup();localStorage.clear();});
+it('persists button and keyboard ordering, supports drop, and restores defaults',()=>{
+ const {container,unmount}=render(<TimelineTrackSettings/>);
+ const order=()=>[...container.querySelectorAll('[data-track-id]')].map(node=>node.getAttribute('data-track-id'));
+ expect(order().slice(0,3)).toEqual(['wave','energy','segments']);
+ fireEvent.click(screen.getByRole('button',{name:'上移 能量'}));
+ expect(order().slice(0,3)).toEqual(['energy','wave','segments']);
+ const grip=screen.getByRole('button',{name:'重排 能量'});grip.focus();fireEvent.keyDown(grip,{key:'ArrowDown'});
+ expect(order()[0]).toBe('wave');expect(grip).toHaveFocus();
+ const transfer={effectAllowed:'',dropEffect:'',setData:()=>{}};
+ fireEvent.dragStart(screen.getByRole('button',{name:'重排 音符'}),{dataTransfer:transfer});
+ fireEvent.drop(container.querySelector('[data-track-id="wave"]')!,{dataTransfer:transfer});
+ expect(order()[0]).toBe('pitch');
+ expect(JSON.parse(preferences.getItem('studio:timeline-track-order')!)[0]).toBe('pitch');
+ unmount();const next=render(<TimelineTrackSettings/>);
+ expect(next.container.querySelector('[data-track-id]')).toHaveAttribute('data-track-id','pitch');
+ fireEvent.click(screen.getByRole('button',{name:'恢复默认'}));
+ expect(next.container.querySelector('[data-track-id]')).toHaveAttribute('data-track-id','wave');
+});

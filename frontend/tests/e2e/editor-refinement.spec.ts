@@ -14,7 +14,7 @@ for(const display of ['advanced','simple','sync','karaoke'])test(`inline reading
  const words=page.locator('main [data-word-id]');
  await words.first().click({position:{x:2,y:2}});await words.last().click({position:{x:2,y:2},modifiers:['Shift']});await page.keyboard.press('r');
  const input=page.getByRole('textbox',{name:'请输入新词正文',exact:true});await expect(input).toBeFocused();await expect(words).toHaveCount(1);
- for(const theme of ['light','dark']){await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);await page.screenshot({path:info.outputPath(`ruby-wrap-${theme}.png`)});}
+ for(const theme of ['light','dark']){await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);await page.screenshot({path:info.outputPath(`ruby-wrap-${theme}.png`)});}
  await page.keyboard.press('Escape');await expect(words).toHaveCount(3);
  await page.keyboard.press('r');await expect(input).toBeFocused();await input.fill('忍耐');await input.press('Enter');await expect(words).toHaveCount(1);
  await expect(page.locator('main [data-ruby-id]')).toHaveCount(2);
@@ -49,7 +49,7 @@ test('project import failure uses the global dismissible tray',async({page},info
  await page.evaluate(async()=>{const bp='/src/mocks/browser.ts',mp='/node_modules/.vite/deps/msw.js';const {worker}=await import(bp),{http,HttpResponse}=await import(mp);worker.use(http.post('/api/v1/project-archives',()=>HttpResponse.json({code:'http_error',message:'无法导入工程：文件不是有效的工程 ZIP 包或内容已损坏',retryable:false,request_id:'test'},{status:422})));});
  await page.locator('input[accept=".lazp"]').setInputFiles({name:'broken.lazp',mimeType:'application/zip',buffer:Buffer.from('broken')});
  const tray=page.locator('[data-floating-tray]');await expect(tray.getByRole('alert')).toContainText('有效的工程 ZIP 包');await expect(page.locator('main [role="alert"]')).toHaveCount(0);
- for(const theme of ['light','dark']){await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);await page.screenshot({path:info.outputPath(`archive-error-${theme}.png`)});}
+ for(const theme of ['light','dark']){await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);await page.screenshot({path:info.outputPath(`archive-error-${theme}.png`)});}
  await tray.getByRole('button',{name:'关闭提示',exact:true}).click();await expect(tray).toHaveCount(0);
 });
 

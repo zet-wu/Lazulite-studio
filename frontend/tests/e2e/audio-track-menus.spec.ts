@@ -35,7 +35,7 @@ for(const state of ['none','source','vocal','both'] as const){
   if(state==='both'){
    await page.locator('[data-top-menu=audio-analysis] > summary').click();await expect(download).not.toHaveAttribute('open','');
    await expect(page.locator('[data-top-menu=audio-analysis] a')).toHaveCount(0);
-   for(const theme of ['light','dark']){await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);await replace.locator('summary').click();await page.screenshot({path:test.info().outputPath(`track-menus-${theme}.png`)});await page.keyboard.press('Escape');}
+   for(const theme of ['light','dark']){await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);await replace.locator('summary').click();await page.screenshot({path:test.info().outputPath(`track-menus-${theme}.png`)});await page.keyboard.press('Escape');}
   }
  });
 }

@@ -79,3 +79,22 @@ def test_karaoke_preview_auto_scroll_is_boolean_persistent_and_atomic(tmp_path):
             assert settings.read() == before
         assert save({key: None}).status_code == 200
         assert key not in RuntimeSettings(path).read()['values']
+
+
+def test_compute_pitch_and_track_preferences_reject_invalid_values(tmp_path):
+    from server.runtime_settings import RuntimeSettings
+    settings=RuntimeSettings(tmp_path/'settings.json')
+    order=['wave','energy','segments','karaoke','line','expanded','gap','staging','pitch','spectrum']
+    changes={'device.compute':'cpu','studio:auto-analyze-pitch':'true','studio:pitch-model':'medium',
+             'studio:timeline-pitch-view':'expanded','studio:timeline-track-order':json.dumps(order)}
+    settings.patch(changes,0)
+    assert RuntimeSettings(settings.path).read()['values']==changes
+    import pytest
+    for key,value in [('device.vocal','cpu'),('device.alignment','auto'),('device.compute','cuda'),
+                      ('studio:auto-analyze-pitch','yes'),('studio:pitch-model','huge'),
+                      ('studio:timeline-pitch-view','piano'),('studio:timeline-track-order',json.dumps(order[:-1])),
+                      ('studio:timeline-track-order',json.dumps(order[:-1]+['pitch']))]:
+        with pytest.raises(ValueError): settings.patch({key:value},1)
+    state=settings.read();state['values'].update({'device.vocal':'cpu','device.alignment':'cpu'})
+    settings.path.write_text(json.dumps(state))
+    assert settings.read()['values']==changes

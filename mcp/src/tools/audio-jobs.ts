@@ -247,6 +247,7 @@ export function registerAudioJobTools(registry: ToolRegistry) {
       padding_ms:z.number().int().nonnegative().max(10000).default(500),
       source:z.enum(['vocal','original']).default('vocal'),
       vocal_result_id:id().optional(),
+      include_game_notes:z.boolean().default(false).describe('Include cached GAME notes for the selected vocal track.'),
       divergence_threshold_ms:z.number().int().positive().default(80).describe('Endpoint spread threshold in milliseconds to flag divergent units (default 80).'),
     },
     execute:async(args,{client})=>{
@@ -323,8 +324,8 @@ export function registerAudioJobTools(registry: ToolRegistry) {
         ? comparedConditionKeys.filter(key=>JSON.stringify(conditions[0][key])!==JSON.stringify(conditions[1][key]))
         : [];
       const {bytes,actual,resultId,resultStatus}=await fetchExcerpt(args,client,15000,doc,envelope.source_asset_id);
-      const energyResult=await fetchVisualEnergy(client,args.project_id,args.source,resultId,resultStatus,actual);
-      const {png,energy,...visual}=renderComparisonVisual(bytes,visualDocument(doc,resultId),candidates,actual,{energy:energyResult.data,divergenceThresholdMs:args.divergence_threshold_ms});
+      const [energyResult,pitchResult]=await Promise.all([fetchVisualEnergy(client,args.project_id,args.source,resultId,resultStatus,actual), args.include_game_notes ? fetchVisualPitch(client,args.project_id,envelope.source_asset_id,resultId,actual) : null]);
+      const {png,energy,...visual}=renderComparisonVisual(bytes,visualDocument(doc,resultId),candidates,actual,{energy:energyResult.data,divergenceThresholdMs:args.divergence_threshold_ms,notes:pitchResult?.track?.notes});
       const energyMeta={...energy,vocal_result_id:energyResult.vocal_result_id,...(!energy.included&&energyResult.reason?{reason:energyResult.reason}:{})};
       return contentPayload([
         {type:'text',text:JSON.stringify({
@@ -334,6 +335,7 @@ export function registerAudioJobTools(registry: ToolRegistry) {
           vocal_result_id:resultId??null,
           actual_range_ms:actual,
           duration_ms:actual[1]-actual[0],
+          ...(args.include_game_notes?{pitch:{included:!!pitchResult?.track,reason:pitchResult?.reason??null},game_notes:pitchResult?.track?.notes??[]}:{}),
           energy:energyMeta,
           conditions,
           condition_differences,

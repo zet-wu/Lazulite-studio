@@ -12,12 +12,14 @@ from .atomic_file import write_atomic
 UI_LANGUAGES = {language['id'] for language in json.loads(Path(__file__).with_name('ui_languages.json').read_text(encoding='utf-8')) if language['complete']}
 
 PREFERENCE_KEYS = {
+    'studio:auto-analyze-pitch', 'studio:pitch-model',
     'studio:vocal-model', 'studio:editor-display', 'studio:background-skip-alignment', 'studio:background-skip-sync',
     'studio:convert-particles', 'studio:kana-highlight', 'studio:alignment-defaults', 'studio:alignment-model',
     'studio:karaoke-preview-auto-scroll', 'studio:preview-translation', 'studio:preview-romanization', 'studio:preview-hide', 'studio:preview-fade',
     'lazulite-editor-theme', 'lazulite-shortcuts',
     'lazulite-editor-columns', 'studio.playback-rate',
     'studio:sync-style', 'studio:sync-mode', 'studio:sync-offset',
+    'studio:timeline-track-order', 'studio:timeline-pitch-view',
     'studio:timeline-layers', 'studio:staging-ignored-characters',
     'studio:timeline-default-beat-subdivision', 'studio:timeline-snap-tolerance-ms', 'studio:timeline-snap-anchors',
     'studio:timeline-swap-wheel', 'studio:timeline-swap-boundary-drag', 'studio:timeline-auto-expand', 'studio:spectrum-height',
@@ -63,8 +65,10 @@ class RuntimeSettings:
             for key, value in changes.items():
                 if not allowed_key(key): raise ValueError('不支持的偏好字段')
                 if value is not None and (not isinstance(value, str) or len(value) > 16384): raise ValueError('偏好值无效')
-                if value is not None and key in {'studio:background-skip-alignment', 'studio:background-skip-sync', 'studio:convert-particles', 'studio:karaoke-preview-auto-scroll', 'studio:preview-translation', 'studio:preview-romanization', 'studio:preview-hide', 'studio:timeline-swap-wheel', 'studio:timeline-swap-boundary-drag'} and value not in {'true', 'false'}:
+                if value is not None and key in {'studio:auto-analyze-pitch', 'studio:background-skip-alignment', 'studio:background-skip-sync', 'studio:convert-particles', 'studio:karaoke-preview-auto-scroll', 'studio:preview-translation', 'studio:preview-romanization', 'studio:preview-hide', 'studio:timeline-swap-wheel', 'studio:timeline-swap-boundary-drag'} and value not in {'true', 'false'}:
                     raise ValueError('设置值必须为布尔值')
+                if value is not None and key == 'studio:pitch-model' and value not in {'auto', 'small', 'medium', 'large', 'GAME-1.0-small', 'GAME-1.0-medium', 'GAME-1.0-large'}:
+                    raise ValueError('音符模型档位无效')
                 if value is not None and key == 'studio:preview-fade' and not 0.05 <= float(value) <= 1.5:
                     raise ValueError('渐变宽度必须在 0.05 到 1.5 之间')
                 if value is not None and key == 'studio:timeline-auto-expand' and value not in {'always', 'follow', 'off'}:
@@ -73,8 +77,15 @@ class RuntimeSettings:
                     raise ValueError('频谱图高度必须为 36–216 px 的整数')
                 if value is not None and key == 'studio:timeline-layers':
                     layers = json.loads(value)
-                    if not isinstance(layers, dict) or set(layers) - {'line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'spectrum', 'energy', 'segments', 'staging', 'beat', 'pitch'} or any(type(v) is not bool for v in layers.values()):
+                    if not isinstance(layers, dict) or set(layers) - {'expanded', 'line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'spectrum', 'energy', 'segments', 'staging', 'beat', 'pitch'} or any(type(v) is not bool for v in layers.values()):
                         raise ValueError('时间轴图层偏好无效')
+                if value is not None and key == 'studio:timeline-track-order':
+                    order = json.loads(value)
+                    ids = {'wave','energy','segments','karaoke','line','expanded','gap','staging','pitch','spectrum'}
+                    if not isinstance(order, list) or len(order) != len(ids) or any(not isinstance(item, str) for item in order) or set(order) != ids:
+                        raise ValueError('轨道顺序需要全部轨道且不可重复')
+                if value is not None and key == 'studio:timeline-pitch-view' and value not in {'collapsed', 'expanded'}:
+                    raise ValueError('音符视图无效')
                 if value is not None and key == 'studio:timeline-default-beat-subdivision' and value not in {'1/4', '1/8', '1/16'}:
                     raise ValueError('节拍网格细分无效')
                 if value is not None and key == 'studio:timeline-snap-tolerance-ms' and (not value.isdecimal() or not 0 <= int(value) <= 250):

@@ -1,3 +1,4 @@
+import {visibleBeatLines} from '../src/domain/beat-grid';
 import { expect, it } from 'vitest';
 import {
   beatDeviationMs,
@@ -60,4 +61,10 @@ it('respects explicit millisecond snap tolerance on points and intervals', () =>
   expect(snapTimelineTime(1030, [1000], 10_000, 1000, true, 0)).toBe(1030);
   expect(snapTimelineInterval(970, 1200, [1000], 10_000, 1000, true, () => true, 40)).toBe(30);
   expect(snapTimelineInterval(950, 1200, [1000], 10_000, 1000, true, () => true, 40)).toBe(0);
+});
+
+it('retains the full major grid after suppressing sub-beats at wide zoom',()=>{
+ const lines=visibleBeatLines({bpm:120,gridOffsetMs:0,subdivision:'1/16'},0,120000,1600/120000);
+ expect(lines).toHaveLength(241);expect(lines.every(line=>line.major)).toBe(true);
+ expect(lines.at(-1)?.timeMs).toBe(120000);
 });

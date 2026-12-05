@@ -22,7 +22,7 @@ it('saves quick split and alignment choices, strips task scope and keeps choices
   const first=mount();
   fireEvent.click(screen.getByRole('switch',{name:'按日语音拍合并小假名'}));
   await waitFor(()=>expect(JSON.parse(store.values()['studio:quick-split']).japaneseMora).toBe(true));
-  fireEvent.click(screen.getByRole('button',{name:'模型与计算'}));
+  fireEvent.click(screen.getByRole('button',{name:'计算与分析'}));
   const gap=screen.getByRole('spinbutton',{name:/行内空隙阈值/});
   fireEvent.change(gap,{target:{value:'321'}});fireEvent.blur(gap);
   await waitFor(()=>expect(JSON.parse(store.values()['studio:alignment-defaults']).gap_threshold_ms).toBe(321));
@@ -30,7 +30,7 @@ it('saves quick split and alignment choices, strips task scope and keeps choices
   for(const key of ['scope_ids','scope_envelope_ids','model_preview','convert_particles'])expect(defaults).not.toHaveProperty(key);
   first.unmount();await loadPreferences();mount();
   expect(screen.getByRole('switch',{name:'按日语音拍合并小假名'})).toBeChecked();
-  fireEvent.click(screen.getByRole('button',{name:'模型与计算'}));
+  fireEvent.click(screen.getByRole('button',{name:'计算与分析'}));
   expect(screen.getByRole('spinbutton',{name:/行内空隙阈值/})).toHaveValue(321);
 });
 it.each([savePreference,writeLibraryPreference])('surfaces 422 detail and retains fallback for malformed errors (%#)',async save=>{

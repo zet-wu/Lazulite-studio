@@ -157,7 +157,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description For kind=alignment, params follows AlignmentInput. For kind=pitch, params follows PitchInput. Pitch binds to the source asset and vocal result. */
+        /** @description For kind=alignment, params follows AlignmentInput. For kind=vocal, params follows VocalInput; auto_analyze_pitch defaults to false and queues independent serial pitch tasks only after successful separation or upload. For kind=pitch, params follows PitchInput and binds to current source audio and each selected vocal result; a batch returns its first Job and all children are available in the job list. */
         post: operations["createTypedJob"];
         delete?: never;
         options?: never;
@@ -2115,6 +2115,26 @@ export interface components {
             vocal_result_id?: string | null;
             scope_ids?: string[] | null;
             scope_envelope_ids?: string[] | null;
+        };
+        VocalInput: {
+            asset_id: string;
+            /** @default false */
+            auto_analyze_pitch: boolean;
+            /** @enum {string} */
+            model_id?: "demucs" | "bs-karaoke";
+            upload_id?: string;
+            offset_ms?: number;
+            retry_analysis_id?: string;
+            /** @enum {string} */
+            track_role?: "vocal" | "backing";
+            force_separation?: boolean;
+            extract_backing?: boolean;
+            /** @enum {string} */
+            backing_lead_model?: "demucs" | "bs-karaoke";
+            /** @enum {string} */
+            backing_vocal_model?: "demucs" | "bs-karaoke";
+            backing_stft_mid?: boolean;
+            backing_mid_weight?: number;
         };
     };
     responses: {

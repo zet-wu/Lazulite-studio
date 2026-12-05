@@ -174,49 +174,6 @@ test('keyboard dismiss preserves result and allows repeated operation', async ({
   expect(state.starts).toBe(3);
 });
 
-test('device failure requires explicit CPU retry and applies once', async ({ page }) => {
-  const state = await setup(page);
-  let retries = 0;
-  await page.route('**/api/v1/jobs/life/retry-cpu', async (route) => {
-    expect(route.request().postDataJSON().revision).toBe(state.revision);
-    retries++;
-    state.jobId = 'life-cpu';
-    state.status = 'running';
-    state.error = null;
-    await route.fulfill({ status: 202, json: { id: 'life-cpu', kind: 'alignment', status: 'running' } });
-  });
-  state.error = { cpu_retry: true, message: 'GPU 计算失败' };
-  state.status = 'failed';
-  await expect(page.getByRole('button', { name: '使用 CPU 重试', exact: true })).toBeVisible();
-  expect(state.starts).toBe(1);
-  expect(retries).toBe(0);
-  await page.getByRole('button', { name: '使用 CPU 重试', exact: true }).click();
-  await expect.poll(() => retries).toBe(1);
-  state.status = 'succeeded';
-  await expect(page.getByRole('status').filter({ hasText: '已更新歌词时间' })).toBeVisible();
-  expect(state.starts).toBe(1);
-  expect(state.results).toBe(1);
-});
-
-test('changing the draft revokes CPU retry application intent', async ({ page }) => {
-  const state = await setup(page);
-  let retries = 0;
-  await page.route('**/api/v1/jobs/life/retry-cpu', async (route) => {
-    retries++;
-    await route.fulfill({ status: 500, json: { message: 'should not launch' } });
-  });
-  state.error = { cpu_retry: true, message: 'GPU 计算失败' };
-  state.status = 'failed';
-  await expect(page.getByRole('button', { name: '使用 CPU 重试', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
-  await page.getByRole('textbox', { name: '词 love', exact: true }).fill('changed');
-  await page.getByRole('button', { name: '音频处理', exact: true }).click();
-  await page.getByRole('button', { name: '使用 CPU 重试', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: '应用意图已改变' })).toBeVisible();
-  expect(retries).toBe(0);
-  expect(state.results).toBe(0);
-});
-
 test('running controls survive long disconnection and mode switches without locking editing', async ({ page }) => {
   const state = await setup(page);
   state.disconnects = 999;
@@ -236,14 +193,14 @@ test('dismissing a task failure removes its retry action until explicitly reopen
   state.error = { cpu_retry: true, message: 'GPU 计算失败' };
   state.status = 'failed';
   const failure = page.locator('[data-message-bar]').filter({ hasText: 'GPU 计算失败' });
-  await expect(failure.getByRole('button', { name: '使用 CPU 重试' })).toBeVisible();
+  await expect(failure.getByRole('button', { name: '重试自动对齐' })).toBeVisible();
   await failure.getByRole('button', { name: '关闭提示' }).click();
-  await expect(page.getByRole('button', { name: '使用 CPU 重试' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '重试自动对齐' })).toHaveCount(0);
   await page.getByRole('button', { name: '编辑', exact: true }).click();
   await page.getByRole('button', { name: '音频处理', exact: true }).click();
   await expect(failure).toHaveCount(0);
   await page.getByRole('button', { name: '查看最近对齐结果' }).click();
-  await expect(failure.getByRole('button', { name: '使用 CPU 重试' })).toBeVisible();
+  await expect(failure.getByRole('button', { name: '重试自动对齐' })).toBeVisible();
 });
 
 test('a server cancellation keeps the row until the terminal state', async ({ page }) => {
@@ -252,7 +209,7 @@ test('a server cancellation keeps the row until the terminal state', async ({ pa
   await expect(page.getByRole('button', { name: '取消任务', exact: true })).toBeDisabled();
   await expect(page.locator('[data-message-bar]').filter({ has: page.getByRole('button', { name: '取消任务', exact: true }) })).toContainText('正在取消');
   await page.locator('[data-settings-button]').click();
-  await page.getByRole('button', { name: '模型与计算' }).click();
+  await page.getByRole('button', { name: '模型与资源' }).click();
   await expect(page.getByRole('dialog', { name: '设置', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '关闭设置' }).click();
   await expect(page.locator('[data-settings-button]')).toBeFocused();
@@ -280,7 +237,7 @@ test('language changes preserve a running operation and translate its existing r
 test('dictionary dialog closes during alignment without cancelling', async ({ page }) => {
   const state = await setup(page);
   await page.locator('[data-settings-button]').click();
-  await page.getByRole('button', { name: '注音与拉丁化', exact: true }).click();
+  await page.getByRole('button', { name: '编辑', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '设置', exact: true });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: '关闭设置' }).click();

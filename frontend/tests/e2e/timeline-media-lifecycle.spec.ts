@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { loadTimeline } from '../fixtures/timeline-setup';
+import { loadTimeline, setTimelineLayer } from '../fixtures/timeline-setup';
 
 test('waveform redraws after hidden zoom and remount', async ({ page }) => {
   await loadTimeline(page);
@@ -8,10 +8,10 @@ test('waveform redraws after hidden zoom and remount', async ({ page }) => {
     return data.filter((_, i) => i % 4 === 3 && data[i] > 0).length;
   });
   await expect.poll(pixels).toBeGreaterThan(0);
-  const toggle = page.getByRole('button', { name: '波形', exact: true });
-  await toggle.click();
+  const toggle = () => setTimelineLayer(page,'波形');
+  await toggle();
   await page.getByRole('button', { name: '放大波形', exact: true }).click();
-  await toggle.click();
+  await toggle();
   await expect.poll(pixels).toBeGreaterThan(0);
   await page.locator('[aria-controls="timeline-plots"]').click();
   await expect(page.locator('[role=slider] canvas')).toHaveCount(0);
@@ -25,7 +25,7 @@ test('waveform redraws after hidden zoom and remount', async ({ page }) => {
 
 test('hidden wave leaves every plot and lyric button zoomable without editing', async ({ page }) => {
   await loadTimeline(page, true);
-  await page.getByRole('button', { name: '波形', exact: true }).click();
+  await setTimelineLayer(page,'波形');
   const range = page.locator('span').filter({ hasText: /^视窗\s*\d/ }).first();
   const undo = page.getByRole('button', { name: '撤销', exact: true });
   const history = await undo.isEnabled();
@@ -54,7 +54,9 @@ test('hidden wave leaves every plot and lyric button zoomable without editing', 
   expect(await word.getAttribute('aria-pressed')).toBe(selected);
   expect(await undo.isEnabled()).toBe(history);
   const before = await range.textContent();
-  await page.getByRole('spinbutton').first().dispatchEvent('wheel', { deltaY: -100 });
+  await page.getByRole('button',{name:'节拍',exact:true}).click();
+  await page.getByRole('spinbutton',{name:'BPM',exact:true}).dispatchEvent('wheel', { deltaY: -100 });
+  await page.getByRole('button',{name:'取消',exact:true}).click();
   await expect(range).toHaveText(before!);
   await page.locator('[data-track-lane]').first().locator('..').locator('strong').dispatchEvent('wheel', { deltaY: -100 });
   await expect(range).toHaveText(before!);

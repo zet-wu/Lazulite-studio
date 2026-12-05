@@ -88,7 +88,7 @@ class PitchRunner:
             for rid in ids: self.ensure_vocal(pid, body.asset_id, rid)
         device = self.devices.snapshot('pitch', cpu_retry=body.device == 'cpu')['pitch']['actual']
         try:
-            identity = self.models.resolve(device, body.model_id)
+            identity = body.model_id or self.models.resolve(device)
             if identity is None: raise ValueError('暂无就绪 GAME 模型')
             model = self.models.capture(identity)
         except (OSError, ValueError) as exc:

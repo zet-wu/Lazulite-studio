@@ -88,3 +88,21 @@ def test_cpu_retry_rejection_explains_kind_status_and_availability(tmp_path,kind
         assert len(client.get('/api/v1/projects/p/jobs').json()['items']) == 1
 
 
+
+
+def test_cancellation_during_gpu_failure_does_not_start_cpu(tmp_path):
+    db=Database(tmp_path/'studio.sqlite3');seed_project(db)
+    calls=[]
+    class Runner:
+        def run(self,pid,path,request,jid,emit,cancelled):
+            calls.append(request['devices']['vocal']['actual'])
+            service.cancel(jid)
+            raise DeviceFailure('vocal','cuda')
+        def clean_unregistered(self,*args): pass
+        def close(self): pass
+    service=JobService(db,vocal_runner=Runner(),asset_path=lambda pid:'unused',devices=RuntimeDevices(manifest={'target':'windows-x64-cuda'},probe_fn=lambda value:{'actual':value,'runtime_ok':True}))
+    try:
+        job=service.create('p','vocal',{'asset_id':'a'})
+        assert wait_for(service,job['id'])['status']=='cancelled'
+        assert calls==['cuda']
+    finally: service.close()

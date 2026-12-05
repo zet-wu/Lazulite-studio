@@ -27,7 +27,15 @@ export async function loadTimeline(page:Page, audio=false, segments = [{id:'s1',
     await new Promise<void>(resolve=>audio.addEventListener('loadedmetadata',()=>resolve(),{once:true}));
   });
   if(audio) await page.getByRole('button',{name:'音频处理',exact:true}).click();
-  await page.getByRole('button',{name:'声谱图',exact:true}).click();
+  await setTimelineLayer(page,'声谱图',true);
   for(let i=0;i<3;i++) await page.getByRole('button',{name:'放大波形',exact:true}).click();
   await expect(page.locator('[data-spectrum-ready]')).toHaveAttribute('data-spectrum-ready',/[1-9]/);
+}
+
+export async function setTimelineLayer(page:Page,name:string,enabled?:boolean) {
+ const menu=page.locator('[data-top-menu="timeline-layers"]');
+ if(await menu.getAttribute('open')===null)await menu.locator('summary').click();
+ const checkbox=menu.getByRole('checkbox',{name,exact:true});
+ if(enabled===undefined)await checkbox.click();else await checkbox.setChecked(enabled);
+ await menu.locator('summary').click();
 }

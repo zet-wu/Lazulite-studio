@@ -27,7 +27,7 @@ import type { ProjectSnapshot } from '../domain/project-document';
 import { downloadBlob } from '../shared/download';
 import { useTrayEntry } from './FloatingTray';
 import { MediaTransport, type TransportHandle } from './MediaTransport';
-import { taskSummary } from './task-messages';
+import { taskSummary, taskError } from './task-messages';
 import { useBackgroundJobRecovery } from './useBackgroundJobRecovery';
 import { useProjectJobs } from './useProjectJobs';
 import { EditorWorkspace } from './editor/EditorWorkspace';
@@ -93,7 +93,9 @@ function ProjectEditor({ projectId, title, initialSnapshot, initialRevision, ass
   const [cancellingJobId, setCancellingJobId] = useState<string | null>(null);
   const audioReview = useAudioReview();
   const jobs = useProjectJobs(projectId, true);
-  const activeJob = jobs.data?.items.find((job) => ['queued', 'running', 'cancel_requested'].includes(job.status));
+  const activeJob = jobs.data?.items.find(job => job.status === 'running' || job.status === 'cancel_requested') ?? jobs.data?.items.filter(job => job.status === 'queued').at(-1);
+  const pitchFailure = jobs.data?.items.find(job => job.kind === 'pitch' && ['failed','interrupted'].includes(job.status) && !job.acknowledged_state);
+  useTrayEntry('pitch-failure', pitchFailure ? {kind:'notice', tone:'alert', version:pitchFailure.id, notice:{text: pitchFailure.error ? taskError(pitchFailure.error) : describeMessage('pitch.failed'), role:'alert', origin:null, dismissible:true, onDismiss:()=>{void jobsApi.acknowledge(pitchFailure.id,'dismissed').then(()=>query.invalidateQueries({queryKey:['vocal-jobs',projectId]})).catch(cause=>setMessage(errorMessage(cause)));}}} : null);
   const recovery = useBackgroundJobRecovery({
     projectId,
     sourceAssetId: asset?.id ?? null,

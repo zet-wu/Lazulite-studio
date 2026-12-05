@@ -35,7 +35,7 @@ for (const theme of ['light', 'dark']) test(`editable preview follows seek with 
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await load(page);
-  await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+  await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);
   await expect(preview(page)).toHaveAttribute('aria-pressed', 'false');
   await preview(page).focus(); await page.keyboard.press('Enter');
   await expect(preview(page)).toHaveAttribute('aria-pressed', 'true');

@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
-import {loadTimeline} from '../fixtures/timeline-setup';
+import {loadTimeline,setTimelineLayer} from '../fixtures/timeline-setup';
 import {importLyrics} from '../fixtures/import-lyrics';
 const stage=(page:Page,id:string)=>page.locator(`[data-staging-key="${id}"]`);
 async function load(page:Page){
@@ -31,21 +31,21 @@ test('settings and toolbar share saved layers, literal empty filtering, and proj
  let dialog=await settings(page);const ignored=dialog.getByRole('textbox',{name:'暂存区忽略字符',exact:true});await expect(ignored).toHaveValue(' ');
  await ignored.fill('');await ignored.press('Tab');await expect(stage(page,'spaces')).toBeVisible();
  await dialog.getByRole('switch',{name:'暂存区',exact:true}).uncheck();await page.keyboard.press('Escape');
- const toggle=page.getByRole('button',{name:'暂存区',exact:true});await expect(toggle).toHaveAttribute('aria-pressed','false');await expect(stage(page,'plain')).toHaveCount(0);
- await toggle.click();await expect(stage(page,'spaces')).toBeVisible();
+ const toggle=page.locator('[data-top-menu="timeline-layers"]').getByRole('checkbox',{name:'暂存区',exact:true,includeHidden:true});await expect(toggle).not.toBeChecked();await expect(stage(page,'plain')).toHaveCount(0);
+ await setTimelineLayer(page,'暂存区');await expect(stage(page,'spaces')).toBeVisible();
  dialog=await settings(page);await expect(dialog.getByRole('switch',{name:'暂存区',exact:true})).toBeChecked();
- await dialog.getByRole('switch',{name:'词',exact:true}).uncheck();await page.keyboard.press('Escape');await expect(stage(page,'parent')).toHaveCount(0);await expect(stage(page,'r1')).toBeVisible();
+ await dialog.getByRole('checkbox',{name:'词',exact:true}).uncheck();await page.keyboard.press('Escape');await expect(stage(page,'parent')).toHaveCount(0);await expect(stage(page,'r1')).toBeVisible();
  await page.reload();await page.locator('[data-settings-button]').click();await page.getByRole('dialog').getByRole('button',{name:'时间轴',exact:true}).click();
- await expect(page.getByRole('textbox',{name:'暂存区忽略字符',exact:true})).toHaveValue('');await expect(page.getByRole('dialog').getByRole('switch',{name:'词',exact:true})).not.toBeChecked();
- await page.keyboard.press('Escape');await page.goto('/projects');await page.locator('[data-settings-button]').click();await page.getByRole('dialog').getByRole('button',{name:'时间轴',exact:true}).click();await expect(page.getByRole('dialog').getByRole('switch',{name:'词',exact:true})).not.toBeChecked();
+ await expect(page.getByRole('textbox',{name:'暂存区忽略字符',exact:true})).toHaveValue('');await expect(page.getByRole('dialog').getByRole('checkbox',{name:'词',exact:true})).not.toBeChecked();
+ await page.keyboard.press('Escape');await page.goto('/projects');await page.locator('[data-settings-button]').click();await page.getByRole('dialog').getByRole('button',{name:'时间轴',exact:true}).click();await expect(page.getByRole('dialog').getByRole('checkbox',{name:'词',exact:true})).not.toBeChecked();
 });
 test('ignored ancestors are selectable context and preferences cancel a pending assignment',async({page})=>{
  await load(page);await expect(stage(page,'ignored')).toHaveAttribute('data-staging-assignable','false');await expect(stage(page,'child')).toHaveAttribute('data-staging-assignable','true');
  const source=stage(page,'plain'),lane=page.locator('[data-assignment-kind="word"]').first();
  for(const [key,value]of [['studio:staging-ignored-characters','无注音'],['studio:timeline-layers',JSON.stringify({staging:false})]]){
   await preference(page,'studio:staging-ignored-characters',' ');
-  const from=(await source.boundingBox())!,to=(await lane.boundingBox())!;
-  await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(to.x+to.width*.4,to.y+to.height/2,{steps:4});
+  const from=(await source.boundingBox())!;
+  await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();const to=(await lane.boundingBox())!;await page.mouse.move(to.x+to.width*.4,to.y+to.height/2,{steps:4});
   await expect(page.locator('[class*="assignmentPreview"]')).toBeVisible();await preference(page,key,value);await page.mouse.up();await expect(page.locator('[class*="assignmentPreview"]')).toHaveCount(0);
  }
  await preference(page,'studio:timeline-layers',JSON.stringify({staging:true}));await expect(source).toBeVisible();
@@ -54,9 +54,9 @@ test('ignored ancestors are selectable context and preferences cancel a pending 
  await expect(ignored).toHaveAttribute('data-staging-assignable','false');await expect(stage(page,'child')).toBeVisible();
 });
 test('ancestor allocation previews the complete gap and commits it with one undo',async({page})=>{
- await load(page);const source=stage(page,'r1'),lane=page.locator('[data-assignment-kind="ruby"]').first();const from=(await source.boundingBox())!,to=(await lane.boundingBox())!;
+ await load(page);const source=stage(page,'r1'),lane=page.locator('[data-assignment-kind="ruby"]').first();const from=(await source.boundingBox())!;
  // The default visible range is 15 seconds; drop inside the parent [3,5] seconds.
- await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();await page.mouse.move(to.x+to.width*(4/15),to.y+to.height/2,{steps:5});
+ await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();const to=(await lane.boundingBox())!;await page.mouse.move(to.x+to.width*(4/15),to.y+to.height/2,{steps:5});
  await expect(page.locator('[class*="assignmentPreview"]')).toHaveText('3000–5000 ms');await page.mouse.up();await expect(source).toHaveCount(0);
  await expect(stage(page,'r2')).toBeVisible();await page.getByRole('button',{name:'撤销',exact:true}).click();await expect(source).toBeVisible();
 });

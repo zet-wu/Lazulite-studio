@@ -1,3 +1,4 @@
+import {setTimelineLayer} from '../fixtures/timeline-setup';
 import { expect, test } from '@playwright/test';
 
 test('opens a project, selects a line and keeps edit navigation visible', async ({ page }) => {
@@ -15,18 +16,18 @@ test('opens a project, selects a line and keeps edit navigation visible', async 
 
 test('keeps one A/B snapshot and five layers while collapsing the timeline', async ({ page }) => {
   await page.goto('/projects/sample-project/edit');
-  const layers = page.getByLabel('时间轴图层');
+  const layers = page.locator('[data-top-menu="timeline-layers"]');
   await page.getByRole('button', { name: '循环当前行' }).click();
   await expect(page.getByRole('slider', { name: '循环 A 边界' })).toHaveAttribute('aria-valuenow', '0');
   await expect(page.getByRole('slider', { name: '循环 B 边界' })).toHaveAttribute('aria-valuenow', '5');
   await page.locator('[data-outline-drag]').nth(1).click();
   await expect(page.getByRole('slider', { name: '循环 B 边界' })).toHaveAttribute('aria-valuenow', '5');
-  await layers.getByRole('button', { name: '声谱图' }).click();
-  await expect(layers.getByRole('button', { name: '声谱图' })).toHaveAttribute('aria-pressed', 'true');
+  await setTimelineLayer(page,'声谱图');
+  await expect(layers.getByRole('checkbox', { name: '声谱图', includeHidden:true })).toBeChecked();
   await page.getByRole('button', { name: '收起' }).click();
   await expect(page.getByRole('button', { name: '展开时间轴' })).toBeVisible();
   await page.getByRole('button', { name: '展开时间轴' }).click();
-  await expect(layers.getByRole('button', { name: '声谱图' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(layers.getByRole('checkbox', { name: '声谱图', includeHidden:true })).toBeChecked();
 });
 
 test('drags an A/B boundary without adding lyric undo history', async ({ page }) => {

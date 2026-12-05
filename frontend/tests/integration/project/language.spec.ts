@@ -59,7 +59,7 @@ test('empty library keeps the header through loading and restores the saved them
  const dialog=await openLanguage(page);await expect(dialog.locator('select[data-initial-focus]')).toBeFocused();await page.keyboard.press('Escape');
  await page.locator('[data-settings-button]').click();
  await expect(page.getByRole('button',{name:'AMLL 兼容设置',exact:true})).toBeDisabled();
- await page.getByRole('button',{name:'注音与拉丁化',exact:true}).click();
+ await page.getByRole('button',{name:'编辑',exact:true}).click();
  await expect(page.getByRole('dialog')).toContainText('词典');await page.keyboard.press('Escape');
  const latest=await(await page.request.get('/api/v1/settings')).json();
  await page.request.patch('/api/v1/settings',{headers:{origin:'http://127.0.0.1:5175','if-match':`"${latest.revision}"`},data:{changes:{'lazulite-editor-theme':'light'}}});

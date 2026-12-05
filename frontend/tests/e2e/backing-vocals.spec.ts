@@ -1,3 +1,4 @@
+import {setTimelineLayer} from '../fixtures/timeline-setup';
 import {expect,test} from '@playwright/test';
 
 test('separation options validate weight, remember it and retain dialog keyboard focus',async({page})=>{
@@ -17,7 +18,7 @@ test('separation options validate weight, remember it and retain dialog keyboard
  await dialog.getByRole('switch',{name:'STFT 中置',exact:true}).check();
  for(let index=0;index<14;index++){await page.keyboard.press('Tab');await expect(dialog.locator(':focus')).toHaveCount(1);}
  for(const theme of ['light','dark']){
-  await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+  await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);
   await page.screenshot({path:test.info().outputPath(`separation-${theme}.png`)});
  }
 });
@@ -51,8 +52,7 @@ test('adopts both results atomically and selects backing by analysis ID for play
  await expect(page.getByRole('combobox',{name:'声学轨道',exact:true})).toHaveCount(0);
  const playback=page.getByRole('combobox',{name:'播放音源',exact:true});await playback.selectOption('backing');
  await expect(page.locator('audio')).toHaveAttribute('src',/vocal=backing-analysis/);
- const spectrumToggle=page.getByRole('button',{name:'声谱图',exact:true});
- if((await spectrumToggle.getAttribute('aria-pressed'))!=='true')await spectrumToggle.click();
+ await setTimelineLayer(page,'声谱图',true);
  const backingEnergy=page.waitForRequest(request=>request.url().includes('/vocals/backing-analysis/energy'));
  const tracks=page.getByRole('combobox',{name:'波形／声谱图音源',exact:true});await tracks.selectOption('backing');
  await backingEnergy;
@@ -65,7 +65,7 @@ test('adopts both results atomically and selects backing by analysis ID for play
  const alignment=page.getByRole('dialog',{name:'自动对齐',exact:true});await alignment.getByRole('combobox',{name:'对齐音频来源',exact:true}).selectOption('backing');
  await expect(alignment.getByRole('combobox',{name:'对齐音频来源',exact:true})).toHaveValue('backing');
  for(const theme of ['light','dark']){
-  await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+  await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);
   await page.screenshot({path:test.info().outputPath(`alignment-${theme}.png`)});
  }
  await alignment.getByRole('combobox').first().selectOption('fixture');
@@ -87,7 +87,7 @@ test('missing backing model blocks submission and keeps long reasons usable',asy
  await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
  await page.getByRole('button',{name:'自动对齐',exact:true}).click();
  for(const theme of ['light','dark']){
-  await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+  await page.evaluate(async theme=>{const path='/src/shared/theme.ts';const {applyTheme}=await import(path);applyTheme(theme);},theme);
   await page.screenshot({path:test.info().outputPath(`alignment-unbound-${theme}.png`)});
  }
 });

@@ -29,7 +29,7 @@ test('models remain explicitly selected and stale input previews cannot enable s
   await expect(start).toBeDisabled();
   await dialog.getByRole('button',{name:'取消',exact:true}).click();
   await page.locator('[data-settings-button]').click();
-  await page.getByRole('button',{name:'模型与计算',exact:true}).click();
+  await page.getByRole('button',{name:'模型与资源',exact:true}).click();
   items=[];
   await page.getByRole('heading',{name:'对齐模型管理'}).locator('..').getByRole('button',{name:'刷新模型列表'}).click();
   await expect(page.getByText('没有可用模型，请配置目录并刷新。')).toBeVisible();
@@ -49,7 +49,7 @@ test('settings manager is reachable without a project and refresh keeps the dire
   });
   await page.goto('/projects');
   await page.locator('[data-settings-button]').click();
-  await page.getByRole('button',{name:'模型与计算',exact:true}).click();
+  await page.getByRole('button',{name:'模型与资源',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'设置'}),input=dialog.getByRole('textbox');
   await expect(input).toHaveValue('/active');await input.fill('/draft');
   await dialog.getByRole('button',{name:'刷新模型列表'}).last().click();
@@ -68,7 +68,7 @@ test('persistent defaults resolve a new model ID while task edits stay temporary
  await page.route('**/api/v1/alignment-models?*',r=>r.fulfill({json:{directory:'/portable/models',editable:false,items:available?[{id,name:'MMS_FA',type:'torchaudio-mms-fa',status:'ready'}]:[],error:null}}));
  await page.route('**/alignment-preview?*',r=>r.fulfill({json:{model_preview:'snapshot',line_count:1,skipped_count:0,unknown_count:0,hint_count:0,emitting_count:1}}));
  await page.goto('/projects/media-offset/edit');
- await page.locator('[data-settings-button]').click();await page.getByRole('button',{name:'模型与计算',exact:true}).click();
+ await page.locator('[data-settings-button]').click();await page.getByRole('button',{name:'模型与资源',exact:true}).click();
  await page.getByLabel('默认对齐模型',{exact:true}).selectOption('first');
  await page.getByLabel('行内空隙阈值').fill('157');await page.getByLabel('行内空隙阈值').blur();
  await page.getByRole('switch',{name:'将短于阈值的行内空隙并入前词',exact:true}).check();await page.keyboard.press('Escape');
@@ -98,7 +98,7 @@ test('model capabilities control smart extension and the keyboard-accessible ton
     model_preview: 'snapshot', line_count: 1, skipped_count: 0, unknown_count: 0, hint_count: 0, emitting_count: 1,
   } }));
   await page.goto('/projects/media-offset/edit');
-  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; document.documentElement.classList.remove('dark'); });
   await page.getByRole('button', { name: '音频处理', exact: true }).click();
   await page.getByRole('button', { name: '自动对齐', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '自动对齐', exact: true });
@@ -111,7 +111,7 @@ test('model capabilities control smart extension and the keyboard-accessible ton
   await model.selectOption('mms');
   await expect(tone).toBeEnabled();
   await expect(mode.locator('option:checked')).toHaveText('自动（当前模型：开启）');
-  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; document.documentElement.classList.add('dark'); });
   await model.selectOption('romaji');
   await expect(tone).toBeDisabled();
   await expect(mode.locator('option:checked')).toHaveText('自动（当前模型：开启）');

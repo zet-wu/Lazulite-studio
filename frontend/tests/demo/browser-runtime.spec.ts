@@ -156,10 +156,10 @@ test('desktop-guidance-and-settings', async ({ page }) => {
   await expect(page.getByText('仅桌面完整版支持', { exact: true })).toBeVisible();
   await page.locator('[data-settings-button]').click();
   const settings = page.getByRole('dialog', { name: '设置', exact: true });
-  await settings.getByRole('button', { name: '注音与拉丁化', exact: true }).click();
+  await settings.getByRole('button', { name: '编辑', exact: true }).click();
   await expect(settings.getByText('仅桌面完整版支持', { exact: true })).toBeVisible();
   await expect(settings.getByRole('switch', { name: /助词/ })).toBeVisible();
-  await settings.getByRole('button', { name: '模型与计算', exact: true }).click();
+  await settings.getByRole('button', { name: '模型与资源', exact: true }).click();
   await expect(settings.getByText('仅桌面完整版支持', { exact: true })).toBeVisible();
   await screenshot(page, '04-desktop-guidance-settings.png');
   await page.keyboard.press('Escape');

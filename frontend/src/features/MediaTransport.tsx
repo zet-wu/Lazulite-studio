@@ -1,3 +1,7 @@
+import {TopMenu} from './editor/TopMenu';
+import {usePreference} from '../adapters/studio-preferences';
+import {useTimelineTrackOrder, useTimelinePitchView, type TimelineTrack} from '../adapters/timeline-preferences';
+import {Fragment, type ReactNode} from 'react';
 import { useNotice } from '../shared/MessageBar';
 import { useTrayEntry } from './FloatingTray';
 import {useTimelineSnapAnchors, useTimelineSnapTolerance, useTimelineSwapWheel, useTimelineVisibility, timelineLayers} from '../adapters/timeline-preferences';
@@ -48,13 +52,14 @@ import styles from "./media.module.css";
 import type { LyricCommand } from '../domain/lyric-commands';
 import type { LyricDocument } from '../domain/lyric-document';
 import { TimelineContent } from './TimelineContent';
+import type { LyricTrackSlots } from './TimelineTracks';
 import { TimelineTracks, type TimelinePlaybackFrame } from './TimelineTracks';
 import { useCanvasMetrics } from './useCanvasMetrics';
 import { SpectrogramCanvas } from './SpectrogramCanvas';
 import { BeatGridPopover } from './BeatGridPopover';
 import { PitchTrack } from './PitchTrack';
 import { usePitchTrack } from './usePitchTrack';
-import { beatLinesInRange, beatSubdivision } from '../domain/beat-grid';
+import { visibleBeatLines } from '../domain/beat-grid';
 import { pitchNoteSnapAnchors } from '../domain/pitch';
 import { panViewport, waveformRequestWindow, zoomViewport, zoomFollowingViewport } from '../domain/timeline-viewport';
 import { captureLoop, emptyLoop, loopRange as activeLoopRange, setLoopA, setLoopB, type LoopState } from '../domain/timeline-loop';
@@ -202,6 +207,10 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const expanded = !!timelineHost || bottomExpanded;
   const [swapWheel] = useTimelineSwapWheel();
   const [visible, setVisible] = useTimelineVisibility();
+  const [layerMenu,setLayerMenu] = useState<string|null>(null);
+  const [trackOrder] = useTimelineTrackOrder();
+  const [theme] = usePreference('lazulite-editor-theme','light');
+  const [pitchView] = useTimelinePitchView();
   const { width, height, ratio, node: measuredCanvas, observe: observeCanvas } = useCanvasMetrics(canvas, expanded);
   const [follow, setFollowState] = useState(false);
   const viewportRef = useRef({ start, span, duration, follow });
@@ -485,7 +494,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
     ctx.clearRect(0, 0, width, height);
     const d = waveform.data;
     if (!d || endMs <= startMs) return;
-    ctx.strokeStyle = "#91aee4";
+    ctx.strokeStyle = getComputedStyle(c).getPropertyValue('--acoustic-stroke').trim();
     const view = drawEndMs - drawStartMs;
     ctx.beginPath();
     d.maximum.forEach((max, i) => {
@@ -498,7 +507,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
       ctx.lineTo(x, ((1 - min) * height) / 2);
     });
     ctx.stroke();
-  }, [drawEndMs, drawStartMs, waveform.data, width, height, ratio, measuredCanvas, expanded, visible.wave, ui?.adding, timelineHost]);
+  }, [drawEndMs, drawStartMs, waveform.data, width, height, ratio, measuredCanvas, expanded, theme, visible.wave, ui?.adding, timelineHost]);
   const zoomAt = (factor: number, fraction: number) => {
     if (moveAnimation.current !== null) { cancelAnimationFrame(moveAnimation.current); moveAnimation.current = null; }
     const view = viewportRef.current;
@@ -657,12 +666,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
 
   const beatLines = useMemo(() => {
     if (!visible.beat || !beatGrid || endMs <= startMs || width <= 0) return [];
-    const { stepMs, division } = beatSubdivision(beatGrid);
-    const pxPerMs = width / Math.max(1, endMs - startMs);
-    const quarterPx = stepMs * division * pxPerMs;
-    if (quarterPx < 4) return [];
-    const showMinor = stepMs * pxPerMs >= 6;
-    return beatLinesInRange(showMinor ? beatGrid : { ...beatGrid, subdivision: '1/4' }, Math.max(0, drawStartMs), drawEndMs, 600);
+    return visibleBeatLines(beatGrid,Math.max(0,drawStartMs),drawEndMs,width/(endMs-startMs));
   }, [visible.beat, beatGrid, startMs, endMs, drawStartMs, drawEndMs, width]);
   const maxTicks = Math.max(2, Math.floor(width / 82));
   const tickStep = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((value) => span / value <= maxTicks) ?? 600;
@@ -678,15 +682,15 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
         <IconButton data-role="secondary" disabled={disabled} icon="add" label={t('media.zoomIn')} onClick={() => zoomAt(0.5, viewportRef.current.span ? (readPosition() - viewportRef.current.start) / viewportRef.current.span : 0.5)}/>
         <IconButton data-role="secondary" disabled={disabled} icon="minus" label={t('media.zoomOut')} onClick={() => zoomAt(2, viewportRef.current.span ? (readPosition() - viewportRef.current.start) / viewportRef.current.span : 0.5)}/>
         <span className={styles.viewportRange}>{t('media.viewport')}{fmt(start)} – {fmt(end)}</span>
-        <div className={styles.visibility} aria-label={t('media.layers')}>
-          {(['line', 'word', 'ruby', 'romanization', 'gap', 'karaoke', 'wave', 'beat', 'pitch', 'spectrum', ...(timelineHost?['energy','segments'] as const:[]), 'staging'] as const).map((key) => <button data-role="secondary" key={key} className={visible[key] ? styles.active : ''} aria-pressed={visible[key]} onClick={() => setVisible(key, !visible[key])}>
-            {t(timelineLayers[key])}
-          </button>)}
-        </div>
+        <TopMenu id="timeline-layers" title={t('media.layers')} className={styles.layerMenu} activeMenuId={layerMenu} onMenuChange={setLayerMenu}>
+          <div className={styles.layerChoices}>
+            {[...trackOrder.filter(key=>timelineHost || key!=='energy' && key!=='segments').flatMap(key=>key==='expanded'?[key,'word','ruby','romanization'] as const:[key]), 'beat' as const].map(key=><label key={key}><input type="checkbox" checked={visible[key]} onChange={event=>setVisible(key,event.target.checked)}/>{t(timelineLayers[key])}</label>)}
+          </div>
+        </TopMenu>
 </>);
-  const acousticPlots=(<div>
-      <div data-wheel-zoom className={styles.ruler} aria-label={t('media.ruler')} data-timeline-pan="seek" tabIndex={-1}><TimelineIndicators /><TimelineContent>{ticks.map((time) => <span data-timeline-text data-tick-ms={Math.round(time * 1e3)} key={time} style={{ left: `${(time - start) / span * 100}%` }}>{fmt(time)}</span>)}</TimelineContent></div>
-      <div className={styles.waveRow}>
+  const rulerPlot = (<div data-wheel-zoom className={styles.ruler} aria-label={t('media.ruler')} data-timeline-pan="seek" tabIndex={-1}><TimelineIndicators /><TimelineContent>{ticks.map((time) => <span data-timeline-text data-tick-ms={Math.round(time * 1e3)} key={time} style={{ left: `${(time - start) / span * 100}%` }}>{fmt(time)}</span>)}</TimelineContent></div>);
+  const wavePlot = (
+      <div className={styles.waveRow} data-acoustic-track data-vocal-focus tabIndex={-1}>
         <div className={styles.sourceLabel}><Select aria-label={t('media.graphicSource')} title={t('media.graphicSource')} value={graphicSelection} onChange={e=>setGraphicChoice(e.target.value as 'original'|'vocal'|'backing')}><option value="original">{t('media.original')}</option>{vocalId && <option value="vocal">{t('media.vocals')}</option>}{canSelectBacking && <option value="backing">{t('media.backing')}</option>}</Select></div>
       <div
         data-wheel-zoom ref={slider}
@@ -706,7 +710,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
           className={styles.wave}
         />
         </TimelineContent><TimelineIndicators playback />
-        <TimelineContent>{beatLines.map((line, index) => <span key={index} className={line.major ? styles.beatLine : styles.beatSubLine} style={{ left: `${(line.timeMs - startMs) / (endMs - startMs) * 100}%` }} />)}
+        <TimelineContent>
         {bandA != null && bandB != null && bandB > bandA && bandB >= start && bandA <= end && (
           <span
             className={styles.band}
@@ -721,7 +725,18 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
         {bandA != null && bandB != null && (bandB >= start && bandB <= end || loopDrag.current?.side === 'b') && <span data-loop-handle="b" className={styles.loopHandle} role="slider" tabIndex={0} aria-label={t('media.loopB')} aria-valuemin={bandA} aria-valuemax={duration} aria-valuenow={bandB}
           style={{ left: `${Math.max(0, Math.min(100, ((bandB - start) / span) * 100))}%` }} onPointerDown={(event) => beginLoopDrag(event, 'b')} onPointerMove={moveLoopDrag} onPointerUp={endLoopDrag} onPointerCancel={(event) => endLoopDrag(event, true)} />}
       </TimelineContent></div></div>
-  </div>);
+  );
+  const renderAll = (lyricTracks: Partial<LyricTrackSlots>, vocalTracks: Partial<Record<'energy'|'segments',ReactNode>>) => {
+    const tracks: Record<TimelineTrack,ReactNode> = {wave:wavePlot, energy:vocalTracks.energy, segments:vocalTracks.segments, karaoke:lyricTracks.karaoke, line:lyricTracks.line, expanded:lyricTracks.expanded, gap:lyricTracks.gap, staging:lyricTracks.staging, pitch:(visible.pitch && <PitchTrack assetId={asset?.id ?? null} vocalResultId={pitchVocalId} vocalLabel={pitchVocalLabel} startMs={startMs} endMs={endMs} track={pitchTrack} view={pitchView} />), spectrum:(visible.spectrum && asset && audioAvailable && <SpectrogramCanvas pcmRate={graphicVocal ? (graphicResult?.sample_rate ?? 48000) : isBrowserRuntime ? audioSampleRate(projectId) : 48000} vocal={graphicVocal} assetIdentity={`${asset.id}:${asset.asset_hash}:${graphicVocal}`} projectId={projectId} startMs={startMs} endMs={endMs} durationMs={durationMs} />)};
+    return <>
+      {rulerPlot}
+      {trackOrder.map(id=><Fragment key={id}>{tracks[id]}</Fragment>)}
+      <div className={styles.referenceOverlay} aria-hidden="true"><TimelineContent>{beatLines.map((line,index)=><span key={index} className={line.major?styles.beatLine:styles.beatSubLine} style={{left:`${(line.timeMs-startMs)/(endMs-startMs)*100}%`}} />)}</TimelineContent><span data-playhead className={styles.playhead}/></div>
+    </>;
+  };
+  const renderLyrics = (vocalTracks: Partial<Record<'energy'|'segments',ReactNode>> = {}) => document && onTimelineCommand ? (<TimelineTracks playbackFrame={timelinePlaybackFrame} follow={follow} locked={editingLocked} durationMs={asset?.source_duration_ms ?? null} document={document} selectedLineId={selectedLineId ?? null} startMs={startMs} endMs={endMs} positionMs={Math.round(position * 1e3)} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap}
+            visible={visible} externalAnchors={combinedSegmentAnchors}
+            apply={onTimelineCommand} onLocate={locate} onPan={(nextStartMs) => { setFollow(false); setStart(panViewport({ startMs: 0, spanMs: Math.round(span * 1e3) }, durationMs, nextStartMs).startMs / 1e3); }} onError={setTimelineError} renderTracks={tracks=>renderAll(tracks, vocalTracks)} />) : <div className={styles.plotArea}>{renderAll({},vocalTracks)}</div>;
   const plots = (
     <TimelineIndicatorContext.Provider value={{ paddingMs, startMs, endMs, preview: timelinePreview, publish: publishTimelinePreview }}>
       <div id="timeline-plots" tabIndex={-1} aria-label={t('media.timeline')} ref={setPlotsRef} className={styles.timelinePlots}
@@ -735,17 +750,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
 
       {timelineHost && <div className={styles.header}>{viewportTools}</div>}
 
-      <div data-timeline-plot-area className={styles.plotArea}>
-        {timelineHost && acoustics && onAcoustics && onAssign ? <VocalTracks sourceDurationMs={asset?.source_duration_ms ?? null} locked={editingLocked} projectId={projectId} acoustics={acoustics} startMs={startMs} endMs={endMs} durationMs={durationMs} selectedLineId={selectedLineId??null} lineLabel={selectedLineId?`L${(document?.lines.filter(l=>!l.backgroundOf).findIndex(l=>l.id===(document.lines.find(l=>l.id===selectedLineId)?.backgroundOf??selectedLineId))??-1)+1}${document?.lines.find(l=>l.id===selectedLineId)?.backgroundOf?` ${t('outline.background')}`:''}`:''} apply={onAcoustics} assign={onAssign} pause={()=>audio.current?.pause()} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap} anchors={combinedDocumentAnchors} showEnergy={visible.energy} showSegments={visible.segments}>{acousticPlots}</VocalTracks>:acousticPlots}
-        {document && onTimelineCommand && <>
-
-          <TimelineTracks playbackFrame={timelinePlaybackFrame} follow={follow} locked={editingLocked} durationMs={asset?.source_duration_ms ?? null} document={document} selectedLineId={selectedLineId ?? null} startMs={startMs} endMs={endMs} positionMs={Math.round(position * 1e3)} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap}
-            visible={visible} externalAnchors={combinedSegmentAnchors}
-            apply={onTimelineCommand} onLocate={locate} onPan={(nextStartMs) => { setFollow(false); setStart(panViewport({ startMs: 0, spanMs: Math.round(span * 1e3) }, durationMs, nextStartMs).startMs / 1e3); }} onError={setTimelineError} />
-        </>}
-        {visible.pitch && <PitchTrack projectId={projectId} assetId={asset?.id ?? null} vocalResultId={pitchVocalId} vocalLabel={pitchVocalLabel} startMs={startMs} endMs={endMs} locked={editingLocked} track={pitchTrack} />}
-        {visible.spectrum && asset && audioAvailable && <SpectrogramCanvas pcmRate={graphicVocal ? (graphicResult?.sample_rate ?? 48000) : isBrowserRuntime ? audioSampleRate(projectId) : 48000} vocal={graphicVocal} assetIdentity={`${asset.id}:${asset.asset_hash}:${graphicVocal}`} projectId={projectId} startMs={startMs} endMs={endMs} durationMs={durationMs} />}
-      </div>
+      {timelineHost && acoustics && onAcoustics && onAssign ? <VocalTracks sourceDurationMs={asset?.source_duration_ms ?? null} locked={editingLocked} projectId={projectId} acoustics={acoustics} startMs={startMs} endMs={endMs} durationMs={durationMs} selectedLineId={selectedLineId??null} lineLabel={selectedLineId?`L${(document?.lines.filter(l=>!l.backgroundOf).findIndex(l=>l.id===(document.lines.find(l=>l.id===selectedLineId)?.backgroundOf??selectedLineId))??-1)+1}${document?.lines.find(l=>l.id===selectedLineId)?.backgroundOf?` ${t('outline.background')}`:''}`:''} apply={onAcoustics} assign={onAssign} pause={()=>audio.current?.pause()} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap} anchors={combinedDocumentAnchors} showEnergy={visible.energy} showSegments={visible.segments} renderTracks={renderLyrics}/> : renderLyrics()}
       </div>
     </TimelineIndicatorContext.Provider>
   );
