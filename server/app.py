@@ -708,6 +708,16 @@ def create_app(
             return result
         except (ValueError, OSError) as exc: fail('vocal_directory_invalid', str(exc), 422)
 
+    @api.post('/pitch-models/directory')
+    def pitch_directory(body: dict, _=Depends(write)):
+        try:
+            if set(body) != {'path'}: raise ValueError('需要模型目录或默认目录')
+            pitch_models.apply(body['path'])
+            devices.refresh()
+            device = devices.snapshot('pitch')['pitch']
+            return {**pitch_models.scan(device['actual']), 'device': device}
+        except (ValueError, OSError) as exc: fail('pitch_directory_invalid', str(exc), 422)
+
     def capture_vocal(pid, params):
         if params.get('upload_id') or params.get('retry_analysis_id'): return
         model_id = params.get('model_id')
@@ -784,7 +794,7 @@ def create_app(
         if kind == 'vocal':
             row = project(pid)
             if not row[2] or params.get('asset_id') != row[2]: fail('job_input_invalid', '人声任务需要当前项目源音频', 422)
-            if set(params) - {'asset_id', 'retry_analysis_id', 'upload_id', 'offset_ms', 'force_separation', 'model_id', 'extract_backing', 'backing_lead_model', 'backing_vocal_model', 'backing_stft_mid', 'backing_mid_weight', 'track_role'}: fail('job_input_invalid', '人声参数由服务配置', 422)
+            if set(params) - {'asset_id', 'retry_analysis_id', 'upload_id', 'offset_ms', 'force_separation', 'model_id', 'extract_backing', 'backing_lead_model', 'backing_vocal_model', 'backing_stft_mid', 'backing_mid_weight', 'track_role', 'auto_analyze_pitch'}: fail('job_input_invalid', '人声参数由服务配置', 422)
             if 'track_role' in params and (params['track_role'] not in ('vocal', 'backing') or not params.get('upload_id')):
                 fail('job_input_invalid', '轨道角色仅用于上传人声或背景', 422)
             if params.get('track_role') == 'backing' and set(params) & {'extract_backing', 'retry_analysis_id', 'force_separation', 'model_id'}:
@@ -805,7 +815,7 @@ def create_app(
                 try: result, _ = vocal_runner.get(pid, params['retry_analysis_id'])
                 except KeyError: fail('job_input_invalid', '可重用人声不存在', 422)
                 if result['source_asset_id'] != row[2] or result['status'] not in {'separated', 'ready'}: fail('job_input_invalid', '只可分析当前源音频的人声结果', 422)
-            for key, default in (('extract_backing', False), ('backing_stft_mid', True)):
+            for key, default in (('auto_analyze_pitch', False), ('extract_backing', False), ('backing_stft_mid', True)):
                 params.setdefault(key, default)
                 if type(params[key]) is not bool: fail('job_input_invalid', '背景开关必须为布尔值', 422)
             params.setdefault('backing_lead_model', 'bs-karaoke')

@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 class PitchInput(BaseModel):
     model_config = ConfigDict(extra='forbid')
     asset_id: str = Field(min_length=1)
-    vocal_result_id: str = Field(min_length=1)
+    vocal_result_id: str | None = Field(default=None, min_length=1)
+    vocal_result_ids: list[str] | None = Field(default=None, min_length=1, max_length=2)
     model_id: str | None = None
     language: Literal['en', 'ja', 'yue', 'zh'] | None = None
     device: Literal['auto', 'cpu'] = 'auto'
@@ -81,15 +82,35 @@ class PitchRunner:
             project = conn.execute('SELECT source_asset_id FROM projects WHERE id=?', (pid,)).fetchone()
             if project is None or project[0] != body.asset_id:
                 fail('source_conflict', '源音频已改变，请重新加载项目', 409)
-            self.ensure_vocal(pid, body.asset_id, body.vocal_result_id)
+            ids = body.vocal_result_ids or ([body.vocal_result_id] if body.vocal_result_id else [])
+            if not ids or len(set(ids)) != len(ids) or body.vocal_result_ids and body.vocal_result_id:
+                fail('pitch_input_invalid', '选择不重复的人声音轨', 422)
+            for rid in ids: self.ensure_vocal(pid, body.asset_id, rid)
         device = self.devices.snapshot('pitch', cpu_retry=body.device == 'cpu')['pitch']['actual']
         try:
-            model = self.models.capture(body.model_id or recommended_model(device))
+            identity = self.models.resolve(device, body.model_id)
+            if identity is None: raise ValueError('暂无就绪 GAME 模型')
+            model = self.models.capture(identity)
         except (OSError, ValueError) as exc:
             fail('pitch_model_unavailable', str(exc), 422)
         if body.language and body.language not in model['languages']:
             fail('pitch_input_invalid', '模型不支持此语言', 422)
-        params.update(body.model_dump(), model_id=model['id'], _pitch_model=model)
+        params.update(body.model_dump(exclude={'vocal_result_ids'}), vocal_result_id=ids[0], model_id=model['id'], _pitch_model=model)
+        params['pitch_track_role'] = self.vocal_runner.get(pid, ids[0])[1].get('track_role', 'vocal')
+        if len(ids) > 1:
+            params['_pitch_followups'] = [{**{k: v for k, v in params.items() if k != '_pitch_followups'}, 'vocal_result_id': rid, 'pitch_track_role': self.vocal_runner.get(pid, rid)[1].get('track_role', 'vocal')} for rid in ids[1:]]
+
+    def automatic_requests(self, pid, asset_id, result):
+        device = self.devices.snapshot('pitch')['pitch']['actual']
+        identity = self.models.resolve(device)
+        if identity is None: return []
+        requests = []
+        for rid in (result.get('analysis_id'), result.get('backing_analysis_id')):
+            if rid:
+                params = {'asset_id': asset_id, 'vocal_result_id': rid, 'model_id': identity}
+                self.validate(pid, params)
+                requests.append(params)
+        return requests
 
     def ensure_vocal(self, pid, asset_id, rid):
         try:

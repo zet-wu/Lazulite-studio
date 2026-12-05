@@ -7,12 +7,15 @@ import {preferences, scopedSessionKey} from '../adapters/preferences';
 import type {AlignmentCatalog} from '../adapters/http/alignment';
 import {Select} from '../shared/Select';
 import {SettingField, SettingToggle} from '../shared/SettingsFields';
+import {usePitchModels} from './usePitchModels';
 import {SettingsDialog} from './editor/SettingsDialog';
 import fields from '../shared/settings-fields.module.css';
 
 export function VocalSeparationDialog({projectId, results, busy, error, close, start}: {projectId:string; results:VocalResult[]; busy:boolean; error:string; close:()=>void; start:(options:VocalOptions)=>Promise<boolean>}) {
   const {t}=useTranslation();
   const weightErrorId=useId();
+  const {model:pitchModel}=usePitchModels();
+  const [autoPitch,setAutoPitch]=useState(()=>preferences.getItem('studio:auto-analyze-pitch')!=='false');
   const storageKey=scopedSessionKey(`studio-vocal-options:${projectId}`);
   const [options,setOptions]=useState<VocalOptions>(()=>{
     const stored=localStorage.getItem(storageKey);
@@ -32,8 +35,9 @@ export function VocalSeparationDialog({projectId, results, busy, error, close, s
   return <SettingsDialog closeDisabled={busy} title={t('vocal.separate')} close={()=>{if(!busy)close();}} feedback={[
     error&&{id:'separation-error',text:error,dismissible:false},
     reason&&{id:'model-status',text:reason,role:'status',dismissible:false},
-  ]} actions={<><button data-role="secondary" data-initial-focus disabled={busy} onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={busy||!ready||!!invalidWeight} onClick={()=>void start(options).then(ok=>{if(ok)close();})}>{t('vocal.startSeparation')}</button></>}>
+  ]} actions={<><button data-role="secondary" data-initial-focus disabled={busy} onClick={close}>{t('common.cancel')}</button><button data-role="primary" disabled={busy||!ready||!!invalidWeight} onClick={()=>void start({...options,auto_analyze_pitch:autoPitch && !!pitchModel}).then(ok=>{if(ok)close();})}>{t('vocal.startSeparation')}</button></>}>
     {model('model_id',t('vocal.model'))}
+    <SettingToggle label={t('pitch.autoAnalyze')} checked={autoPitch && !!pitchModel} disabled={busy || !pitchModel} description={!pitchModel?t('pitch.modelMissing'):undefined} onChange={setAutoPitch}/>
     <SettingToggle label={t('vocal.extractBacking')} checked={options.extract_backing} disabled={busy} onChange={value=>choose('extract_backing',value)}/>
     {options.extract_backing&&<fieldset className={fields.group}><legend>{t('media.backing')}</legend>
       {model('backing_lead_model',t('vocal.backingLeadModel'),t('vocal.backingLeadHelp'))}

@@ -54,7 +54,7 @@ class JobService:
         if self.event_hub is not None:
             self.event_hub.publish(project_id, "job_updated", job_id=job_id, kind=kind, status=status, stage=stage)
 
-    def create(self, project_id, kind, request, *, idem_key=None, subject="local"):
+    def create(self, project_id, kind, request, *, idem_key=None, subject="local", queue_after=None):
         if kind not in {'vocal', 'alignment', 'pitch'} or kind == 'pitch' and self.pitch_runner is None:
             raise ValueError("不支持此任务类别")
         digest=json.dumps([subject, kind, request],sort_keys=True,separators=(",",":"),ensure_ascii=False)
@@ -81,6 +81,12 @@ class JobService:
                 current = c.execute('SELECT current_revision FROM projects WHERE id=?', (project_id,)).fetchone()
                 if not current or current[0] != revision: raise ValueError('项目版本已改变，请重新发起任务')
             active = c.execute("SELECT id,kind FROM jobs WHERE project_id=? AND status IN ('queued','running','cancel_requested')", (project_id,)).fetchone()
+            if queue_after is not None:
+                parent = c.execute('SELECT project_id,kind FROM jobs WHERE id=?', (queue_after,)).fetchone()
+                if kind != 'pitch' or not parent or parent['project_id'] != project_id or parent['kind'] not in {'vocal', 'pitch'}:
+                    raise ValueError('音符续接任务绑定无效')
+                request['parent_job_id'] = queue_after
+                active = None
             if active and (kind != 'vocal' or active['kind'] != 'vocal'): raise ProjectJobBusy('已有音频处理运行，请等待完成或取消')
             if active:
                 if request.get('upload_id'): raise ProjectJobBusy('已有音频处理运行，请等待完成或取消')
@@ -103,6 +109,17 @@ class JobService:
         with self._lock:
             if not self._closing: self._pool.submit(self._run,jid)
         return self.get(jid)
+
+    def create_pitch_batch(self, project_id, requests, *, idem_key=None, subject='local', queue_after=None):
+        with self._lock:
+            first = None
+            for index, request in enumerate(requests):
+                job = self.create(project_id, 'pitch', request,
+                                  idem_key=f'{idem_key}:{index}' if idem_key and index else idem_key,
+                                  subject=subject, queue_after=queue_after)
+                if first is None: first = job
+                queue_after = job['id']
+            return first
 
     def _run(self,jid):
         started_row = None
@@ -133,6 +150,7 @@ class JobService:
                 if cancel_event.is_set(): raise VocalCancelled()
             for attempt in range(2):
                 try:
+                    if cancel_event.is_set(): raise VocalCancelled()
                     if kind == "vocal":
                         result = self.vocal_runner.run(record[1], self.asset_path(record[1]), request, jid,
                             lambda *x: self.emit(jid, *x), cancel_event.is_set)
@@ -163,18 +181,25 @@ class JobService:
                         raise RuntimeError("bound revision disappeared")
                 result["binding"] = {"project_id": record[1], "asset_id": bound_asset,
                                      "revision": bound_revision}
-            with self._lock, self.db.transaction() as c:
-                cancelled = c.execute('SELECT cancel_requested, stage FROM jobs WHERE id=?', (jid,)).fetchone()
-                if cancelled[0]:
-                    t = now()
-                    c.execute("UPDATE jobs SET status='cancelled',updated_at=?,finished_at=? WHERE id=?", (t,t,jid))
-                    final_status = "cancelled"
-                    final_stage = cancelled[1]
-                else:
-                    t=now(); c.execute("UPDATE jobs SET status='succeeded',result_json=?,engine_json=?,updated_at=?,finished_at=? WHERE id=? AND status IN ('running','cancel_requested')",(json.dumps(result,ensure_ascii=False),json.dumps(result.get("engine",{})),t,t,jid))
-                    final_status = "succeeded"
-                    final_stage = cancelled[1]
-            self._publish(record[1], jid, kind, final_status, final_stage)
+            with self._lock:
+                with self.db.transaction() as c:
+                    cancelled = c.execute('SELECT cancel_requested, stage FROM jobs WHERE id=?', (jid,)).fetchone()
+                    if cancelled[0]:
+                        t = now()
+                        c.execute("UPDATE jobs SET status='cancelled',updated_at=?,finished_at=? WHERE id=?", (t,t,jid))
+                        final_status = "cancelled"
+                        final_stage = cancelled[1]
+                    else:
+                        t=now(); c.execute("UPDATE jobs SET status='succeeded',result_json=?,engine_json=?,updated_at=?,finished_at=? WHERE id=? AND status IN ('running','cancel_requested')",(json.dumps(result,ensure_ascii=False),json.dumps(result.get("engine",{})),t,t,jid))
+                        final_status = "succeeded"
+                        final_stage = cancelled[1]
+                self._publish(record[1], jid, kind, final_status, final_stage)
+                if final_status == 'succeeded' and kind == 'vocal' and request.get('auto_analyze_pitch'):
+                    try:
+                        requests = self.pitch_runner.automatic_requests(record[1], request['asset_id'], result)
+                        self.create_pitch_batch(record[1], requests, queue_after=jid)
+                    except Exception:
+                        logger.exception('音符续接入队失败：%s', jid)
             if final_status == "cancelled":
                 return
         except DeviceFailure as exc:

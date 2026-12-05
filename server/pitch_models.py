@@ -44,6 +44,21 @@ class PitchModels:
         configured = os.getenv('STUDIO_PITCH_MODELS_DIR')
         return Path(configured) if configured else None
 
+    def apply(self, path):
+        if self.package_root is None: raise ValueError('服务端目录由部署配置管理')
+        if path is not None and (not isinstance(path, str) or not Path(path).is_absolute()):
+            raise ValueError('模型总目录必须为绝对路径')
+        directory = Path(path) if path is not None else self.package_root / 'pitch-models'
+        list(directory.iterdir())
+        current = self.preferences.read()
+        self.preferences.patch({'pitch.models_dir': path}, current['revision'])
+
+    def resolve(self, device, preference=None):
+        preference = preference or self.preferences.read()['values'].get('studio:pitch-model', 'auto')
+        ready = [item['id'] for item in self.scan(device)['items'] if item['status'] == 'ready']
+        requested = _model_id(preference) if preference in SIZES else preference
+        return next((identity for identity in (requested, recommended_model(device), *ready) if identity in ready), None)
+
     def capture(self, model_id):
         if model_id not in {_model_id(size) for size in SIZES}:
             raise ValueError('GAME 模型 ID 无效')

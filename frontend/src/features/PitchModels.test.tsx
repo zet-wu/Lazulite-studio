@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pitchApi } from '../adapters/http/pitch';
-import * as preferencesModule from '../adapters/preferences';
 import { PitchModels } from './PitchModels';
 
 afterEach(() => {
@@ -16,7 +15,7 @@ function renderWithQuery(node: React.ReactElement) {
 }
 
 describe('PitchModels', () => {
-  it('displays CC BY-NC-SA 4.0 license, release link, recommended model, and updates directory via preferences', async () => {
+  it('selects a model and applies the directory through the model endpoint', async () => {
     const modelsSpy = vi.spyOn(pitchApi, 'models').mockResolvedValue({
       schema_version: 'studio-pitch-models-v1',
       directory: '/portable/pitch-models',
@@ -49,32 +48,25 @@ describe('PitchModels', () => {
         },
       ],
     });
-    const saveSpy = vi.spyOn(preferencesModule, 'savePreference').mockResolvedValue();
+    const directorySpy = vi.spyOn(pitchApi, 'directory').mockImplementation(async () => await pitchApi.models());
 
     renderWithQuery(<PitchModels />);
 
     await waitFor(() => {
       expect(screen.getByText('GAME-1.0-small')).toBeInTheDocument();
     });
-    expect(screen.getByText(/CC BY-NC-SA 4\.0/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '官方权重发布页' })).toHaveAttribute(
-      'href',
-      'https://github.com/openvpi/GAME/releases/tag/v1.0.0',
-    );
-    expect(screen.getByText(/当前设备推荐/)).toBeInTheDocument();
-
     const input = screen.getByDisplayValue('/portable/pitch-models');
     fireEvent.change(input, { target: { value: '/opt/game-models' } });
     fireEvent.click(screen.getByRole('button', { name: '应用目录' }));
 
     await waitFor(() => {
-      expect(saveSpy).toHaveBeenCalledWith('pitch.models_dir', '/opt/game-models');
+      expect(directorySpy).toHaveBeenCalledWith('/opt/game-models');
     });
     expect(modelsSpy).toHaveBeenCalledTimes(2);
 
     fireEvent.click(screen.getByRole('button', { name: '恢复默认目录' }));
     await waitFor(() => {
-      expect(saveSpy).toHaveBeenCalledWith('pitch.models_dir', null);
+      expect(directorySpy).toHaveBeenCalledWith(null);
     });
   });
 });

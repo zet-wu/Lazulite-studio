@@ -17,6 +17,8 @@ export const pitchApi = {
   models: (refresh = true) =>
     apiJson<PitchModels>(`/pitch-models${refresh ? '?refresh=true' : ''}`, { cache: 'no-store' }),
 
+  directory: (path: string | null) => apiJson<PitchModels>('/pitch-models/directory', {method:'POST', headers:jsonHeaders(), body:JSON.stringify({path})}),
+
   getTrack: (
     projectId: string,
     assetId: string,
@@ -39,7 +41,8 @@ export const pitchApi = {
     projectId: string,
     params: {
       asset_id: string;
-      vocal_result_id: string;
+      vocal_result_id?: string;
+      vocal_result_ids?: string[];
       model_id?: PitchModelId | null;
       language?: PitchLanguage | null;
       device?: 'auto' | 'cpu';
@@ -52,7 +55,7 @@ export const pitchApi = {
       body: JSON.stringify({
         params: {
           asset_id: params.asset_id,
-          vocal_result_id: params.vocal_result_id,
+          ...(params.vocal_result_ids ? {vocal_result_ids: params.vocal_result_ids} : {vocal_result_id: params.vocal_result_id}),
           ...(params.model_id ? { model_id: params.model_id } : {}),
           language: params.language ?? null,
           device: params.device ?? 'auto',
@@ -64,13 +67,6 @@ export const pitchApi = {
 
   jobResult: (jobId: string) =>
     apiJson<PitchJobResult>(`/jobs/${encodeURIComponent(jobId)}/result`, { cache: 'no-store' }),
-
-  retryCpu: (jobId: string, idempotencyKey: string = crypto.randomUUID()) =>
-    apiJson<Job>(`/jobs/${encodeURIComponent(jobId)}/retry-cpu`, {
-      method: 'POST',
-      headers: jsonHeaders({ 'Idempotency-Key': idempotencyKey }),
-      body: JSON.stringify({}),
-    }),
 
   cancel: (jobId: string, keepalive = false) => jobsApi.cancel(jobId, keepalive),
 };

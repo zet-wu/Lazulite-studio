@@ -3,6 +3,7 @@ import type {MenuState} from './editor/TopMenu';
 import {adoptVocalResults} from '../domain/vocal-editing';
 import { isBrowserRuntime } from '../adapters/runtime';
 import { BrowserAudioEntry } from './BrowserAudioEntry';
+import {PitchAnalysisDialog} from './PitchAnalysisDialog';
 import {VocalSeparationDialog} from './VocalSeparationDialog';
 import type {VocalOptions} from '../adapters/http/jobs';
 import {VocalUpload} from './VocalUpload';
@@ -32,6 +33,7 @@ function FullVocalPanel({ locked, projectId, project, sourceAssetId, apply, save
   const queryClient = useQueryClient();
   const [error, setError] = useState<string|Message>('');
   const [busy, setBusy] = useState(false);
+  const [pitchOpen,setPitchOpen]=useState(false);
   const [separationOpen,setSeparationOpen] = useState(false);
   const [notice, publish] = useNotice(), [issue, publishIssue] = useNotice(), [readError, publishReadError] = useNotice();
   const [cancelling, setCancelling] = useState(false);
@@ -106,7 +108,7 @@ function FullVocalPanel({ locked, projectId, project, sourceAssetId, apply, save
   useEffect(()=>{
     if(pending && latest?.status==='succeeded' && completed.isSuccess && adoption && !conflict && !handled.current.has(pending.id) && !error) void adopt();
   },[pending,latest?.status,completed.isSuccess,adoption,conflict,error,locked]);
-  const run = async (reuse?: string, upload?: {upload_id:string;offset_ms:number;track_role?:'vocal'|'backing'}, force=false, options?:VocalOptions) => {
+  const run = async (reuse?: string, upload?: {upload_id:string;offset_ms:number;track_role?:'vocal'|'backing';auto_analyze_pitch?:boolean}, force=false, options?:VocalOptions) => {
     if(locked)return false;
     if (!sourceAssetId || submitting.current || active) return false;
     submitting.current=true;cancelRequested.current=false;setCancelling(false);
@@ -152,9 +154,16 @@ function FullVocalPanel({ locked, projectId, project, sourceAssetId, apply, save
     notice: readError,
     actions: <IconButton icon="refresh" label={t('vocal.retryRead')} data-role="secondary" onClick={()=>{void jobs.refetch();void results.refetch();if(completed.isError)void completed.refetch();}}/>,
   } : null);
+  const pitchTracks = (['vocal','backing'] as const).flatMap(role=>{
+    const selected=role==='vocal'?project.acoustics.analysisId:project.acoustics.backingAnalysisId;
+    const available=sourceResults.filter(item=>(item.track_role ?? 'vocal')===role && item.status==='ready' && item.audio_state==='current');
+    const track=available.find(item=>item.id===selected) ?? available[0];
+    return track?[track]:[];
+  });
   return <>
+    {pitchOpen && <PitchAnalysisDialog projectId={projectId} assetId={sourceAssetId} tracks={pitchTracks} close={()=>setPitchOpen(false)}/>}
     {separationOpen && <VocalSeparationDialog projectId={projectId} results={sourceResults} busy={busy} error={typeof error==='string'?error:formatMessage(error)} close={()=>setSeparationOpen(false)} start={options=>run(undefined,undefined,false,options)}/>}
-    {visible && ui.uploadHost && createPortal(<VocalUpload key={sourceAssetId} projectId={projectId} sourceAssetId={sourceAssetId} durationMs={durationMs} available={{vocal:vocalResults.some(r=>r.audio_state==='current'),backing:sourceResults.some(r=>r.track_role==='backing'&&r.audio_state==='current')}} disabled={!!locked||busy||!!hasActive} submit={(upload_id,offset_ms,track_role)=>run(undefined,{upload_id,offset_ms,track_role})}/>,ui.uploadHost)}
+    {visible && ui.uploadHost && createPortal(<VocalUpload key={sourceAssetId} projectId={projectId} sourceAssetId={sourceAssetId} durationMs={durationMs} available={{vocal:vocalResults.some(r=>r.audio_state==='current'),backing:sourceResults.some(r=>r.track_role==='backing'&&r.audio_state==='current')}} disabled={!!locked||busy||!!hasActive} submit={(upload_id,offset_ms,track_role,auto_analyze_pitch)=>run(undefined,{upload_id,offset_ms,track_role,auto_analyze_pitch})}/>,ui.uploadHost)}
     {visible && ui.downloadHost && createPortal(<>{(['vocal','backing'] as const).map(role=>{
       const id=role==='vocal'?project.acoustics.analysisId:project.acoustics.backingAnalysisId;
       const available=sourceResults.some(item=>item.id===id&&item.audio_state==='current');
@@ -162,8 +171,9 @@ function FullVocalPanel({ locked, projectId, project, sourceAssetId, apply, save
       return available&&id ? <a key={role} data-role="inline" href={vocalDownloadUrl(projectId,id)} download onClick={event=>{onMenuChange(null);event.currentTarget.closest('details')?.querySelector('summary')?.focus();}}>{label}</a> : <button key={role} data-role="inline" disabled>{label}</button>;
     })}</>,ui.downloadHost)}
     {visible && ui.analysisHost && createPortal(<>
-      {ready ? <TopMenu id="audio-analysis" title={t('vocal.analysis')} className={editorStyles.ribbonMenu} activeMenuId={activeMenuId} onMenuChange={onMenuChange}>
+      {ready || pitchTracks.length > 0 ? <TopMenu id="audio-analysis" title={t('vocal.analysis')} className={editorStyles.ribbonMenu} activeMenuId={activeMenuId} onMenuChange={onMenuChange}>
         {<button data-role="inline" disabled={locked||busy||!!active} title={t('vocal.replaceHelp')} onClick={()=>{setError('');setSeparationOpen(true);}}>{currentAudio?t('vocal.reseparate'):t('vocal.separate')}</button>}
+        {pitchTracks.length > 0 && <button data-role="inline" disabled={locked||busy||!!hasActive} onClick={()=>{onMenuChange(null);setPitchOpen(true);}}>{t('pitch.analyze')}</button>}
         {repair && <span>{t('vocal.fileUnavailable')}</span>}
         <button data-role="inline" disabled={locked||busy||!!active||!adoptedAvailable} title={t('vocal.reuseHelp')} onClick={()=>void run(project.acoustics.analysisId!)}>{t('vocal.reanalyze')}</button>
       </TopMenu> : <button data-role="primary" disabled={locked||busy||!!active} onClick={()=>{setError('');setSeparationOpen(true);}}>{repair?t('vocal.regenerate'):currentAudio?t('vocal.useExisting'):t('vocal.separate')}</button>}

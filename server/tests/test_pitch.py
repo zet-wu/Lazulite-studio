@@ -112,3 +112,56 @@ def test_pitch_job_binding_cache_cancel_replace_and_delete(tmp_path, catalog, mo
         assert client.get(base + '/pitch', params=lookup).json()['code'] == 'source_conflict'
         assert client.delete(base, headers=HEADERS).status_code == 200
         assert not path.parent.parent.exists()
+
+
+@pytest.mark.parametrize('fails', [False, True])
+def test_vocal_success_enqueues_independent_pitch_and_isolates_failure(tmp_path, catalog, monkeypatch, fails):
+    calls = []
+    def calculate(_worker, request, emit, cancelled):
+        calls.append(request['vocal_result_id'])
+        if fails: raise RuntimeError('pitch inference failed')
+        return {'notes': []}
+    monkeypatch.setattr('server.pitch.WorkerProcess.run', calculate)
+    client, _ = setup(tmp_path)
+    with client:
+        response = client.post('/api/v1/projects/p/jobs/vocal', json={'params': {'asset_id':'p', 'auto_analyze_pitch':True}}, headers=HEADERS)
+        jid=response.json()['id']
+        assert wait(client,jid)['status']=='succeeded'
+        deadline=time.monotonic()+3
+        while time.monotonic()<deadline:
+            jobs=client.get('/api/v1/projects/p/jobs').json()['items']
+            children=[job for job in jobs if job['kind']=='pitch']
+            if children: break
+            time.sleep(.01)
+        assert len(children)==1
+        child=wait(client,children[0]['id'])
+        assert child['status']==('failed' if fails else 'succeeded')
+        assert child['request']['parent_job_id']==jid
+        assert client.get('/api/v1/jobs/'+jid).json()['status']=='succeeded'
+        assert calls and client.get('/api/v1/projects/p/vocals').json()['items'][0]['status']=='ready'
+
+
+def test_pitch_batch_serializes_tracks_and_retains_idempotent_intent(tmp_path, catalog, monkeypatch):
+    calls=[]
+    monkeypatch.setattr('server.pitch.WorkerProcess.run', lambda _self, request, emit, cancelled: calls.append(request['vocal_result_id']) or {'notes':[]})
+    client, db=setup(tmp_path)
+    with client:
+        rid=ready_vocal(client)
+        # A second ready result references the same immutable fixture audio.
+        import json
+        with db.transaction() as c:
+            row=c.execute('SELECT * FROM vocal_results WHERE id=?',(rid,)).fetchone()
+            meta=json.loads(row['metadata_json']);meta['id']='backing';meta['track_role']='backing'
+            c.execute('INSERT INTO vocal_results VALUES(?,?,?,?,?,?)',('backing','p','p','ready',row['directory'],json.dumps(meta)))
+        params={'asset_id':'p','vocal_result_ids':[rid,'backing']}
+        headers={**HEADERS,'idempotency-key':'two-tracks'}
+        result=client.post('/api/v1/projects/p/jobs/pitch',json={'params':params},headers=headers)
+        assert result.status_code==202,result.text
+        first=result.json()['id']
+        wait(client,first)
+        children=[job for job in client.get('/api/v1/projects/p/jobs').json()['items'] if job['kind']=='pitch' and job['id']!=first]
+        assert len(children)==1
+        assert wait(client,children[0]['id'])['status']=='succeeded'
+        assert calls==[rid,'backing']
+        assert client.post('/api/v1/projects/p/jobs/pitch',json={'params':params},headers=headers).json()['id']==first
+        assert len([job for job in client.get('/api/v1/projects/p/jobs').json()['items'] if job['kind']=='pitch'])==2

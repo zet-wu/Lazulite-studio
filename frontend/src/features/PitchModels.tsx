@@ -2,9 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { pitchApi, type PitchModels as PitchModelsCatalog } from '../adapters/http/pitch';
-import { savePreference } from '../adapters/preferences';
+import { usePreference } from '../adapters/studio-preferences';
 import { errorMessage } from '../domain/messages';
-import { formatModelBytes } from '../domain/pitch';
 import { formatMessage } from '../i18n';
 import { IconButton } from '../shared/Controls';
 import { SettingField } from '../shared/SettingsFields';
@@ -15,6 +14,7 @@ import { SettingsPanel } from './editor/SettingsDialog';
 export function PitchModels() {
   const { t } = useTranslation();
   const cache = useQueryClient();
+  const [selected, select] = usePreference('studio:pitch-model', 'auto');
   const directoryId = useId();
   const [catalog, setCatalog] = useState<PitchModelsCatalog | null>(null);
   const [draft, setDraft] = useState('');
@@ -61,8 +61,7 @@ export function PitchModels() {
     setBusy(true);
     setError('');
     try {
-      await savePreference('pitch.models_dir', path === null ? null : path.trim());
-      const value = await pitchApi.models(true);
+      const value = await pitchApi.directory(path === null ? null : path.trim());
       setCatalog(value);
       setDraft(value.directory);
       cache.setQueryData(['pitch-models'], value);
@@ -72,8 +71,6 @@ export function PitchModels() {
       setBusy(false);
     }
   };
-
-  const releaseUrl = catalog?.items[0]?.release_url ?? 'https://github.com/openvpi/GAME/releases/tag/v1.0.0';
 
   return (
     <SettingsPanel
@@ -117,40 +114,23 @@ export function PitchModels() {
       ) : (
         <div className={styles.directoryRow}>
           <small className={styles.description}>
-            {catalog ? t('pitch.directoryServer') : t('alignment.checkingModels')}
+            {catalog ? t('alignment.directoryServer') : t('alignment.checkingModels')}
           </small>
         </div>
       )}
 
-      <p className={styles.description}>
-        {t('pitch.licenseNotice')}{' '}
-        <a href={releaseUrl} target="_blank" rel="noopener noreferrer">
-          {t('pitch.releaseLink')}
-        </a>
-      </p>
-      <p className={styles.description}>{t('pitch.layoutHint')}</p>
-
-      <ul className={fields.cards}>
-        {catalog?.items.map((item) => {
-          const recommended = item.id === catalog.recommended_model_id;
-          return (
-            <li className={fields.card} key={item.id}>
-              <div>
-                <strong>{item.name}</strong> · {formatModelBytes(item.download_bytes)}
-                {recommended && <> · {t('pitch.recommended')}</>}
-              </div>
-              <small
-                role={item.status === 'ready' ? undefined : 'alert'}
-                className={item.status === 'ready' ? styles.description : styles.modelError}
-              >
-                {item.status === 'ready'
-                  ? `${t('alignment.structureReady')}${item.languages.length ? ` · ${item.languages.join(', ')}` : ''}`
-                  : item.reason || t('pitch.modelMissing')}
-              </small>
-            </li>
-          );
-        })}
-      </ul>
+      <div className={fields.cards} role="radiogroup" aria-label={t('pitch.models')} onKeyDown={event=>{
+        if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
+        const choices=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+        const index=choices.indexOf(event.target as HTMLButtonElement);
+        if(index < 0) return;
+        event.preventDefault();
+        const next=choices[(index+(['ArrowLeft','ArrowUp'].includes(event.key)?-1:1)+choices.length)%choices.length]; next.focus(); next.click();
+      }}>
+        {[{id:'auto',name:t('pitch.autoModel'),status:'ready'}, ...(catalog?.items ?? [])].map(item=><button key={item.id} type="button" data-role="secondary" role="radio" aria-checked={selected===item.id} tabIndex={selected===item.id?0:-1} disabled={busy || item.status!=='ready'} className={`${fields.card} ${styles.vocalChoice}`} onClick={()=>select(item.id)}>
+          <strong>{item.name}</strong><small>{t(item.status==='ready'?'alignment.structureReady':'pitch.modelMissing')}</small>
+        </button>)}
+      </div>
     </SettingsPanel>
   );
 }

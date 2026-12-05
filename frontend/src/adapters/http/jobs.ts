@@ -1,7 +1,7 @@
 import { message, MessageError } from '../../domain/messages';
 import { apiJson } from "./client";
 
-export type VocalOptions = {model_id: 'demucs'|'bs-karaoke'; extract_backing: boolean; backing_lead_model:'demucs'|'bs-karaoke'; backing_vocal_model:'demucs'|'bs-karaoke'; backing_stft_mid:boolean; backing_mid_weight:number; force_separation:boolean};
+export type VocalOptions = {auto_analyze_pitch?:boolean;model_id: 'demucs'|'bs-karaoke'; extract_backing: boolean; backing_lead_model:'demucs'|'bs-karaoke'; backing_vocal_model:'demucs'|'bs-karaoke'; backing_stft_mid:boolean; backing_mid_weight:number; force_separation:boolean};
 export type JobRequest = Partial<VocalOptions> & {upload_id?:string;retry_analysis_id?:string; revision?:string; bound_revision?:string; vocal_result_id?:string; pitch_track_role?: 'vocal' | 'backing'; model?: Record<string, { id?:string; name?:string; type?:string }> | null; devices?: Record<string, { preferred: string; actual: string; label: string; reason?: string | null; reason_code?: string | null }>; asset_id:string};
 export type JobStatus =
   | "queued"
@@ -39,7 +39,7 @@ const jsonHeaders = (extra?: Record<string, string>) => ({ "Content-Type": "appl
 export const jobsApi = {
   retryCpu: (jobId: string, revision: string, key = crypto.randomUUID()) =>
     apiJson<Job>(`/jobs/${encodeURIComponent(jobId)}/retry-cpu`, { method: 'POST', headers: jsonHeaders({ 'Idempotency-Key': key }), body: JSON.stringify({ revision }) }),
-  createVocal: (projectId: string, asset_id: string, retry_analysis_id?: string, upload?: {upload_id:string;offset_ms:number;track_role?:'vocal'|'backing'}, force_separation=false, options?:VocalOptions) =>
+  createVocal: (projectId: string, asset_id: string, retry_analysis_id?: string, upload?: {upload_id:string;offset_ms:number;track_role?:'vocal'|'backing';auto_analyze_pitch?:boolean}, force_separation=false, options?:VocalOptions) =>
     apiJson<Job>(`/projects/${encodeURIComponent(projectId)}/jobs/vocal`, { method: 'POST', headers: jsonHeaders({ 'Idempotency-Key': crypto.randomUUID() }), body: JSON.stringify({ params: { asset_id, ...options, ...(force_separation?{force_separation:true}:{}), ...upload, ...(retry_analysis_id ? {retry_analysis_id} : {}) } }) }),
   list: async (projectId: string) => {
     const value = await apiJson<unknown>(`/projects/${encodeURIComponent(projectId)}/jobs`);

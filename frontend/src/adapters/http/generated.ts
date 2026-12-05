@@ -1122,6 +1122,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pitch-models/directory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply a portable pitch model directory */
+        post: operations["setPitchModelsDirectory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1994,9 +2011,10 @@ export interface components {
                 reason?: string;
             }[];
         };
+        /** @description Pitch task bound to current source audio. Provide vocal_result_id or vocal_result_ids. Missing model_id resolves the ready global preference, device recommendation, then first ready model. */
         PitchInput: {
             asset_id: string;
-            vocal_result_id: string;
+            vocal_result_id?: string;
             model_id?: ("GAME-1.0-small" | "GAME-1.0-medium" | "GAME-1.0-large") | null;
             /** @enum {unknown} */
             language?: "en" | "ja" | "yue" | "zh" | null;
@@ -2005,6 +2023,8 @@ export interface components {
              * @enum {string}
              */
             device: "auto" | "cpu";
+            /** @description Submit vocal and backing tracks as separate serial jobs; mutually exclusive with vocal_result_id. */
+            vocal_result_ids?: string[];
         };
         PitchNote: {
             onset_ms: number;
@@ -3795,6 +3815,32 @@ export interface operations {
                 };
             };
             default: components["responses"]["Error"];
+        };
+    };
+    setPitchModelsDirectory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    path: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Directory source and structural status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PitchModels"];
+                };
+            };
         };
     };
 }

@@ -2775,6 +2775,46 @@
           }
         }
       }
+    },
+    "/pitch-models/directory": {
+      "post": {
+        "summary": "Apply a portable pitch model directory",
+        "responses": {
+          "200": {
+            "description": "Directory source and structural status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PitchModels"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "properties": {
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "operationId": "setPitchModelsDirectory"
+      }
     }
   },
   "components": {
@@ -5844,8 +5884,7 @@
       "PitchInput": {
         "type": "object",
         "required": [
-          "asset_id",
-          "vocal_result_id"
+          "asset_id"
         ],
         "properties": {
           "asset_id": {
@@ -5885,9 +5924,20 @@
               "cpu"
             ],
             "default": "auto"
+          },
+          "vocal_result_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "description": "Submit vocal and backing tracks as separate serial jobs; mutually exclusive with vocal_result_id."
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Pitch task bound to current source audio. Provide vocal_result_id or vocal_result_ids. Missing model_id resolves the ready global preference, device recommendation, then first ready model."
       },
       "PitchNote": {
         "type": "object",

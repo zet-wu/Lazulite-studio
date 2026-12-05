@@ -19,6 +19,9 @@ class JobAcknowledge(BaseModel):
 
 def create_task(service, project_id, kind, params, *, idem_key, subject):
     try:
+        followups = params.pop('_pitch_followups', [])
+        if followups:
+            return service.create_pitch_batch(project_id, [params, *followups], idem_key=idem_key, subject=subject or 'local')
         return service.create(project_id, kind, params, idem_key=idem_key, subject=subject or 'local')
     except ProjectJobBusy as exc:
         raise HTTPException(409, {'code': 'project_busy', 'message': str(exc), 'retryable': True}) from exc
