@@ -197,3 +197,30 @@ def test_backing_separation_enqueues_both_tracks_after_vocal_success(tmp_path,ca
         assert calls==[result['analysis_id'],result['backing_analysis_id']]
         jobs=client.get('/api/v1/projects/p/jobs').json()['items']
         assert all(wait(client,job['id'])['status']=='succeeded' for job in jobs)
+
+
+@pytest.mark.parametrize('model_ready',[True,False])
+def test_uploaded_vocal_continues_pitch_only_with_ready_model(tmp_path,catalog,monkeypatch,model_ready):
+    import io
+    import numpy as np
+    import soundfile as sf
+    if not model_ready: catalog.unlink()
+    monkeypatch.setattr('server.pitch.WorkerProcess.run',lambda *args:{'notes':[]})
+    def forbidden(): raise AssertionError('uploaded vocals do not use a separator')
+    client,_=setup(tmp_path,forbidden)
+    audio=io.BytesIO();sf.write(audio,.2*np.sin(np.arange(48000)*.1),48000,format='WAV')
+    with client:
+        uid=client.post('/api/v1/uploads',files={'file':('external.wav',audio.getvalue(),'audio/wav')},headers=HEADERS).json()['id']
+        reply=client.post('/api/v1/projects/p/jobs/vocal',json={'params':{'asset_id':'p','upload_id':uid,'offset_ms':250,'auto_analyze_pitch':True}},headers=HEADERS)
+        jid=reply.json()['id'];assert wait(client,jid)['status']=='succeeded'
+        deadline=time.monotonic()+3
+        while True:
+            jobs=client.get('/api/v1/projects/p/jobs').json()['items']
+            pitch=[job for job in jobs if job['kind']=='pitch']
+            if not model_ready or pitch or time.monotonic()>=deadline: break
+            time.sleep(.01)
+        assert len(pitch)==int(model_ready)
+        if model_ready:
+            assert wait(client,pitch[0]['id'])['status']=='succeeded'
+            assert pitch[0]['request']['parent_job_id']==jid
+            assert pitch[0]['request']['vocal_result_id']==client.get('/api/v1/jobs/'+jid+'/result').json()['analysis_id']
