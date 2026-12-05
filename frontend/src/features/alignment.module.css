@@ -6,5 +6,5 @@
 .modelError { display:block; margin-top:4px; color:var(--danger); }
 
 .vocalChoice { text-align: start; white-space: normal; }
-.vocalChoice[data-role][aria-checked="true"] { background: var(--blue-soft); color: var(--ink); border-color: var(--blue); }
+.vocalChoice[data-role][aria-checked="true"] { background: var(--blue-soft); color: var(--ink); border-color: var(--interactive-ink); }
 .vocalChoice strong { display: flex; align-items: center; justify-content: space-between; }

@@ -2,4 +2,4 @@
 .notice p { margin:6px 0 12px; color:var(--muted); }
 .dialogContent { line-height:1.6; overflow-wrap:anywhere; }
 .dialogContent p { margin:0 0 12px; color:var(--muted); }
-.badge { padding:2px 7px; border:1px solid var(--line); border-radius:var(--control-radius); background:var(--blue-soft); color:var(--blue); white-space:nowrap; }
+.badge { padding:2px 7px; border:1px solid var(--line); border-radius:var(--control-radius); background:var(--blue-soft); color:var(--interactive-ink); white-space:nowrap; }

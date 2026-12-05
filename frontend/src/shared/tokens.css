@@ -1,40 +1,114 @@
+@import "@radix-ui/colors/slate.css";
+@import "@radix-ui/colors/slate-dark.css";
+@import "@radix-ui/colors/slate-alpha.css";
+@import "@radix-ui/colors/slate-dark-alpha.css";
+@import "@radix-ui/colors/blue.css";
+@import "@radix-ui/colors/blue-dark.css";
+@import "@radix-ui/colors/blue-alpha.css";
+@import "@radix-ui/colors/blue-dark-alpha.css";
+@import "@radix-ui/colors/teal.css";
+@import "@radix-ui/colors/teal-dark.css";
+@import "@radix-ui/colors/teal-alpha.css";
+@import "@radix-ui/colors/teal-dark-alpha.css";
+@import "@radix-ui/colors/violet.css";
+@import "@radix-ui/colors/violet-dark.css";
+@import "@radix-ui/colors/violet-alpha.css";
+@import "@radix-ui/colors/violet-dark-alpha.css";
+@import "@radix-ui/colors/amber.css";
+@import "@radix-ui/colors/amber-dark.css";
+@import "@radix-ui/colors/amber-alpha.css";
+@import "@radix-ui/colors/amber-dark-alpha.css";
+@import "@radix-ui/colors/red.css";
+@import "@radix-ui/colors/red-dark.css";
+@import "@radix-ui/colors/red-alpha.css";
+@import "@radix-ui/colors/red-dark-alpha.css";
+
 :root {
   font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  color: #20252d;
-  background: #edf0f3;
+  color: var(--ink);
+  background: var(--canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --blue: #2563eb;
-  --blue-soft: #e9f0ff;
-  --ink: #20252d;
-  --muted: #6b7280;
-  --line: #d7dce3;
-  --panel: #fff;
-  --timeline-surface: #f2f5f9;
-  --timeline-guide: #b95508;
-  --canvas: #edf0f3;
-  --danger: #b42318;
-  --warning: #a15c00;
+  color-scheme: light;
   --radius: 6px;
+  --radius-xs: 3px;
+  --radius-sm: 6px;
+  --on-primary: white;
+  --lyric-selected-ink: white;
+  --canvas: var(--slate-2);
+  --panel: var(--slate-1);
+  --surface-panel: var(--slate-1);
+  --surface-container: var(--slate-3);
+  --surface-high: var(--slate-4);
+  --timeline-surface: var(--slate-2);
+  --line: var(--slate-6);
+  --line-strong: var(--slate-7);
+  --ink: var(--slate-12);
+  --muted: var(--slate-11);
+  --blue: var(--blue-9);
+  --interactive-ink: var(--blue-12);
+  --blue-hover: var(--blue-10);
+  --blue-soft: var(--blue-3);
+  --primary-solid: var(--blue-11);
+  --primary-hover: var(--blue-12);
+  --state-hover: var(--blue-a3);
+  --state-pressed: var(--blue-a4);
+  --lyric-surface: var(--blue-4);
+  --lyric-bg-surface: var(--blue-3);
+  --lyric-border: var(--blue-7);
+  --lyric-ink: var(--blue-12);
+  --lyric-selected-surface: var(--blue-11);
+  --lyric-selected-border: var(--blue-12);
+  --lyric-handle: var(--blue-a7);
+  --acoustic-surface: var(--teal-4);
+  --acoustic-surface-alt: var(--teal-5);
+  --acoustic-border: var(--teal-7);
+  --acoustic-ink: var(--teal-12);
+  --acoustic-stroke: var(--teal-10);
+  --acoustic-handle: var(--teal-a7);
+  --acoustic-preview: var(--teal-a5);
+  --karaoke-surface: var(--violet-3);
+  --karaoke-border: var(--violet-7);
+  --karaoke-text: var(--violet-11);
+  --playback-active: var(--amber-9);
+  --timeline-guide: var(--amber-9);
+  --warning: var(--amber-11);
+  --gap-surface: var(--amber-4);
+  --gap-border: var(--amber-7);
+  --gap-ink: var(--amber-12);
+  --danger: var(--red-11);
+  --danger-solid: var(--red-11);
+  --danger-soft: var(--red-3);
+  --danger-shadow: var(--red-a5);
+  --overlap-surface: var(--red-4);
+  --overlap-border: var(--red-8);
+  --overlap-ink: var(--red-12);
+  --overlap-selected: var(--red-11);
+  --staging-surface: var(--slate-4);
+  --staging-border: var(--slate-7);
+  --staging-ink: var(--slate-12);
+  --staging-selected: var(--slate-11);
+  --beat-major: var(--slate-a7);
+  --beat-minor: var(--slate-a5);
+  --loop-band: var(--blue-a3);
+  --loop-handle: var(--blue-a5);
+  --shadow: var(--slate-a4);
+  --scrim: var(--slate-a8);
+  --playhead-halo: var(--slate-a8);
 }
-
-:root[data-theme='dark'] {
-  color: #e7edf5;
-  background: #111824;
+:root.dark {
+  --interactive-ink: var(--blue-11);
   color-scheme: dark;
-  --blue: #88acff;
-  --blue-soft: #263b61;
-  --ink: #e7edf5;
-  --muted: #aab6c8;
-  --line: #3b4758;
-  --panel: #1c2635;
-  --timeline-surface: #172234;
-  --timeline-guide: #ffb36b;
-  --canvas: #111824;
-  --danger: #ff968d;
-  --warning: #e9b779;
+  --panel: var(--slate-2);
+  --surface-panel: var(--slate-2);
+  --danger-solid: var(--red-8);
+  --overlap-selected: var(--red-8);
+  --staging-selected: var(--slate-8);
+  --primary-solid: var(--blue-8);
+  --primary-hover: var(--blue-7);
+  --lyric-selected-surface: var(--blue-8);
+  --lyric-selected-border: var(--blue-9);
 }
-
 * { box-sizing: border-box; }
 html, body, #root { min-width: 320px; min-height: 100%; margin: 0; }
 button, input, select { font: inherit; }
@@ -44,11 +118,6 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 
 /* Compact desktop roles shared by editor surfaces and controls. */
 :root {
-  --surface-container: #f3f5fa;
-  --surface-high: #e7ecf5;
-  --on-primary: #fff;
-  --state-hover: color-mix(in srgb, var(--blue) 9%, transparent);
-  --state-pressed: color-mix(in srgb, var(--blue) 16%, transparent);
   --control-radius: 6px;
   --surface-radius: 10px;
   --label-size: 12px;
@@ -66,41 +135,33 @@ button:disabled { cursor: not-allowed; opacity: .48; }
   --z-popover: 250;
   --z-tooltip: 300;
 }
-:root[data-theme='dark'] {
-  --surface-container: #222e40;
-  --surface-high: #2d3a50;
-  --on-primary: #102c61;
-}
 button, input, select, textarea { font-family: inherit; }
 button:not(:disabled):hover { background-image: linear-gradient(var(--state-hover), var(--state-hover)); }
 button:not(:disabled):active { background-image: linear-gradient(var(--state-pressed), var(--state-pressed)); }
 
 /* Explicit roles: specificity deliberately exceeds module surface defaults. */
 button[data-role][data-role] { min-height:30px; padding:5px 10px; border:1px solid var(--line); border-radius:var(--control-radius); background-color:var(--panel); color:var(--ink); }
-button[data-role='primary'][data-role] { background-color:var(--blue); border-color:var(--blue); color:var(--on-primary); }
+button[data-role='primary'][data-role] { background-color:var(--primary-solid); border-color:var(--primary-solid); color:var(--on-primary); }
 button[data-role='inline'][data-role] { background-color:transparent; border-color:transparent; }
 button[data-role='danger'][data-role] { background-color:transparent; border-color:transparent; color:var(--danger); }
-button[data-role='danger-primary'][data-role] { background-color:var(--danger); border-color:var(--danger); color:var(--panel); }
+button[data-role='danger-primary'][data-role] { background-color:var(--danger-solid); border-color:var(--danger-solid); color:var(--on-primary); }
 button[aria-pressed='true'] { box-shadow:inset 0 -2px var(--blue); }
 button.icon-button[data-role][data-role] { position:relative; display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:30px; height:30px; padding:0; flex-shrink:0; line-height:1; }
 .icon-button > svg { display:block; flex-shrink:0; }
 .icon-button:focus-visible::after { content:attr(data-tooltip); position:absolute; z-index:var(--z-menu); bottom:100%; right:0; width:max-content; max-width:220px; padding:5px 8px; color:var(--ink); background:var(--surface-high); border:1px solid var(--line); border-radius:4px; font:12px system-ui; pointer-events:none; }
 input[type='checkbox'] { appearance:none; display:inline-grid; place-content:center; width:18px; height:18px; min-width:18px; padding:0; margin:0; border:2px solid var(--muted); border-radius:3px; background:transparent; vertical-align:middle; cursor:pointer; }
-input[type='checkbox']:checked,input[type='checkbox']:indeterminate { background:var(--blue); border-color:var(--blue); }
+input[type='checkbox']:checked,input[type='checkbox']:indeterminate { background:var(--primary-solid); border-color:var(--primary-solid); }
 input[type='checkbox']:checked::before { content:''; width:8px; height:4px; border:solid var(--on-primary); border-width:0 0 2px 2px; transform:rotate(-45deg); }
 input[type='checkbox']:indeterminate::before { content:''; width:9px; height:2px; background:var(--on-primary); }
 .boolean-field { display:flex!important; align-items:center; gap:10px; min-height:32px; cursor:pointer; }
 input[type='checkbox'][role='switch'] { width:36px; min-width:36px; height:22px; border-radius:12px; background:var(--surface-high); justify-content:start; padding:2px; }
 input[type='checkbox'][role='switch']::before { content:''; width:12px; height:12px; border:0; border-radius:50%; background:var(--muted); transform:none; }
-input[type='checkbox'][role='switch']:checked { background:var(--blue); border-color:var(--blue); justify-content:end; }
+input[type='checkbox'][role='switch']:checked { background:var(--primary-solid); border-color:var(--primary-solid); justify-content:end; }
 input[type='checkbox'][role='switch']:checked::before { background:var(--on-primary); }
 
-button[data-role][aria-current="page"], button[data-role][aria-pressed="true"] { background-color:var(--blue-soft); color:var(--blue); box-shadow:inset 0 -2px var(--blue); }
+button[data-role][aria-current="page"], button[data-role][aria-pressed="true"] { background-color:var(--blue-soft); color:var(--interactive-ink); box-shadow:inset 0 -2px var(--blue); }
 
 /* Download links retain browser streaming while sharing secondary button roles. */
 a[data-role="secondary"] { display:inline-flex; align-items:center; justify-content:center; min-height:30px; padding:5px 10px; border:1px solid var(--line); border-radius:var(--control-radius); background:var(--panel); color:var(--ink); text-decoration:none; font:inherit; }
 a[data-role="secondary"]:hover { background-image:linear-gradient(var(--state-hover),var(--state-hover)); }
 a[data-role="secondary"]:active { background-image:linear-gradient(var(--state-pressed),var(--state-pressed)); }
-
-:root { --karaoke-surface: #e6f6eb; --karaoke-text: #193b2d; }
-[data-theme="dark"] { --karaoke-surface: #0f2e22; --karaoke-text: #adf0d4; }

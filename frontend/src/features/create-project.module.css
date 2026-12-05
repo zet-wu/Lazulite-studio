@@ -24,7 +24,7 @@
 
 .form progress {
   width: 100%;
-  accent-color: var(--blue);
+  accent-color: var(--interactive-ink);
 }
 
 .hint {

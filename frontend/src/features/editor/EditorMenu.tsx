@@ -1,3 +1,4 @@
+import {applyTheme} from '../../shared/theme';
 import { isBrowserRuntime, siteUrl } from '../../adapters/runtime';
 import demoStyles from '../../shared/desktop-only-notice.module.css';
 import {changeEditorDisplay} from '../../adapters/editor-display';
@@ -46,7 +47,7 @@ export function EditorMenu(props: Props) {
   const [theme,setTheme]=usePreference('lazulite-editor-theme','light');
   const dark=theme==='dark';
   const [display]=usePreference('studio:editor-display','advanced');
-  useEffect(()=>{document.documentElement.dataset.theme=theme;},[theme]);
+  useEffect(()=>{applyTheme(theme);},[theme]);
   const content = <header ref={header} className={styles.header}>
     <Link to="/projects" className={styles.brand}>Lazulite Studio</Link>
     {isBrowserRuntime && <span className={demoStyles.badge} title={t('demo.local')}>{t('demo.badge')}</span>}
@@ -59,7 +60,7 @@ export function EditorMenu(props: Props) {
       <IconButton icon="redo" label={t('menu.redo')} data-role="inline" onClick={props.redo} disabled={!props.canRedo}/>
       <TopMenu id="view" title={t('menu.view')} className={styles.settingsMenu} activeMenuId={props.activeMenuId} onMenuChange={props.onMenuChange}>
         <button data-role="inline" onClick={()=>changeEditorDisplay(display==='simple'?'advanced':'simple')}>{display==='simple'?t('settings.advancedMode'):t('settings.simpleMode')}</button>
-        <button data-role="inline" onClick={() => { const next = !dark; setTheme(next?'dark':'light'); document.documentElement.dataset.theme = next ? 'dark' : 'light'; }}>{dark ? t('menu.light') : t('menu.dark')}</button>
+        <button data-role="inline" onClick={() => { const next = !dark; setTheme(next?'dark':'light'); applyTheme(next ? 'dark' : 'light'); }}>{dark ? t('menu.light') : t('menu.dark')}</button>
         <button data-role="inline" aria-label={t('menu.outline')} aria-pressed={props.outlineVisible} onClick={props.onToggleOutline}>{t('menu.outline')}<Icon name="check"/></button>
         <button data-role="inline" aria-label={t('menu.inspector')} aria-pressed={props.inspectorVisible} onClick={props.onToggleInspector}>{t('menu.inspector')}<Icon name="check"/></button>
       </TopMenu>

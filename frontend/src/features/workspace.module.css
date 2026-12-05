@@ -16,7 +16,7 @@
   gap: 10px;
   padding: 0 16px;
   border-bottom: 1px solid var(--line);
-  background: #fff;
+  background: var(--panel);
 }
 .topbar {
   font-size: 13px;
@@ -30,7 +30,7 @@
   letter-spacing: -0.03em;
 }
 .brand span {
-  color: var(--blue);
+  color: var(--interactive-ink);
   font-weight: 500;
 }
 .topDivider {
@@ -38,7 +38,7 @@
   border-left: 1px solid var(--line);
 }
 .breadcrumb {
-  color: #596273;
+  color: var(--muted);
   text-decoration: none;
 }
 .topbar strong {
@@ -47,7 +47,7 @@
 .saveState {
   flex-shrink: 0;
   margin-left: 8px;
-  color: #667085;
+  color: var(--muted);
   font-size: 12px;
 }
 .topActions {
@@ -56,9 +56,9 @@
   gap: 16px;
   margin-left: auto;
 }
-.statusMessage { flex-basis: 100%; color: #7b571f; font-size: 12px; }
+.statusMessage { flex-basis: 100%; color: var(--warning); font-size: 12px; }
 .topActions a {
-  color: #4b5563;
+  color: var(--muted);
   text-decoration: none;
 }
 .topActions button,
@@ -66,7 +66,7 @@
 .iconButton {
   border: 0;
   background: none;
-  color: #5d6674;
+  color: var(--muted);
   padding: 4px;
 }
 .modebar {
@@ -81,7 +81,7 @@
 .modeActive {
   flex-shrink: 0;
   white-space: nowrap;
-  color: var(--blue);
+  color: var(--interactive-ink);
   border-bottom: 2px solid var(--blue);
   height: 38px;
   display: flex;
@@ -92,7 +92,7 @@
   flex: 1;
 }
 .importButton {
-  color: var(--blue);
+  color: var(--interactive-ink);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -102,10 +102,10 @@
   left: 50%;
   z-index: 3;
   padding: 6px 10px;
-  border: 1px solid #c9d8f4;
+  border: 1px solid var(--lyric-surface);
   border-radius: 4px;
-  background: #f5f8ff;
-  color: #315da9;
+  background: var(--blue-soft);
+  color: var(--interactive-ink);
   font-size: 12px;
 }
 .conflict {
@@ -113,25 +113,25 @@
   align-items: center;
   gap: 10px;
   padding: 7px 14px;
-  background: #fff4df;
-  color: #7b571f;
+  background: var(--gap-surface);
+  color: var(--warning);
   font-size: 12px;
 }
-.conflict span { color: #8b6e42; }
-.conflict button { margin-left: auto; border: 1px solid #d8bd88; background: #fff; border-radius: 3px; padding: 4px 8px; font-size: 11px; }
+.conflict span { color: var(--warning); }
+.conflict button { margin-left: auto; border: 1px solid var(--gap-border); background: var(--panel); border-radius: 3px; padding: 4px 8px; font-size: 11px; }
 .inlineInput { min-width: 0; width: 100%; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; outline: 0; padding: 5px 2px; }
-.inlineInput:focus { border-color: #b9ccfa; background: #fff; border-radius: 3px; }
+.inlineInput:focus { border-color: var(--lyric-border); background: var(--panel); border-radius: 3px; }
 .propertyContent label { display: grid; gap: 5px; margin: 12px 0; color: var(--muted); font-size: 11px; }
-.propertyContent input, .propertyContent select { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 3px; padding: 6px; background: #fff; }
+.propertyContent input, .propertyContent select { width: 100%; box-sizing: border-box; border: 1px solid var(--line); border-radius: 3px; padding: 6px; background: var(--panel); }
 .readonlyTag {
   min-width: 0;
   max-width: 32vw;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  border: 1px solid #cfd8e5;
-  color: #5e6b7e;
-  background: #f8fafc;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  background: var(--surface-container);
   padding: 3px 8px;
   border-radius: 3px;
 }
@@ -187,8 +187,8 @@
 }
 .panelHeader button:hover,
 .panelHeader button:focus-visible {
-  color: var(--blue);
-  border-bottom-color: var(--blue);
+  color: var(--interactive-ink);
+  border-bottom-color: var(--interactive-ink);
 }
 .rightPanel label {
   display: grid;
@@ -205,19 +205,19 @@
   border: 1px solid var(--line);
   border-radius: 4px;
   padding: 7px;
-  background: #fff;
+  background: var(--panel);
 }
 .rightPanel textarea { min-height: 72px; resize: vertical; }
 .rightPanel button {
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: #fff;
+  background: var(--panel);
   color: var(--ink);
   padding: 6px 10px;
   cursor: pointer;
 }
 .rightPanel button:hover,
-.rightPanel button:focus-visible { border-color: var(--blue); color: var(--blue); }
+.rightPanel button:focus-visible { border-color: var(--interactive-ink); color: var(--interactive-ink); }
 .panelTabs {
   display: flex;
   padding: 8px 12px 0;
@@ -232,11 +232,11 @@
   font-size: 12px;
 }
 .panelTabs .tabActive {
-  color: var(--blue);
+  color: var(--interactive-ink);
   border-bottom: 2px solid var(--blue);
 }
 .panelTabs b {
-  background: #edf2f8;
+  background: var(--surface-container);
   padding: 1px 5px;
   border-radius: 8px;
   font-size: 10px;
@@ -250,7 +250,7 @@
 .propertyLabel,
 .eyebrow {
   font-size: 10px;
-  color: #8993a1;
+  color: var(--muted);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -267,7 +267,7 @@
   justify-content: space-between;
 }
 .candidateCard span {
-  color: #65748b;
+  color: var(--muted);
   font-size: 11px;
 }
 .candidateCard small,
@@ -281,7 +281,7 @@
 .candidateCard button,
 .secondary {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--panel);
   border-radius: 4px;
   padding: 5px 8px;
   font-size: 11px;
@@ -295,7 +295,7 @@
   display: inline-block;
   width: 7px;
   height: 7px;
-  background: #3f9b65;
+  background: var(--acoustic-stroke);
   border-radius: 50%;
   margin-right: 6px;
 }
@@ -325,7 +325,7 @@
 }
 .editorTools button {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--panel);
   border-radius: 4px;
   padding: 6px 11px;
   font-size: 12px;
@@ -356,22 +356,22 @@
   text-align: left;
   border: 1px solid transparent;
   border-radius: 4px;
-  background: #fff;
+  background: var(--panel);
   padding: 0 9px;
   color: var(--ink);
 }
 .lineRow:hover {
-  background: #f7f9fc;
+  background: var(--surface-container);
 }
 .lineRow select { width: 100%; min-width: 0; }
 .lineSelected {
   background: var(--blue-soft) !important;
-  border-color: #b9ccfa;
+  border-color: var(--lyric-border);
 }
 .lineIndex,
 .lineTime,
 .agent {
-  color: #8490a1;
+  color: var(--muted);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
@@ -387,13 +387,13 @@
   border-radius: 50%;
 }
 .ready {
-  background: #4ba56a;
+  background: var(--acoustic-stroke);
 }
 .review {
-  background: #e3a32a;
+  background: var(--warning);
 }
 .unresolved {
-  background: #d9544d;
+  background: var(--danger);
 }
 .propertyText {
   margin: 7px 0 20px;
@@ -407,7 +407,7 @@
   display: flex;
   justify-content: space-between;
   padding: 10px 0;
-  border-top: 1px solid #eef0f3;
+  border-top: 1px solid var(--surface-container);
   font-size: 12px;
 }
 .propertyContent dt {
@@ -423,8 +423,8 @@
 .evidence {
   margin: 23px 0;
   padding: 10px;
-  background: #f7f8fa;
-  border-left: 2px solid #e3a32a;
+  background: var(--surface-container);
+  border-left: 2px solid var(--warning);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -438,7 +438,7 @@
 .timeline {
   min-width: 0;
   min-height: 0;
-  background: #fff;
+  background: var(--panel);
   border-top: 1px solid var(--line);
   padding: 10px 18px 8px;
 }
@@ -448,7 +448,7 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 3px;
-  background: #fafbfd;
+  background: var(--panel);
 }
 .waveformCanvas {
   display: block;
@@ -459,13 +459,13 @@
 .loopBand {
   position: absolute;
   inset: 0 auto 0 0;
-  background: rgba(37, 99, 235, 0.12);
+  background: var(--loop-band);
   border-left: 1px solid var(--blue);
   border-right: 1px solid var(--blue);
   pointer-events: none;
 }
 .loopActive {
-  color: var(--blue) !important;
+  color: var(--interactive-ink) !important;
   background: var(--blue-soft) !important;
 }
 .waveLines {
@@ -478,7 +478,7 @@
 .waveLines i {
   display: block;
   width: 2px;
-  background: #9cb5e8;
+  background: var(--lyric-border);
   border-radius: 2px;
 }
 .playhead {
@@ -501,29 +501,29 @@
   place-items: center;
   width: 27px;
   height: 27px;
-  border: 1px solid #b9c7df;
+  border: 1px solid var(--line-strong);
   border-radius: 50%;
-  background: var(--blue);
-  color: white;
+  background: var(--primary-solid);
+  color: var(--on-primary);
 }
 .clock {
   font-variant-numeric: tabular-nums;
 }
 .clock em {
-  color: #929aa7;
+  color: var(--muted);
   font-style: normal;
 }
 .transport select,
 .transport > button:not(.playButton) {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--panel);
   border-radius: 3px;
   padding: 4px 7px;
   font-size: 11px;
 }
 .mediaNote {
   margin-left: auto;
-  color: #9a6b2d;
+  color: var(--warning);
   font-size: 11px;
 }
 .mediaError {
@@ -569,8 +569,8 @@
 }
 .primary {
   border: 0;
-  background: var(--blue);
-  color: #fff;
+  background: var(--primary-solid);
+  color: var(--on-primary);
   border-radius: 4px;
   padding: 8px 13px;
 }
@@ -585,10 +585,10 @@
   align-items: center;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: #fff;
+  background: var(--panel);
   padding: 7px 10px;
   width: 255px;
-  color: #9aa1ad;
+  color: var(--muted);
 }
 .search input {
   border: 0;
@@ -597,9 +597,9 @@
 }
 .projectToolbar select {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--panel);
   border-radius: 4px;
-  color: #5d6674;
+  color: var(--muted);
   padding: 0 8px;
 }
 .projectList {
@@ -623,8 +623,8 @@
   width: 34px;
   height: 34px;
   border-radius: 4px;
-  background: #edf2fc;
-  color: var(--blue);
+  background: var(--blue-soft);
+  color: var(--interactive-ink);
 }
 .projectMain {
   display: grid;
@@ -637,13 +637,13 @@
   font-size: 12px;
 }
 .rowArrow {
-  color: #9ba3af;
+  color: var(--muted);
 }
 .spinner {
   width: 20px;
   height: 20px;
-  border: 2px solid #cdd6e3;
-  border-top-color: var(--blue);
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--interactive-ink);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -656,13 +656,13 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px dashed #c9d2df;
+  border-left: 1px dashed var(--line-strong);
 }
 .tickLabel {
   position: absolute;
   bottom: 4px;
   transform: translateX(-50%);
-  color: #8b95a3;
+  color: var(--muted);
   font:
     10px ui-monospace,
     monospace;
@@ -672,8 +672,8 @@
   margin: 16px auto;
   border: 1px solid var(--line);
   border-radius: 4px;
-  background: #fff;
-  color: var(--blue);
+  background: var(--panel);
+  color: var(--interactive-ink);
   padding: 7px 16px;
   font-size: 12px;
 }
@@ -684,7 +684,7 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(32, 37, 45, 0.22);
+  background: var(--scrim);
 }
 .modal {
   width: min(420px, 100%);
@@ -693,11 +693,11 @@
   padding: 22px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 16px 40px rgba(20, 30, 50, 0.18);
+  background: var(--panel);
+  box-shadow: 0 16px 40px var(--shadow);
 }
 .modal::backdrop {
-  background: rgba(32, 37, 45, 0.22);
+  background: var(--scrim);
 }
 .modal form {
   display: grid;
@@ -721,7 +721,7 @@
 }
 .modal progress {
   width: 100%;
-  accent-color: var(--blue);
+  accent-color: var(--interactive-ink);
 }
 .modalActions {
   display: flex;
@@ -751,7 +751,7 @@
     gap: 18px;
     padding: 0 14px;
     border-bottom: 1px solid var(--line);
-    background: #fff;
+    background: var(--panel);
     font-size: 11px;
   }
   .mobilePanels button {
@@ -761,7 +761,7 @@
     height: 34px;
   }
   .mobilePanels .tabActive {
-    color: var(--blue);
+    color: var(--interactive-ink);
     border-bottom: 2px solid var(--blue);
   }
   .workspace {
@@ -797,7 +797,7 @@
     gap: 18px;
     padding: 0 14px;
     border-bottom: 1px solid var(--line);
-    background: #fff;
+    background: var(--panel);
     font-size: 11px;
   }
   .mobilePanels button {
@@ -807,7 +807,7 @@
     height: 34px;
   }
   .mobilePanels .tabActive {
-    color: var(--blue);
+    color: var(--interactive-ink);
     border-bottom: 2px solid var(--blue);
   }
   .leftPanel {
@@ -892,17 +892,17 @@
 
 .projectMainLink { display: flex; gap: 16px; align-items: center; flex: 1; min-width: 0; color: inherit; text-decoration: none; }
 
-.projectDelete { align-self: center; display: grid; place-items: center; width: 32px; height: 32px; margin: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--danger, #ba1a1a); cursor: pointer; }
+.projectDelete { align-self: center; display: grid; place-items: center; width: 32px; height: 32px; margin: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--danger); cursor: pointer; }
 .projectDelete:hover { background: var(--state-hover); }
 .projectDelete:disabled { opacity: .5; cursor: wait; }
 
-.musicUpload { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; }
+.musicUpload { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 13px; }
 .musicUpload[hidden] { display: none; }
 .musicUpload > span:first-child { color: var(--muted); }
-.musicUpload progress { width: 140px; accent-color: var(--blue); }
+.musicUpload progress { width: 140px; accent-color: var(--interactive-ink); }
 
 .projectStorage { position:relative; font-size:12px; color:var(--muted); min-width:90px; }
-.projectStorage details[open] { position:absolute; right:0; top:-12px; width:270px; z-index:3; padding:12px; background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:8px; box-shadow:0 4px 18px #0002; }
+.projectStorage details[open] { position:absolute; right:0; top:-12px; width:270px; z-index:3; padding:12px; background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:8px; box-shadow:0 4px 18px var(--shadow); }
 .projectStorage summary { cursor:pointer; }
 .projectStorage dl > div { display:flex; justify-content:space-between; margin:5px 0; }
 .projectStorage dd { margin:0; }

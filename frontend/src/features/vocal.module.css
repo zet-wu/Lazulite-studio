@@ -9,10 +9,10 @@
 .segment { composes: bar from "../shared/timeline-element.module.css"; }
 .segment.segment[data-role] { border-radius:var(--timeline-element-radius); min-height:var(--timeline-bar-height); font-size:10px; min-width: 0; padding: 0; border: 0; box-shadow:inset 0 0 0 1px var(--acoustic-border); background: var(--acoustic-surface); color: var(--acoustic-ink); }
 .segment > span:first-child { margin-inline: 6px; min-width: 0; overflow: hidden; white-space: nowrap; pointer-events: none; }
-.segment[aria-pressed=true] { outline: 2px solid var(--primary, var(--blue)); outline-offset: -3px; }
-.edge { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; background: color-mix(in srgb,var(--acoustic-border) 35%,transparent); }
+.segment[aria-pressed=true] { outline: 2px solid var(--blue); outline-offset: -3px; }
+.edge { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; background: var(--acoustic-handle); }
 .begin { left: 0; } .end { right: 0; }
-.newRange { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb,var(--acoustic-surface) 65%,transparent); pointer-events: none; }
+.newRange { position: absolute; top: 0; bottom: 0; background: var(--acoustic-preview); pointer-events: none; }
 .segmentTools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; }
 .energy { display: block; width: 100%; height: 55px; }
 .veil { position: fixed; inset: 0; z-index: calc(var(--z-drag) + 5); background: var(--scrim); backdrop-filter: blur(3px); pointer-events:none; animation: vocalFade .16s ease-out; transition:opacity .16s ease-out; }

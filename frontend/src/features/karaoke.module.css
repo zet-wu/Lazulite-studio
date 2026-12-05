@@ -7,7 +7,7 @@ button.slot[data-role][data-role] { width:var(--karaoke-slot-width,20px); paddin
 .track { composes: row from "../shared/timeline-element.module.css"; align-items:start; font-size:10px; }
 .track > strong { padding-left:var(--timeline-label-inset); align-self:center; font-size:10px; color:var(--muted); }
 .lane { composes: lane from "../shared/timeline-element.module.css"; min-height:var(--timeline-lane-height); }
-.bar { touch-action:none; composes: bar from "../shared/timeline-element.module.css"; min-width:8px; padding:0; background:var(--karaoke-surface); color:var(--karaoke-text); border:0; box-shadow:inset 0 0 0 1px var(--line); }
+.bar { touch-action:none; composes: bar from "../shared/timeline-element.module.css"; min-width:8px; padding:0; background:var(--karaoke-surface); color:var(--karaoke-text); border:0; box-shadow:inset 0 0 0 1px var(--karaoke-border); }
 .bar[aria-pressed="true"], .bar:focus-visible { outline:2px solid var(--blue); outline-offset:-2px; }
 .bar[data-invalid="true"] { outline:2px dashed var(--danger); }
 .bar span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:0 5px; pointer-events:none; }

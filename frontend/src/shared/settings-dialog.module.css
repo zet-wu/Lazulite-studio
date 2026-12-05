@@ -6,7 +6,7 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   place-items: center;
-  background: #0009;
+  background: var(--scrim);
   padding: 12px;
 }
 
@@ -23,7 +23,7 @@
   border-radius: var(--surface-radius);
   background: var(--panel);
   color: var(--ink);
-  box-shadow: 0 12px 36px #0005;
+  box-shadow: 0 12px 36px var(--scrim);
 }
 
 .dialogCompact {
@@ -86,7 +86,7 @@
   border: 1px solid transparent;
   border-radius: var(--control-radius);
   background: transparent;
-  color: var(--blue);
+  color: var(--interactive-ink);
   padding: 5px 9px;
   cursor: pointer;
 }

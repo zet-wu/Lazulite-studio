@@ -20,13 +20,13 @@
   gap: 5px;
   min-height: 28px;
   padding: 3px 12px;
-  border-bottom: 1px solid #e5bd73;
-  background: #fff9ed;
-  color: #81550f;
+  border-bottom: 1px solid var(--gap-border);
+  background: var(--gap-surface);
+  color: var(--gap-ink);
   font-size: 11px;
 }
 .demoBanner button {
-  border: 1px solid #e5d3ad;
+  border: 1px solid var(--gap-border);
   border-radius: 3px;
   background: transparent;
   color: inherit;
@@ -52,7 +52,7 @@
 .errorPage button,
 .simplePage button {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--panel);
   border-radius: 4px;
   padding: 7px 12px;
 }
@@ -61,15 +61,15 @@
   padding: 32px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
-  box-shadow: 0 8px 24px #1b263610;
+  background: var(--panel);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 .loginLogo {
   font-weight: 750;
   font-size: 18px;
 }
 .loginLogo span {
-  color: var(--blue);
+  color: var(--interactive-ink);
   font-weight: 500;
 }
 .loginCard h1 {
@@ -88,8 +88,8 @@
   padding: 9px 13px;
   border: 0;
   border-radius: 4px;
-  background: var(--blue);
-  color: #fff;
+  background: var(--primary-solid);
+  color: var(--on-primary);
   text-decoration: none;
   font-size: 13px;
   cursor: pointer;
@@ -103,7 +103,7 @@
 .loginCard label {
   display: grid;
   gap: 6px;
-  color: #667085;
+  color: var(--muted);
   font-size: 12px;
 }
 .loginCard input {
@@ -120,7 +120,7 @@
   padding: 60px max(20px, calc((100vw - 760px) / 2));
 }
 .simplePage a {
-  color: var(--blue);
+  color: var(--interactive-ink);
   text-decoration: none;
 }
 .simplePage h1 {

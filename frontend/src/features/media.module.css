@@ -33,8 +33,6 @@
   font-variant-numeric: tabular-nums;
 }
 .header .viewportRange { color: var(--muted); white-space: nowrap; }
-.visibility { display: flex; gap: 4px; margin-left: auto; }
-.visibility button { min-width: 32px; }
 .header button,
 .controls button,
 .controls select {
@@ -96,7 +94,7 @@
 .trackBar { touch-action:none; composes: bar from "../shared/timeline-element.module.css"; inset-block: var(--timeline-bar-inset); white-space: nowrap; border: 1px solid var(--lyric-border); background: var(--lyric-surface); color: var(--lyric-ink); }
 .gapBar { position: absolute; box-sizing: border-box; inset-block: var(--timeline-bar-inset); display: flex; align-items: center; overflow: hidden; white-space: nowrap; border: 1px solid var(--lyric-border); border-radius: 3px; background: var(--lyric-surface); color: var(--lyric-ink); cursor: grab; touch-action: none; }
 .trackBar:active { cursor: grabbing; }
-.trackSelected { background: var(--lyric-selected-surface); color: var(--lyric-selected-ink); border-color: var(--lyric-selected-border); }
+.trackBar.trackSelected { background: var(--lyric-selected-surface); color: var(--lyric-selected-ink); border-color: var(--lyric-selected-border); }
 .backgroundBar { background: var(--lyric-bg-surface); border-color: var(--lyric-border); box-shadow:inset 0 0 0 1px var(--lyric-border); cursor: default; }
 .romanTrackBar { cursor: default; }
 
@@ -215,7 +213,6 @@
 .dragError { position: fixed; z-index: var(--z-tooltip); pointer-events: none; max-width: 320px; margin: 0; padding: 4px 8px; border: 1px solid var(--danger); border-radius: 4px; background: var(--panel); color: var(--danger); font-size: 11px; }
 
 .referenceOverlay { position:absolute; inset:0 0 0 calc(var(--timeline-label-width) + var(--timeline-gap)); pointer-events:none; overflow:hidden; z-index:2; }
-.plotArea > .referenceOverlay ~ * { pointer-events:none; }
 .plotArea [data-playhead] { display:none; }
 .plotArea > .referenceOverlay [data-playhead] { display:var(--playhead-display,none); }
 .layerMenu { position:relative; font-size:11px; }

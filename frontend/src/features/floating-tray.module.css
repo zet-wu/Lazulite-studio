@@ -11,7 +11,7 @@
   border-radius: var(--surface-radius);
   background: var(--panel);
   color: var(--ink);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  box-shadow: 0 8px 24px var(--shadow);
   overflow: hidden;
   font-size: 12.5px;
   cursor: grab;
@@ -19,7 +19,7 @@
 }
 
 :root[data-theme='dark'] .tray {
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 28px var(--shadow);
 }
 
 .tray.snackbar {
@@ -27,11 +27,11 @@
   min-width: 200px;
   max-width: min(340px, calc(100vw - 24px));
   font-size: 12px;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10);
+  box-shadow: 0 4px 12px var(--shadow);
 }
 
 :root[data-theme='dark'] .tray.snackbar {
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+  box-shadow: 0 6px 18px var(--shadow);
 }
 
 .tray.collapsed {

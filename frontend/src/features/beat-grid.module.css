@@ -13,7 +13,7 @@
 }
 
 .capsuleActive {
-  border-color: var(--blue);
+  border-color: var(--interactive-ink);
   background-color: var(--blue-soft);
   color: var(--ink);
 }
@@ -35,14 +35,14 @@
   border-radius: var(--surface-radius);
   background: var(--panel);
   color: var(--ink);
-  box-shadow: 0 10px 28px rgb(15 23 42 / 18%);
+  box-shadow: 0 10px 28px var(--shadow);
   display: grid;
   gap: 10px;
   font-size: 12px;
 }
 
 :global([data-theme='dark']) .popover {
-  box-shadow: 0 12px 32px rgb(0 0 0 / 48%);
+  box-shadow: 0 12px 32px var(--shadow);
 }
 
 .header {
@@ -99,7 +99,7 @@
 }
 
 .segmentActive {
-  border-color: var(--blue) !important;
+  border-color: var(--interactive-ink) !important;
   background-color: var(--blue-soft) !important;
   color: var(--ink) !important;
   font-weight: 600;

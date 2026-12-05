@@ -33,21 +33,18 @@
 .sourceStates { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--muted); }
 .badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .badges span { border-radius: 12px; padding: 3px 8px; font-size: 12px; }
-.badgeBlue { background: #e0edff; color: #164a8c; }
-.badgeYellow { background: #fff1c2; color: #694800; }
-.badgeRed { background: #ffe4e5; color: #982234; }
-:global([data-theme=dark]) .badgeBlue { background: #193653; color: #acd0ff; }
-:global([data-theme=dark]) .badgeYellow { background: #514019; color: #ffdc80; }
-:global([data-theme=dark]) .badgeRed { background: #512b36; color: #ffb9c1; }
+.badgeBlue { background: var(--lyric-surface); color: var(--lyric-ink); }
+.badgeYellow { background: var(--gap-surface); color: var(--gap-ink); }
+.badgeRed { background: var(--overlap-surface); color: var(--overlap-ink); }
 .previewError { display: flex; align-items: start; gap: 8px; overflow-wrap: anywhere; font-size: 13px; }
 .previewError span { min-width: 0; flex: 1; }
 .outputIssues { font-size: 13px; }
 .outputIssues p { margin: 4px 0; }
 .outputIssues ul { margin: 0; padding-left: 20px; max-height: 28vh; overflow: auto; }
-.outputIssues button { text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--blue); border: 0; background: transparent; padding: 4px 0; }
+.outputIssues button { text-align: left; white-space: normal; overflow-wrap: anywhere; color: var(--interactive-ink); border: 0; background: transparent; padding: 4px 0; }
 
 .downloadRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.outputIssues li[data-blocking="true"] { outline: 2px solid var(--color-error, #bd4141); outline-offset: -2px; border-radius: 6px; }
+.outputIssues li[data-blocking="true"] { outline: 2px solid var(--danger); outline-offset: -2px; border-radius: 6px; }
 
 .formatComparison { border-collapse: collapse; width: 100%; max-width: 640px; margin-top: 8px; font-size: 13px; }
 .formatComparison th, .formatComparison td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
