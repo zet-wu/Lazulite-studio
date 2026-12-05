@@ -10,7 +10,7 @@ test('settings persist defaults and share preview preferences',async({page})=>{
  await dialog.getByLabel('自动转换日语助词读音',{exact:false}).uncheck();
  await dialog.getByRole('button',{name:'计算与分析',exact:true}).click();
  const gap=dialog.getByLabel('行内空隙阈值');await gap.fill('321');await gap.blur();
- await dialog.getByRole('button',{name:'AMLL 预览',exact:true}).click();
+ await dialog.getByRole('button',{name:'预览',exact:true}).click();
  await dialog.getByLabel('翻译', {exact:true}).uncheck();
  await page.keyboard.press('Escape');await expect(page.locator('[data-settings-button]')).toBeFocused();
  await page.getByRole('button',{name:'AMLL 预览',exact:true}).click();await expect(page.getByLabel('翻译',{exact:true})).not.toBeChecked();
@@ -25,7 +25,7 @@ test('settings persist defaults and share preview preferences',async({page})=>{
 test('real particle analysis generates both modes and adoption survives undo redo and save',async({page})=>{
  await page.goto('/projects/background-playback/edit');
  await page.locator('[data-settings-button]').click();
- await page.getByRole('button',{name:'编辑',exact:true}).click();
+ await page.getByRole('dialog',{name:'设置',exact:true}).getByRole('button',{name:'编辑',exact:true}).click();
  await page.getByLabel('自动转换日语助词读音',{exact:false}).check();await page.keyboard.press('Escape');
  await importLyrics(page,{name:'particles.ttml',mimeType:'application/xml',buffer:Buffer.from('<tt xmlns="http://www.w3.org/ns/ttml"><body><p begin="0" end="4"><span begin="0" end="4">わたしははなへ</span></p></body></tt>')});
  await page.locator('[data-outline-drag]').first().click({button:'right'});
