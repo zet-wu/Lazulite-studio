@@ -222,10 +222,11 @@ class MediaService:
         if first >= last: raise MediaError('PCM window is outside the audio')
         return proxy.pcm[first:last], proxy.rate, proxy.channels
 
-    def audio_excerpt(self, asset: Asset, *, start_ms: int, end_ms: int) -> tuple[bytes, float, float]:
-        """Bounded listening window, sharing playback's source clock and lifetime."""
+    def _excerpt_pcm(self, asset: Asset, start_ms: int, end_ms: int, *, spatial: bool):
         if start_ms < 0 or end_ms <= start_ms or end_ms - start_ms > 30_000:
             raise MediaError('audio excerpt must be a positive interval of at most 30 seconds')
+        if spatial and asset.mid_weight is not None:
+            asset = replace(asset, content_hash=f'vocal-{asset.asset_id}', mid_weight=None)
         proxy = self.playback_proxy(asset)
         duration = asset.probe.duration_ms if asset.probe.duration_ms is not None else proxy.duration_ms
         if end_ms > duration:
@@ -236,14 +237,42 @@ class MediaService:
         pcm = proxy.pcm[first * proxy.channels * 2:last * proxy.channels * 2]
         if not pcm:
             raise MediaError('audio excerpt is empty')
+        return proxy, first, last, pcm
+
+    @staticmethod
+    def _stereo_pcm(pcm: bytes) -> np.ndarray:
+        return np.frombuffer(pcm, dtype='<i2').reshape(-1, 2).T.astype(np.float32) / 32768
+
+    def audio_excerpt(self, asset: Asset, *, start_ms: int, end_ms: int, channel_view: str = 'mix') -> tuple[bytes, float, float]:
+        """Bounded listening window on playback's source clock."""
+        proxy, first, last, pcm = self._excerpt_pcm(asset, start_ms, end_ms, spatial=channel_view != 'mix')
+        channels = proxy.channels
+        if channel_view != 'mix':
+            from lazulite.audio.mid_side import extract_side_stft, extract_spatial_stft
+            stereo = self._stereo_pcm(pcm)
+            if channel_view == 'side':
+                view = extract_side_stft(stereo)
+            else:
+                view = extract_spatial_stft(stereo, 'center' if channel_view == 'mid' else channel_view)
+            pcm = np.clip(np.rint(view[0] * 32768), -32768, 32767).astype('<i2').tobytes()
+            channels = 1
         try:
             result = run_process([self.ffmpeg, '-v', 'error', '-f', 's16le', '-ar', str(proxy.rate),
-                '-ac', str(proxy.channels), '-i', 'pipe:0', '-ac', '1', '-ar', '16000',
+                '-ac', str(channels), '-i', 'pipe:0', '-ac', '1', '-ar', '16000',
                 '-f', 's16le', '-c:a', 'pcm_s16le', 'pipe:1'], input=pcm, check=True, capture_output=True)
         except (OSError, subprocess.CalledProcessError) as exc:
             raise MediaError('audio excerpt resampling failed') from exc
         output = Proxy(result.stdout, 16000, 1, 0, len(result.stdout) // 2)
         return output.header + output.pcm, first * 1000 / proxy.rate, last * 1000 / proxy.rate
+
+    def spatial_acoustics(self, asset: Asset, *, start_ms: int, end_ms: int):
+        from lazulite.audio.mid_side import stereo_image
+        proxy, first, last, pcm = self._excerpt_pcm(asset, start_ms, end_ms, spatial=True)
+        return {
+            'actual_range_ms': [first * 1000 / proxy.rate, last * 1000 / proxy.rate],
+            'band_hz': [150, 4000],
+            **stereo_image(self._stereo_pcm(pcm), proxy.rate),
+        }
 
     def peaks(self, asset: Asset, *, level: int, start_ms: int, end_ms: int) -> PeakWindow:
         if level < 0 or level > 15 or end_ms <= start_ms:

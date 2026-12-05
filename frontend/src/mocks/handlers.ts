@@ -105,7 +105,14 @@ export const handlers = [
     const text = (offset: number, value: string) => Array.from(value).forEach((char,index) => view.setUint8(offset+index,char.charCodeAt(0)));
     text(0,'RIFF'); view.setUint32(4,36+frames*2,true); text(8,'WAVE'); text(12,'fmt '); view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true); view.setUint32(24,16000,true); view.setUint32(28,32000,true); view.setUint16(32,2,true); view.setUint16(34,16,true); text(36,'data'); view.setUint32(40,frames*2,true);
     for (let index=0; index<frames; index++) view.setInt16(44+index*2,Math.round(Math.sin(2*Math.PI*440*(start/1000+index/16000))*9000),true);
-    return new HttpResponse(buffer, { headers: { 'Content-Type':'audio/wav', 'X-Sample-Rate':'16000', 'X-Source-Kind':'original', 'X-Actual-Start-Ms':String(start), 'X-Actual-End-Ms':String(end) } });
+    return new HttpResponse(buffer, { headers: { 'Content-Type':'audio/wav', 'X-Sample-Rate':'16000', 'X-Source-Kind':'original', 'X-Actual-Start-Ms':String(start), 'X-Actual-End-Ms':String(end), 'X-Channel-View':query.get('channel_view') ?? 'mix' } });
+  }),
+  http.get(`${root}/projects/:projectId/spatial-acoustics`, ({ params, request }) => {
+    if (params.projectId !== 'sample-project') return error(404, 'project_not_found', '项目不存在');
+    const query = new URL(request.url).searchParams;
+    return response({ schema_version:'studio-spatial-acoustics-v1', asset_id:'sample-asset', source:'original',
+      vocal_result_id:null, actual_range_ms:[Number(query.get('start_ms')),Number(query.get('end_ms'))], band_hz:[150,4000],
+      center_ratio:1, side_ratio:0, left_right_balance:0, coherence:1 });
   }),
   http.get(`${root}/projects/:projectId/pcm`, ({ params, request }) => {
     if (params.projectId !== 'sample-project') return error(404, 'project_not_found', '项目不存在');

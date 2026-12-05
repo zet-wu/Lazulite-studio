@@ -1109,6 +1109,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{projectId}/spatial-acoustics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSpatialAcoustics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2012,6 +2028,20 @@ export interface components {
             frame_ms: 10;
             notes: components["schemas"]["PitchNote"][];
             presence_ranges: number[][];
+        };
+        SpatialAcoustics: {
+            /** @constant */
+            schema_version: "studio-spatial-acoustics-v1";
+            asset_id: string;
+            /** @enum {string} */
+            source: "original" | "vocal";
+            vocal_result_id: string | null;
+            actual_range_ms: number[];
+            band_hz: number[];
+            center_ratio: number;
+            side_ratio: number;
+            left_right_balance: number;
+            coherence: number;
         };
     };
     responses: {
@@ -3464,6 +3494,7 @@ export interface operations {
                 vocal?: string;
                 /** @description Expected current source asset; returns 409 if the audio was replaced. */
                 source_asset_id?: string;
+                channel_view?: "mix" | "mid" | "side" | "left" | "right";
             };
             header?: never;
             path: {
@@ -3480,6 +3511,7 @@ export interface operations {
                     "X-Actual-End-Ms"?: number;
                     "X-Sample-Rate"?: number;
                     "X-Source-Kind"?: string;
+                    "X-Channel-View"?: "mix" | "mid" | "side" | "left" | "right";
                     [name: string]: unknown;
                 };
                 content: {
@@ -3676,6 +3708,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PitchTrack"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSpatialAcoustics: {
+        parameters: {
+            query: {
+                start_ms: number;
+                /** @description Exclusive end; start < end <= audio duration, at most 30,000 ms after start */
+                end_ms: number;
+                /** @description 当前项目已注册的人声结果 ID；省略为原曲。 */
+                vocal?: string;
+                /** @description Expected current source asset; returns 409 if the audio was replaced. */
+                source_asset_id?: string;
+            };
+            header?: never;
+            path: {
+                projectId: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stereo measurements for the 150–4000 Hz band */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpatialAcoustics"];
                 };
             };
             default: components["responses"]["Error"];

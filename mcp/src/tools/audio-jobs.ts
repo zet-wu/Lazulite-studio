@@ -24,7 +24,8 @@ type VocalResult = {
 function post(body: unknown, key?: string): RequestInit { return { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) }, body: JSON.stringify(body) }; }
 function jobSummary(job: StudioJob) { return { job_id: job.id, project_id: job.project_id, kind: job.kind, status: job.status, stage: job.stage, acknowledged_state: job.acknowledged_state ?? null, result_available: job.result_available, error: job.error, model: job.request.model ?? job.request.model_name ?? null, devices: job.request.devices ?? null, reused_vocal: job.request.reused_vocal ?? false, bound_revision: job.request.revision ?? job.request.bound_revision ?? null, created_at: job.created_at, updated_at: job.updated_at }; }
 
-type ExcerptArgs = {project_id:string;start_ms?:number;end_ms?:number;line_id?:string;padding_ms:number;source:'original'|'vocal';vocal_result_id?:string};
+const channelViews = ['mix', 'mid', 'side', 'left', 'right'] as const;
+type ExcerptArgs = {project_id:string;start_ms?:number;end_ms?:number;line_id?:string;padding_ms:number;source:'original'|'vocal';vocal_result_id?:string;channel_view?:typeof channelViews[number]};
 async function fetchExcerpt(args:ExcerptArgs,client:StudioClient,maxWindow:number,snapshot?:ProjectDocument,sourceAssetId?:string|null) {
       if (args.line_id && (args.start_ms !== undefined || args.end_ms !== undefined) || !args.line_id && (args.start_ms === undefined || args.end_ms === undefined)) invalid('Provide either line_id or both start_ms and end_ms.');
       if (args.source === 'original' && args.vocal_result_id) invalid('vocal_result_id requires source=vocal.');
@@ -48,6 +49,7 @@ async function fetchExcerpt(args:ExcerptArgs,client:StudioClient,maxWindow:numbe
       } else requested = [start,end];
       if (end <= start || end-start > maxWindow || duration !== null && end > duration) invalid(`Audio window must be within the source and at most ${maxWindow/1000} seconds; request a smaller window.`);
       const params = new URLSearchParams({ start_ms: String(start), end_ms: String(end), source_asset_id: project.asset.id }); if (resultId) params.set('vocal',resultId);
+      if (args.channel_view && args.channel_view !== 'mix') params.set('channel_view', args.channel_view);
       const response = await client.request(`${projectPath(args.project_id)}/audio-excerpt?${params}`), bytes = Buffer.from(await response.arrayBuffer());
       const actual: [number, number] = [Number(response.headers.get('X-Actual-Start-Ms')),Number(response.headers.get('X-Actual-End-Ms'))];
       return {bytes,actual,requested,resultId,resultStatus};
@@ -138,8 +140,10 @@ export function registerAudioJobTools(registry: ToolRegistry) {
   registry.register({ name: 'acknowledge_job', description: 'Explicitly mark a completed job result as applied or dismissed for desktop recovery/notification state.', annotations: write,
     inputSchema: { job_id: id(), state: z.enum(['applied','dismissed']) }, execute: async ({ job_id, state }, { client }) => jobSummary(await client.acknowledgeJob(job_id, state)),
   });
-  registry.register({ name: 'get_acoustics', description: 'Read saved vocal acoustic segments, silent gaps, and optionally bounded downsampled energy. Gaps indicate model segmentation and need listening review.', annotations: read,
-    inputSchema: { project_id: id(), track:z.enum(['vocal','backing']).default('vocal'), start_ms: z.number().int().nonnegative().optional(), end_ms: z.number().int().positive().optional(), include_energy: z.boolean().default(false), vocal_result_id: id().optional(), energy_buckets: z.number().int().positive().max(500).default(100) },
+  registry.register({ name: 'get_acoustics', description: 'Read saved vocal acoustic segments, silent gaps and optional energy. Set include_spatial on an explicit window up to 30 seconds for vocal-band center/side, stereo balance and coherence. Use the original mix or select a vocal/backing result for comparison.', annotations: read,
+    inputSchema: { project_id: id(), track:z.enum(['vocal','backing']).default('vocal'), start_ms: z.number().int().nonnegative().optional(), end_ms: z.number().int().positive().optional(), include_energy: z.boolean().default(false), vocal_result_id: id().optional(), energy_buckets: z.number().int().positive().max(500).default(100),
+      include_spatial: z.boolean().default(false), spatial_source: z.enum(['original', 'vocal']).default('original'),
+    },
     execute: async (args, { client }) => {
       const [envelope, project] = await Promise.all([client.getDocumentEnvelope(args.project_id), client.getProject(args.project_id)]), doc = parseProject(envelope.document);
       const selectedSegments = args.track === 'backing' ? doc.acoustics.backingSegments : doc.acoustics.segments;
@@ -151,13 +155,26 @@ export function registerAudioJobTools(registry: ToolRegistry) {
       const gaps: { begin_ms: number; end_ms: number; duration_ms: number }[] = []; let cursor = start;
       for (const s of [...segments].sort((a,b) => a.begin_ms - b.begin_ms)) { const begin = Math.max(start, s.begin_ms); if (begin > cursor) gaps.push({ begin_ms: cursor, end_ms: begin, duration_ms: begin-cursor }); cursor = Math.max(cursor, Math.min(end,s.end_ms)); }
       if (end > cursor) gaps.push({ begin_ms: cursor, end_ms: end, duration_ms: end-cursor });
+      const resultId = args.vocal_result_id ?? selectedId;
+      let spatialQuery: URLSearchParams | undefined;
+      if (args.include_spatial) {
+        if (args.start_ms === undefined || args.end_ms === undefined || end - start > 30000) invalid('Spatial measurements require an explicit window up to 30 seconds.');
+        if (!project.asset) invalid('Project has no source audio.');
+        if (envelope.source_asset_id !== project.asset.id) throw new StudioHttpError(409,{code:'source_asset_changed',message:'Source audio changed; read the document and retry.',retryable:true});
+        spatialQuery = new URLSearchParams({ start_ms: String(start), end_ms: String(end), source_asset_id: project.asset.id });
+        if (args.spatial_source === 'vocal') {
+          if (!resultId) invalid('Select a vocal result for spatial measurements.');
+          spatialQuery.set('vocal', resultId);
+        }
+      }
       let energy: unknown;
       if (args.include_energy) {
-        const resultId = args.vocal_result_id ?? selectedId; if (!resultId) invalid('No acoustic analysis; separate/analyze vocals first.');
+        if (!resultId) invalid('No acoustic analysis; separate/analyze vocals first.');
         if (end <= start) invalid('Energy requires a positive audio window.');
         energy = await client.json(`${projectPath(args.project_id)}/vocals/${encodeURIComponent(resultId)}/energy?${new URLSearchParams({ start_ms: String(start), end_ms: String(end), buckets: String(args.energy_buckets) })}`);
       }
-      return { revision: envelope.revision, analysis_id: selectedId, track:args.track, backing_analysis_id:doc.acoustics.backingAnalysisId, backing_segments:doc.acoustics.backingSegments.filter(s=>s.endMs>start&&s.beginMs<end).map(s=>({segment_id:s.id,begin_ms:s.beginMs,end_ms:s.endMs})), duration_ms: duration, range_ms: [start,end], segments, gaps, gap_count: gaps.length, total_gap_ms: gaps.reduce((n,gap) => n+gap.duration_ms,0), ...(energy !== undefined ? { energy } : {}) };
+      const spatial = spatialQuery ? await client.json(`${projectPath(args.project_id)}/spatial-acoustics?${spatialQuery}`) : undefined;
+      return { revision: envelope.revision, analysis_id: selectedId, track:args.track, backing_analysis_id:doc.acoustics.backingAnalysisId, backing_segments:doc.acoustics.backingSegments.filter(s=>s.endMs>start&&s.beginMs<end).map(s=>({segment_id:s.id,begin_ms:s.beginMs,end_ms:s.endMs})), duration_ms: duration, range_ms: [start,end], segments, gaps, gap_count: gaps.length, total_gap_ms: gaps.reduce((n,gap) => n+gap.duration_ms,0), ...(energy !== undefined ? { energy } : {}), ...(spatial ? { spatial } : {}) };
     },
   });
   registry.register({name:'edit_acoustics',description:'Atomically insert/update/delete/replace saved acoustic segments using shared project commands and If-Match CAS. Times must be within source audio and segments must not overlap. track=backing edits the independent backing slot; backing_analysis_id/backing_segments also target that slot. Optional analysis_id selects or clears the selected track binding; omit to preserve it. Adopt a ready result using list_vocal_results(detail=full) then replace_segments plus analysis_id; the backend verifies its source at CAS save.',annotations:write,
@@ -326,11 +343,11 @@ export function registerAudioJobTools(registry: ToolRegistry) {
       ]);
     },
   });
-  registry.register({ name: 'get_audio_excerpt', description: 'Return a short listening window as metadata text plus MCP audio (16kHz mono PCM WAV). Supply start_ms/end_ms or line_id with optional padding. Line windows clamp to duration and 30 seconds; explicit windows must be valid. Default source=vocal; choose original explicitly if no separated vocal is available.', annotations: read,
-    inputSchema: { project_id: id(), start_ms: z.number().int().nonnegative().optional(), end_ms: z.number().int().positive().optional(), line_id: id().optional(), padding_ms: z.number().int().nonnegative().max(30000).default(500), source: z.enum(['original','vocal']).default('vocal'), vocal_result_id: id().optional() },
+  registry.register({ name: 'get_audio_excerpt', description: 'Return a short listening window as metadata plus 16 kHz mono PCM WAV. Supply start_ms/end_ms or line_id with optional padding; maximum 30 seconds. Default source=vocal and channel_view=mix. Choose mid, side, left or right to check backing phrases or overlap. Spatial views use the underlying stereo before backing mid extraction.', annotations: read,
+    inputSchema: { project_id: id(), start_ms: z.number().int().nonnegative().optional(), end_ms: z.number().int().positive().optional(), line_id: id().optional(), padding_ms: z.number().int().nonnegative().max(30000).default(500), source: z.enum(['original','vocal']).default('vocal'), vocal_result_id: id().optional(), channel_view: z.enum(channelViews).default('mix') },
     execute: async (args, { client }) => {
       const {bytes,actual,requested,resultId} = await fetchExcerpt(args,client,30000);
-      return contentPayload([{ type: 'text', text: JSON.stringify({ project_id: args.project_id, source: args.source, vocal_result_id: resultId ?? null, requested_range_ms: requested, actual_range_ms: actual, duration_ms: actual[1]-actual[0], sample_rate: 16000, channels: 1, bytes: bytes.length }) }, { type: 'audio', data: bytes.toString('base64'), mimeType: 'audio/wav' }]);
+      return contentPayload([{ type: 'text', text: JSON.stringify({ project_id: args.project_id, source: args.source, vocal_result_id: resultId ?? null, channel_view: args.channel_view, requested_range_ms: requested, actual_range_ms: actual, duration_ms: actual[1]-actual[0], sample_rate: 16000, channels: 1, bytes: bytes.length }) }, { type: 'audio', data: bytes.toString('base64'), mimeType: 'audio/wav' }]);
     },
   });
 }

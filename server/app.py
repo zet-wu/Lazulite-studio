@@ -6,7 +6,7 @@ import math
 import hashlib, json, mimetypes, os, secrets, uuid, shutil, time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import (
     APIRouter,
@@ -619,29 +619,48 @@ def create_app(
                 fail("pcm_invalid", str(exc), 422)
             return Response(data, media_type="application/octet-stream", headers={"X-Sample-Rate": str(rate), "X-Channels": str(channels), "Cache-Control": "private, max-age=60"})
 
+    def excerpt_asset(pid, vocal, source_asset_id):
+        _, row = asset_for(pid)
+        if not row:
+            fail('audio_not_found', '上传音乐后可用', 404)
+        if source_asset_id and source_asset_id != row[0]:
+            fail('source_conflict', '源音频已改变，请重新读取项目', 409)
+        if not vocal:
+            return asset_model(row, pid), row[0]
+        try: _, metadata = vocal_runner.get(pid, vocal)
+        except KeyError: fail('vocal_not_found', '人声结果不存在', 404)
+        if metadata['source_asset_id'] != row[0]:
+            fail('source_conflict', '人声与当前源音频不匹配', 409)
+        return vocal_asset(vocal_runner, pid, vocal), row[0]
+
     @api.get('/projects/{pid}/audio-excerpt')
-    def audio_excerpt(pid: str, start_ms: int, end_ms: int, vocal: str | None = None, source_asset_id: str | None = None, _: object = Depends(auth)):
+    def audio_excerpt(pid: str, start_ms: int, end_ms: int, vocal: str | None = None, source_asset_id: str | None = None,
+                      channel_view: Literal['mix', 'mid', 'side', 'left', 'right'] = 'mix', _: object = Depends(auth)):
         with db.project_read(pid):
-            _, row = asset_for(pid)
-            if not row:
-                fail('audio_not_found', '上传音乐后可用', 404)
-            if source_asset_id and source_asset_id != row[0]:
-                fail('source_conflict', '源音频已改变，请重新读取项目', 409)
-            if vocal:
-                try: _, metadata = vocal_runner.get(pid, vocal)
-                except KeyError: fail('vocal_not_found', '人声结果不存在', 404)
-                if metadata['source_asset_id'] != row[0]:
-                    fail('source_conflict', '人声与当前源音频不匹配', 409)
+            asset, _ = excerpt_asset(pid, vocal, source_asset_id)
             try:
                 with media_lifetime.use(pid) as media:
-                    asset = vocal_asset(vocal_runner, pid, vocal) if vocal else asset_model(row, pid)
-                    data, actual_start, actual_end = media.audio_excerpt(asset, start_ms=start_ms, end_ms=end_ms)
+                    data, actual_start, actual_end = media.audio_excerpt(asset, start_ms=start_ms, end_ms=end_ms, channel_view=channel_view)
             except MediaError as exc:
                 fail('audio_excerpt_invalid', str(exc), 422)
             return Response(data, media_type='audio/wav', headers={
                 'X-Actual-Start-Ms': str(actual_start), 'X-Actual-End-Ms': str(actual_end),
                 'X-Sample-Rate': '16000', 'X-Source-Kind': 'vocal' if vocal else 'original',
+                'X-Channel-View': channel_view,
                 'Cache-Control': 'no-store'})
+
+    @api.get('/projects/{pid}/spatial-acoustics')
+    def spatial_acoustics(pid: str, start_ms: int, end_ms: int, vocal: str | None = None,
+                          source_asset_id: str | None = None, _: object = Depends(auth)):
+        with db.project_read(pid):
+            asset, asset_id = excerpt_asset(pid, vocal, source_asset_id)
+            try:
+                with media_lifetime.use(pid) as media:
+                    measurements = media.spatial_acoustics(asset, start_ms=start_ms, end_ms=end_ms)
+            except MediaError as exc:
+                fail('spatial_window_invalid', str(exc), 422)
+        return {'schema_version': 'studio-spatial-acoustics-v1', 'asset_id': asset_id,
+                'source': 'vocal' if vocal else 'original', 'vocal_result_id': vocal, **measurements}
 
     def job_project_exists(pid):
         try:

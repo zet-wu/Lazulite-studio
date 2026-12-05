@@ -2351,6 +2351,21 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "channel_view",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mix",
+                "mid",
+                "side",
+                "left",
+                "right"
+              ],
+              "default": "mix"
+            }
           }
         ],
         "responses": {
@@ -2375,6 +2390,18 @@
               "X-Source-Kind": {
                 "schema": {
                   "type": "string"
+                }
+              },
+              "X-Channel-View": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "mix",
+                    "mid",
+                    "side",
+                    "left",
+                    "right"
+                  ]
                 }
               }
             },
@@ -2672,6 +2699,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PitchTrack"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/spatial-acoustics": {
+      "get": {
+        "operationId": "getSpatialAcoustics",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "start_ms",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "end_ms",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Exclusive end; start < end <= audio duration, at most 30,000 ms after start"
+          },
+          {
+            "name": "vocal",
+            "in": "query",
+            "required": false,
+            "description": "当前项目已注册的人声结果 ID；省略为原曲。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source_asset_id",
+            "in": "query",
+            "required": false,
+            "description": "Expected current source asset; returns 409 if the audio was replaced.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stereo measurements for the 150–4000 Hz band",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpatialAcoustics"
                 }
               }
             }
@@ -5886,6 +5975,78 @@
           }
         },
         "additionalProperties": false
+      },
+      "SpatialAcoustics": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "asset_id",
+          "source",
+          "vocal_result_id",
+          "actual_range_ms",
+          "band_hz",
+          "center_ratio",
+          "side_ratio",
+          "left_right_balance",
+          "coherence"
+        ],
+        "properties": {
+          "schema_version": {
+            "const": "studio-spatial-acoustics-v1"
+          },
+          "asset_id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "original",
+              "vocal"
+            ]
+          },
+          "vocal_result_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actual_range_ms": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          },
+          "band_hz": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "integer"
+            }
+          },
+          "center_ratio": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "side_ratio": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "left_right_balance": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1
+          },
+          "coherence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
       }
     }
   }
