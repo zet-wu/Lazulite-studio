@@ -63,6 +63,18 @@ class VocalRunner:
             if cancelled(): raise VocalCancelled()
         boundary()
         result_id = job_id
+        with self.db.connect() as c:
+            registered = c.execute('SELECT * FROM vocal_results WHERE id=? AND project_id=?', (result_id, project_id)).fetchone()
+        if registered is not None:
+            # Device retries keep this job ID, including forced separation jobs.
+            metadata = json.loads(registered['metadata_json'])
+            if params.get('extract_backing'):
+                samples, rate = self.resolve_vocal_audio(project_id, metadata)
+                waveforms[params.get('model_id', params.get('_vocal_model', {}).get('type', 'demucs'))] = AudioBuffer(
+                    samples.T / metadata['gain'], rate, params['asset_id'])
+                return self.result(project_id, metadata)
+            if registered['status'] == 'ready': return self.result(project_id, metadata)
+            return self._analyze(project_id, metadata, self.db.paths.resolve(registered['directory']), emit, cancelled, media)
         directory = self.root / project_id / 'vocals' / result_id
         directory.mkdir(parents=True, exist_ok=True)
         vocal_path = directory / 'vocals.m4a'

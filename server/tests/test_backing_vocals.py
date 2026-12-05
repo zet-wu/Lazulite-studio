@@ -132,3 +132,43 @@ def test_backing_device_failure_preserves_primary_audio_for_cpu_retry(tmp_path):
     row,metadata=runner.get('p','device-failure')
     assert row['status']=='separated' and runner.audio_available('p',metadata)
     assert calls==['primary','closed']
+
+
+@pytest.mark.parametrize('force', [False, True])
+def test_cpu_fallback_resumes_registered_primary_without_reencoding(tmp_path, monkeypatch, force):
+    monkeypatch.setenv('STUDIO_COMPUTE_DEVICE', 'cuda')
+    monkeypatch.setattr('server.vocal_models.VocalModels.capture', lambda self, kind=None: {'type':kind or 'demucs','name':kind or 'demucs','config':{},'files':[]})
+    calls, attempts, encoded = [], [], []
+    class FailBackingOnce(Separator):
+        def separate(self, audio):
+            calls.append(attempts[-1])
+            if len(calls) == 2: raise RuntimeError('CUDA out of memory')
+            return super().separate(audio)
+    from server.vocal_audio import encode_vocals as original_encode
+    original_run = VocalRunner.run
+    def run(self, pid, path, params, jid, emit, cancelled):
+        attempts.append(params['device'])
+        return original_run(self, pid, path, params, jid, emit, cancelled)
+    def encode(path, *args):
+        encoded.append(path)
+        return original_encode(path, *args)
+    monkeypatch.setattr(VocalRunner, 'run', run)
+    monkeypatch.setattr('server.vocal_audio.encode_vocals', encode)
+    client, db = setup(tmp_path, FailBackingOnce)
+    with client:
+        response = client.post('/api/v1/projects/p/jobs/vocal', json={'params':{'asset_id':'p','model_id':'bs-karaoke','extract_backing':True,'force_separation':force}}, headers={'origin':'http://studio'})
+        assert response.status_code == 202, response.text
+        jid = response.json()['id']
+        job = wait(client, jid)
+        assert job['status'] == 'succeeded', job
+        assert attempts == ['cuda', 'cpu'] and calls == ['cuda', 'cuda', 'cpu']
+        assert [path.parent.name for path in encoded] == [jid, jid+'-backing']
+        result = client.get('/api/v1/jobs/'+jid+'/result').json()
+        assert result['analysis_id'] == jid and result['backing_analysis_id'] == jid+'-backing'
+        with db.connect() as c:
+            rows = c.execute('SELECT id,status,metadata_json FROM vocal_results').fetchall()
+        assert len(rows) == 2 and all(row['status'] == 'ready' for row in rows)
+        for row in rows:
+            metadata = json.loads(row['metadata_json'])
+            assert metadata['audio_result_id'] == row['id']
+            assert (tmp_path/'projects/p/vocals'/row['id']/'vocals.m4a').is_file()
