@@ -103,12 +103,6 @@ function FullAlignmentPanel({
       }
     }
   };
-  const [cpuFailure, setCpuFailure] = useState<{
-    id: string;
-    source: string;
-    revision: string;
-    options: AlignmentRunOptions;
-  } | null>(null);
   const [launching, setLaunching] = useState(false);
   const [opening, setOpening] = useState(false);
   const [failedRun, setFailedRun] = useState<PendingRun | null>(null);
@@ -240,14 +234,6 @@ function FullAlignmentPanel({
       return;
     }
 
-    if (job.status === 'failed' && job.error?.cpu_retry) {
-      setCpuFailure({
-        id: job.id,
-        source: pendingRun.source,
-        revision: pendingRun.revision,
-        options: pendingRun.options,
-      });
-    }
     setFailedRun(pendingRun);
     resultMessage(
       job.error
@@ -338,20 +324,15 @@ function FullAlignmentPanel({
     previewAttempt,
   ]);
 
-  const start = async (retryCpu = false) => {
+  const start = async () => {
     if (launching || active) return;
     const threshold = options.merge_short_gaps ? Number(gapDraft) : 500;
     if (options.merge_short_gaps && (!gapDraft.trim() || !Number.isSafeInteger(threshold) || threshold <= 0)) {
       setGapError(describeMessage('alignment.gapRange'));
       return;
     }
-    const failed = retryCpu ? cpuFailure : null;
-    if (retryCpu && (!failed || failed.source !== JSON.stringify(projectRef.current))) {
-      setMessage(describeMessage('alignment.intentChanged'));
-      return;
-    }
-    if (!failed && !summary?.emitting_count) return;
-    const selected: AlignmentRunOptions = failed?.options ?? {
+    if (!summary?.emitting_count) return;
+    const selected: AlignmentRunOptions = {
       ...options,
       model_preview: summary!.model_preview,
       gap_threshold_ms: threshold,
@@ -365,21 +346,13 @@ function FullAlignmentPanel({
     try {
       const saved = await control.save();
       if (!saved) throw new MessageError(describeMessage('alignment.revisionUnknown'));
-      if (failed && saved.revision !== failed.revision) {
-        throw new MessageError(describeMessage('alignment.revisionChanged'));
-      }
-      setCpuFailure(null);
       const key = crypto.randomUUID();
       let job;
       try {
-        job = failed
-          ? await jobsApi.retryCpu(failed.id, saved.revision, key)
-          : await alignmentApi.start(pid, saved.revision, selected, key);
+        job = await alignmentApi.start(pid, saved.revision, selected, key);
       } catch (e) {
         if (e instanceof TypeError) {
-          job = failed
-            ? await jobsApi.retryCpu(failed.id, saved.revision, key)
-            : await alignmentApi.start(pid, saved.revision, selected, key);
+          job = await alignmentApi.start(pid, saved.revision, selected, key);
         } else {
           throw e;
         }
@@ -403,18 +376,10 @@ function FullAlignmentPanel({
     message
       ? {
           kind: 'notice',
-          version: `${message.taskId ?? ''}:${message.role}:${Boolean(cpuFailure?.id === message.taskId)}:${active}:${control.locked}:${Boolean(reason)}`,
+          version: `${message.taskId ?? ''}:${message.role}:${active}:${control.locked}:${Boolean(reason)}`,
           notice: message,
           actions:
-            message.taskId && cpuFailure?.id === message.taskId ? (
-              <button
-                data-role="secondary"
-                disabled={runningAlignment || control.locked || active}
-                onClick={() => void start(true)}
-              >
-                {t('task.retryCpu')}
-              </button>
-            ) : message.taskId && message.role === 'alert' ? (
+            message.taskId && message.role === 'alert' ? (
               <IconButton
                 icon="refresh"
                 label={t('alignment.retry')}

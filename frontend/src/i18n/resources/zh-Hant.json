@@ -1845,5 +1845,7 @@
   "pitch.autoModel": "自動（推薦檔）",
   "pitch.languageSelect": "語言提示",
   "pitch.autoLanguage": "不指定語言",
-  "pitch.noteCount": "{{count}} 個音符"
+  "pitch.noteCount": "{{count}} 個音符",
+  "settings.gpuAcceleration": "啟用 GPU 加速",
+  "pitch.taskTarget": "音符分析（{{target}}）"
 }

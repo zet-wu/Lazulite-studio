@@ -38,7 +38,7 @@ def configure_environment(root, manifest):
     os.environ['PYTHONNOUSERSITE'] = '1'
     os.environ['PYTHONUTF8'] = '1'  # Inherited by model/device child interpreters.
     os.environ.pop('PYTHONPATH', None)
-    for key in ('STUDIO_VOCAL_DEVICE', 'STUDIO_ALIGNMENT_DEVICE', 'PYTORCH_ENABLE_MPS_FALLBACK'):
+    for key in ('STUDIO_COMPUTE_DEVICE', 'PYTORCH_ENABLE_MPS_FALLBACK'):
         os.environ.pop(key, None)
     os.environ['STUDIO_VOCAL_MODEL'] = 'htdemucs'
     os.environ['STUDIO_ALIGNMENT_MODELS_DIR'] = str(root / 'models')

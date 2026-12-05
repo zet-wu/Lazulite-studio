@@ -193,7 +193,7 @@ class VocalRunner:
     def generation_settings(self, asset_id, model_name=None, device=None):
         from lazulite.audio.separation import DemucsConfig
         config=asdict(DemucsConfig(model_name=model_name or os.getenv('STUDIO_VOCAL_MODEL','htdemucs'),
-                                 device=device or os.getenv('STUDIO_VOCAL_DEVICE','cpu')))
+                                 device=device or os.getenv('STUDIO_COMPUTE_DEVICE','cpu')))
         config.pop('model_repo', None)
         config.pop('device', None)
         return {'source_asset_id':asset_id,'config':config,'audio_format':'M4A AAC-LC 192k',

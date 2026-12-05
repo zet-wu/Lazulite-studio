@@ -13,27 +13,36 @@ def test_device_snapshot_is_immutable_and_cpu_retry_does_not_save(tmp_path):
     settings = RuntimeSettings(tmp_path / 'settings.json')
     devices = RuntimeDevices(settings, {'target':'windows-x64-cuda'}, probe_fn=lambda wanted: {'actual':wanted,'reason':None,'runtime_ok':True})
     first = devices.snapshot('alignment')
-    settings.patch({'device.vocal':'cpu'}, 0)
+    settings.patch({'device.compute':'cpu'}, 0)
     assert first['vocal']['actual'] == 'cuda'
     assert devices.snapshot('alignment')['vocal']['actual'] == 'cpu'
-    assert devices.snapshot('alignment')['alignment']['actual'] == 'cuda'
+    assert devices.snapshot('alignment')['alignment']['actual'] == 'cpu'
     assert all(s['actual'] == 'cpu' for s in devices.snapshot('alignment', cpu_retry=True).values())
-    assert 'device.alignment' not in settings.read()['values']
+    assert settings.read()['values']['device.compute'] == 'cpu'
 
 
-def test_device_failure_does_not_automatically_rerun(tmp_path):
+@pytest.mark.parametrize('cpu_fails', [False, True])
+def test_device_failure_retries_cpu_once_in_same_job(tmp_path, cpu_fails):
     db = Database(tmp_path / 'studio.sqlite3'); seed_project(db)
     calls = []
     class Runner:
-        def run(self, *args): calls.append(args); raise DeviceFailure('vocal','cuda')
+        def run(self, pid, path, request, jid, emit, cancelled):
+            device = request['devices']['vocal']['actual']
+            calls.append((jid, device))
+            if device != 'cpu' or cpu_fails: raise DeviceFailure('vocal', device)
+            return {'kind':'vocal'}
         def close(self): pass
         def clean_unregistered(self, *args): pass
-    service = JobService(db, vocal_runner=Runner(), asset_path=lambda pid:'unused')
-    job = service.create('p','vocal',{'asset_id':'a','device':'cuda'})
-    result = wait_for(service,job['id'])
-    assert result['status'] == 'failed' and result['error']['cpu_retry']
-    assert len(calls) == 1
-    service.close()
+    devices = RuntimeDevices(manifest={'target':'windows-x64-cuda'}, probe_fn=lambda wanted: {'actual':wanted, 'runtime_ok':True})
+    service = JobService(db, vocal_runner=Runner(), asset_path=lambda pid:'unused', devices=devices)
+    try:
+        job = service.create('p','vocal',{'asset_id':'a'})
+        result = wait_for(service,job['id'])
+        assert result['status'] == ('failed' if cpu_fails else 'succeeded')
+        assert calls == [(job['id'], 'cuda'), (job['id'], 'cpu')]
+        assert result['request']['devices']['vocal']['reason_code'] == 'gpu_fallback'
+        if cpu_fails: assert not result['error']['cpu_retry']
+    finally: service.close()
 
 
 def test_cpu_retry_new_task_and_stale_revision_rejected(tmp_path):
@@ -49,7 +58,7 @@ def test_cpu_retry_new_task_and_stale_revision_rejected(tmp_path):
         assert result['id'] != 'failed'
         assert wait(client,result['id'])['status'] == 'succeeded'
         assert client.get('/api/v1/jobs/failed').json()['status'] == 'failed'
-        assert 'device.vocal' not in client.get('/api/v1/settings').json()['values']
+        assert 'device.compute' not in client.get('/api/v1/settings').json()['values']
         rejected = client.post('/api/v1/jobs/'+result['id']+'/retry-cpu',json={'revision':revision},headers=headers)
         assert rejected.status_code == 409
         detail = rejected.json()

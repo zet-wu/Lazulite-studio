@@ -11955,5 +11955,21 @@
     "placeholders": [
       "count"
     ]
+  },
+  "settings.gpuAcceleration": {
+    "context": "Shared compute toggle",
+    "source": "启用 GPU 加速",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "pitch.taskTarget": {
+    "context": "Pitch task tray label",
+    "source": "音符分析（{{target}}）",
+    "params": [
+      "target"
+    ],
+    "parameterNotes": {
+      "target": "Vocal or backing track"
+    }
   }
 }

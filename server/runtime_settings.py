@@ -27,7 +27,7 @@ PROJECT_KEY = re.compile(r'^(?:lazulite-romanization-mode|studio:sync-offset|stu
 
 
 def allowed_key(key):
-    return key in PREFERENCE_KEYS or PROJECT_KEY.fullmatch(key) is not None or key in {'device.vocal', 'device.alignment', 'port', 'alignment.models_dir', 'vocal.models_dir', 'pitch.models_dir'}
+    return key in PREFERENCE_KEYS or PROJECT_KEY.fullmatch(key) is not None or key in {'device.compute', 'port', 'alignment.models_dir', 'vocal.models_dir', 'pitch.models_dir'}
 
 
 class SettingsConflict(Exception):
@@ -50,6 +50,7 @@ class RuntimeSettings:
             value = json.loads(self.path.read_text(encoding='utf-8'))
             if value.get('version') != 1 or not re.fullmatch('[0-9a-f]{32}', value.get('library_id', '')):
                 raise ValueError('偏好文件版本或资料库身份无效，请恢复 settings.json 备份')
+            value['values'] = {key: entry for key, entry in value['values'].items() if allowed_key(key)}
             return {key: value[key] for key in ('version', 'library_id', 'revision', 'values')}
 
     def patch(self, changes, revision):

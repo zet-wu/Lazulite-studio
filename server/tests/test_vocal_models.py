@@ -70,7 +70,7 @@ def test_queued_device_snapshot_is_fixed(tmp_path):
     service._pool.submit=lambda *a,**k:None
     try:
         job=service.create('p','vocal',{'asset_id':'a','model_name':'BS Karaoke','_vocal_model':{'type':'bs-karaoke','config':{'model_repo':'original'},'files':[]}})
-        settings.patch({'device.vocal':'cpu','studio:vocal-model':'demucs'},0)
+        settings.patch({'device.compute':'cpu','studio:vocal-model':'demucs'},0)
         frozen=service.get(job['id'])['request']
         assert frozen['devices']['vocal']['actual']=='cuda'
         assert frozen['_vocal_model']['config']['model_repo']=='original'

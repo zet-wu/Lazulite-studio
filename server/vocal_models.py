@@ -16,8 +16,6 @@ def check_snapshot(snapshot):
 def separator_for(snapshot, device):
     check_snapshot(snapshot)
     if snapshot['type'] == 'bs-karaoke':
-        if device not in {'cpu', 'cuda'}:
-            raise ValueError('BS Karaoke 当前支持 CPU 或 NVIDIA GPU，请选择 CPU 或其他模型')
         from lazulite.audio.bs_karaoke import BSKaraokeConfig, BSKaraokeSeparator
         return BSKaraokeSeparator(BSKaraokeConfig(**snapshot['config'], device=device))
     from lazulite.audio.separation import DemucsConfig, DemucsSeparator

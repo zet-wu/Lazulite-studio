@@ -87,9 +87,6 @@ class JobService:
                 return self.get(active[0])
             request['devices'] = devices_snapshot
             if kind == 'vocal' and request['devices']: request['device'] = request['devices']['vocal']['actual']
-            used_models = [request.get('_vocal_model', {})] + list(request.get('_backing_models', {}).values())
-            if not skip_vocal and any(model.get('type') == 'bs-karaoke' for model in used_models) and request['devices']['vocal']['actual'] not in {'cpu','cuda'}:
-                raise ValueError('BS Karaoke 当前支持 CPU 或 NVIDIA GPU，请选择 CPU 或其他模型')
             jid=uuid.uuid4().hex; t=now()
             if request.get('_upload_path'):
                 import shutil
@@ -134,16 +131,27 @@ class JobService:
                 for snapshot in request['devices'].values():
                     if not snapshot.get('runtime_ok', True): raise EngineUnavailable(snapshot['reason'])
                 if cancel_event.is_set(): raise VocalCancelled()
-            if kind == "vocal":
-                result = self.vocal_runner.run(record[1], self.asset_path(record[1]), request, jid,
-                    lambda *x: self.emit(jid, *x), cancel_event.is_set)
-            elif kind == "alignment":
-                result = self.alignment_runner.run(record[1], self.asset_path(record[1]), request, jid,
-                    lambda *x: self.emit(jid, *x), cancel_event.is_set)
-            elif kind == "pitch":
-                result = self.pitch_runner.run(record[1], request, jid, lambda *x: self.emit(jid, *x), cancel_event.is_set)
-            else:
-                raise ValueError("不支持此任务类别")
+            for attempt in range(2):
+                try:
+                    if kind == "vocal":
+                        result = self.vocal_runner.run(record[1], self.asset_path(record[1]), request, jid,
+                            lambda *x: self.emit(jid, *x), cancel_event.is_set)
+                    elif kind == "alignment":
+                        result = self.alignment_runner.run(record[1], self.asset_path(record[1]), request, jid,
+                            lambda *x: self.emit(jid, *x), cancel_event.is_set)
+                    elif kind == "pitch":
+                        result = self.pitch_runner.run(record[1], request, jid, lambda *x: self.emit(jid, *x), cancel_event.is_set)
+                    else:
+                        raise ValueError("不支持此任务类别")
+                    break
+                except DeviceFailure as exc:
+                    if cancel_event.is_set(): raise VocalCancelled()
+                    if attempt or request['devices'][exc.stage]['actual'] == 'cpu': raise
+                    request['devices'][exc.stage].update(actual='cpu', label='CPU', reason=None, reason_code='gpu_fallback')
+                    if exc.stage == 'vocal': request['device'] = 'cpu'
+                    with self.db.transaction() as c:
+                        c.execute('UPDATE jobs SET request_json=?,updated_at=? WHERE id=?', (json.dumps(request, ensure_ascii=False), now(), jid))
+                    self.emit(jid, 'stage', 'preparing')
             if kind == "alignment":
                 with self.db.connect() as c:
                     project = c.execute("SELECT source_asset_id,current_revision FROM projects WHERE id=?", (record[1],)).fetchone()
@@ -170,7 +178,7 @@ class JobService:
             if final_status == "cancelled":
                 return
         except DeviceFailure as exc:
-            self._finish_error(jid, 'device_failed', str(exc), stage=exc.stage, cpu_retry=True)
+            self._finish_error(jid, 'device_failed', str(exc), stage=exc.stage, cpu_retry=False)
         except VocalCancelled:
             cancelled_row = None
             with self.db.transaction() as c:

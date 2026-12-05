@@ -27,7 +27,7 @@ import type { ProjectSnapshot } from '../domain/project-document';
 import { downloadBlob } from '../shared/download';
 import { useTrayEntry } from './FloatingTray';
 import { MediaTransport, type TransportHandle } from './MediaTransport';
-import { deviceSummary } from './task-messages';
+import { taskSummary } from './task-messages';
 import { useBackgroundJobRecovery } from './useBackgroundJobRecovery';
 import { useProjectJobs } from './useProjectJobs';
 import { EditorWorkspace } from './editor/EditorWorkspace';
@@ -306,44 +306,7 @@ function ProjectEditor({ projectId, title, initialSnapshot, initialRevision, ass
         }
       : null,
   );
-  const activeJobText = activeJob
-    ? (() => {
-        const deviceText = deviceSummary(activeJob.request?.devices);
-        const cancelling = cancellingJobId === activeJob.id || activeJob.status === 'cancel_requested';
-        if (activeJob.kind === 'vocal') {
-          const statusLabel = {
-            queued: t('task.queued'),
-            running: t('task.processing'),
-            cancel_requested: t('task.waitingCancel'),
-            cancelled: t('task.cancelled'),
-            failed: t('task.failed'),
-            interrupted: t('task.interrupted'),
-            succeeded: t('task.applying'),
-          }[activeJob.status];
-          const stageLabel = activeJob.stage
-            ? ({ separating: t('vocal.separate'), separating_backing: t('vocal.extractBacking'), analyzing: t('vocal.acousticAnalysis') }[activeJob.stage] ?? activeJob.stage)
-            : '';
-          return t('task.vocalProgress', {
-            progress: `${cancelling ? t('task.cancelling') : statusLabel}${stageLabel ? ` · ${stageLabel}` : ''}`,
-            device: deviceText ? ` · ${deviceText}` : '',
-          });
-        }
-        const stageText = cancelling
-          ? t('task.cancelling')
-          : activeJob.status === 'queued'
-            ? t('task.queued')
-            : ({
-                separating: t('task.separating'),
-                analyzing: t('task.analyzingRegions'),
-                acoustic: t('task.probabilities'),
-                decode: t('task.globalAlignment'),
-              }[activeJob.stage ?? ''] ?? t('task.aligning'));
-        return t('task.alignmentProgress', {
-          progress: stageText,
-          device: deviceText ? ` · ${deviceText}` : '',
-        });
-      })()
-    : '';
+  const activeJobText = activeJob ? taskSummary(cancellingJobId === activeJob.id ? { ...activeJob, status: 'cancel_requested' } : activeJob) : '';
   const activeJobNotice = useMemo(
     () =>
       activeJob

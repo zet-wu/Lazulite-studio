@@ -116,15 +116,6 @@ function FullVocalPanel({ locked, projectId, project, sourceAssetId, apply, save
     catch(e) { if(upload)throw e; setError(errorMessage(e)); return false; }
     finally { submitting.current=false; setBusy(false); }
   };
-  const retryCpu = async () => {
-    if(locked || submitting.current || active)return;
-    if (!latest || !pending || pending.id !== latest.id || pending.baseline !== JSON.stringify(project.acoustics) || latest.request?.asset_id !== sourceAssetId) { setError(describeMessage('vocal.intentChanged')); return; }
-    if (!latest.request?.bound_revision) { setError(describeMessage('vocal.noRetryRevision')); return; }
-    submitting.current=true; cancelRequested.current=false; setCancelling(false); setBusy(true); setError(''); publish(null);
-    try { const job = await jobsApi.retryCpu(latest.id, latest.request.bound_revision); observedTasks.current.set(job.id, 'queued'); setPending({id:job.id, baseline:pending.baseline}); if(cancelRequested.current) await jobsApi.cancel(job.id); await jobs.refetch(); }
-    catch(e) { setError(errorMessage(e)); }
-    finally { submitting.current=false; setBusy(false); }
-  };
   const retry=()=>{const previous=latest?.request;const result=adoption?.vocal ?? adoption?.backing ?? results.data?.items.find(item=>item.id===(previous?.retry_analysis_id ?? latest?.id));if(previous?.extract_backing && previous.model_id){void run(undefined,undefined,false,{model_id:previous.model_id,extract_backing:true,backing_lead_model:previous.backing_lead_model ?? 'bs-karaoke',backing_vocal_model:previous.backing_vocal_model ?? 'demucs',backing_stft_mid:previous.backing_stft_mid ?? true,backing_mid_weight:previous.backing_mid_weight ?? 1,force_separation:false});return;}if(latest?.request?.upload_id&&!result){setError(describeMessage('vocal.uploadAgain'));return;}void run(result?.id ?? latest?.request?.retry_analysis_id);};
   const cancel = async () => {
     if(cancelling)return;
@@ -136,7 +127,6 @@ function FullVocalPanel({ locked, projectId, project, sourceAssetId, apply, save
   const pendingFailure = !!pending && pending.id === latest?.id && failure && latest.status !== 'cancelled';
   const retryActions = latest && failure && latest.status !== 'cancelled' ? <>
     <IconButton icon="refresh" label={t('vocal.retry')} data-role="secondary" disabled={locked||busy||!!active} onClick={retry}/>
-    {latest.error?.cpu_retry && <button data-role="secondary" disabled={locked||busy||!!active} onClick={()=>void retryCpu()}>{t('task.retryCpu')}</button>}
   </> : null;
   useTrayEntry('vocal-launching', busy && !active ? {
     kind: 'task',

@@ -1859,5 +1859,7 @@
   "pitch.autoModel": "Auto (recommended)",
   "pitch.languageSelect": "Language hint",
   "pitch.autoLanguage": "Unspecified language",
-  "pitch.noteCount": "{{count}} notes"
+  "pitch.noteCount": "{{count}} notes",
+  "settings.gpuAcceleration": "Enable GPU acceleration",
+  "pitch.taskTarget": "Pitch analysis ({{target}})"
 }

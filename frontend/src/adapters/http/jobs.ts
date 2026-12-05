@@ -2,7 +2,7 @@ import { message, MessageError } from '../../domain/messages';
 import { apiJson } from "./client";
 
 export type VocalOptions = {model_id: 'demucs'|'bs-karaoke'; extract_backing: boolean; backing_lead_model:'demucs'|'bs-karaoke'; backing_vocal_model:'demucs'|'bs-karaoke'; backing_stft_mid:boolean; backing_mid_weight:number; force_separation:boolean};
-export type JobRequest = Partial<VocalOptions> & {upload_id?:string;retry_analysis_id?:string; revision?:string; bound_revision?:string; devices?: Record<string, { preferred: string; actual: string; label: string; reason?: string | null; reason_code?: string | null }>; asset_id:string};
+export type JobRequest = Partial<VocalOptions> & {upload_id?:string;retry_analysis_id?:string; revision?:string; bound_revision?:string; vocal_result_id?:string; pitch_track_role?: 'vocal' | 'backing'; model?: Record<string, { id?:string; name?:string; type?:string }> | null; devices?: Record<string, { preferred: string; actual: string; label: string; reason?: string | null; reason_code?: string | null }>; asset_id:string};
 export type JobStatus =
   | "queued"
   | "running"

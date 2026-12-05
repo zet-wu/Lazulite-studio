@@ -823,7 +823,7 @@ def create_app(
                 except (ValueError, OSError) as exc: fail('vocal_model_unavailable', str(exc), 422)
             params['bound_revision'] = row[3]
             params['model_name'] = os.getenv('STUDIO_VOCAL_MODEL', 'htdemucs')
-            params['device'] = os.getenv('STUDIO_VOCAL_DEVICE', 'cpu')
+            params['device'] = os.getenv('STUDIO_COMPUTE_DEVICE', 'cpu')
             capture_vocal(pid, params)
             if params['extract_backing'] and not params.get('force_separation'):
                 backing = vocal_runner.find_backing(pid, params['asset_id'], {'lead_model':params['backing_lead_model'], 'vocal_model':params['backing_vocal_model']})

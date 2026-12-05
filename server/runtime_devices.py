@@ -13,7 +13,7 @@ class DeviceFailure(RuntimeError):
     def __init__(self, stage, device):
         self.stage, self.device = stage, device
         operation = {'vocal': '人声分离', 'alignment': '自动对齐', 'pitch': '音符分析'}[stage]
-        super().__init__(f'{operation}的 {LABELS.get(device, device)} 计算失败，可使用 CPU 重试')
+        super().__init__(f'{operation}的 {LABELS.get(device, device)} 计算失败')
 
 
 def device_failure(error, device):
@@ -56,20 +56,14 @@ class RuntimeDevices:
         target = (self.manifest or {}).get('target')
         automatic = {'windows-x64-cpu': 'cpu', 'windows-x64-cuda': 'cuda', 'macos-arm64': 'mps'}.get(target, 'cpu')
         stages = ('vocal', 'alignment') if kind == 'alignment' and not skip_vocal else (kind,)
-        snapshots = {}
-        probed: dict[str, dict] = {}
-        for stage in stages:
-            if target:
-                preference = values.get('device.' + ('alignment' if stage == 'pitch' else stage), 'auto')
-                preferred = 'cpu' if cpu_retry or preference == 'cpu' else automatic
-                if preferred not in probed:
-                    probed[preferred] = self._probe_cached(preferred)
-                resolved = probed[preferred]
-            else:
-                preferred = 'cpu' if cpu_retry else os.getenv('STUDIO_VOCAL_DEVICE' if stage == 'vocal' else 'STUDIO_ALIGNMENT_DEVICE', 'cpu')
-                # Private deployments keep their explicitly configured behavior.
-                resolved = {'actual': preferred, 'reason': None, 'runtime_ok': True}
-            snapshots[stage] = {'preferred': preferred, **resolved, 'label': LABELS.get(resolved['actual'], resolved['actual'])}
+        if target:
+            preferred = 'cpu' if cpu_retry or values.get('device.compute', 'auto') == 'cpu' else automatic
+            resolved = self._probe_cached(preferred)
+        else:
+            preferred = 'cpu' if cpu_retry else os.getenv('STUDIO_COMPUTE_DEVICE', 'cpu')
+            resolved = {'actual': preferred, 'reason': None, 'runtime_ok': True}
+        snapshots = {stage: {'preferred': preferred, **resolved, 'label': LABELS.get(resolved['actual'], resolved['actual'])}
+                     for stage in stages}
         return snapshots
 
 

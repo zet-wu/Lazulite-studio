@@ -138,7 +138,7 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
                 raise ValueError('现有人工片段无法匹配完整人声，请先检查音频处理')
         else:
             if acoustics['segments']: raise ValueError('现有片段没有可匹配的人声资源')
-            result = vocal.run_in_process(pid, Path(request['asset_path']), {**{k:v for k,v in params.items() if k in {'_vocal_model', '_reuse_vocal_id'}}, 'asset_id': asset, 'model_name': params.get('_vocal_model', {}).get('name', 'htdemucs'), 'device': params.get('devices', {}).get('vocal', {}).get('actual', os.getenv('STUDIO_VOCAL_DEVICE','cpu'))}, request['job_id'], emit, cancelled)
+            result = vocal.run_in_process(pid, Path(request['asset_path']), {**{k:v for k,v in params.items() if k in {'_vocal_model', '_reuse_vocal_id'}}, 'asset_id': asset, 'model_name': params.get('_vocal_model', {}).get('name', 'htdemucs'), 'device': params.get('devices', {}).get('vocal', {}).get('actual', os.getenv('STUDIO_COMPUTE_DEVICE','cpu'))}, request['job_id'], emit, cancelled)
             _, metadata = vocal.get(pid, result['analysis_id'])
             normalized, _ = intersect_segments(metadata['segments'], duration_ms)
             new_acoustics = {**acoustics, 'analysisId': metadata['id'], 'segments': normalized}
@@ -163,7 +163,7 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
         analysis=automatic, analysis_description={'configuration': metadata['analysis_config'] if metadata else {}, 'reference':'full_scale'},
         segments=selected, separation=metadata['model'] if metadata else None)
     if not prepared.segments: raise ValueError('没有可用人声片段')
-    backend = open_backend(params['_model']['path'], device=params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_ALIGNMENT_DEVICE','cpu')))
+    backend = open_backend(params['_model']['path'], device=params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_COMPUTE_DEVICE','cpu')))
     try:
         config = JapaneseConfig(hint_mode='auto' if params['use_hints'] else 'off', latin_normalize=params['normalize_input'],
                                 **{k:params[k] for k in ('line_blank', 'rest_blank', 'rest_token', 'strip_tone_digits')})
@@ -174,7 +174,7 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
                                   prepared=prepared, cancel=cancelled, event_sink=events)
         result = finalize_japanese(decoded, completion=config.completion, cancel=cancelled, event_sink=events)
     except RuntimeError as exc:
-        device = params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_ALIGNMENT_DEVICE','cpu'))
+        device = params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_COMPUTE_DEVICE','cpu'))
         if device_failure(exc, device): raise DeviceFailure('alignment', device) from exc
         raise
     finally:

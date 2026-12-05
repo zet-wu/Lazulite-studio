@@ -1,5 +1,4 @@
-import {SettingField} from '../shared/SettingsFields';
-import {Select} from '../shared/Select';
+import {SettingToggle} from '../shared/SettingsFields';
 import fields from '../shared/settings-fields.module.css';
 import {usePreference} from '../adapters/studio-preferences';
 import { message as describeMessage, MessageError, errorMessage } from '../domain/messages';
@@ -20,24 +19,20 @@ export function DeviceSettings({embedded=false}:{embedded?:boolean}) {
     if (!response.ok) throw new MessageError(describeMessage('settings.modeFailed'));
     return await response.json() as { target?: string };
   } });
-  const [vocal] = usePreference('device.vocal', 'auto');
-  const [alignment] = usePreference('device.alignment', 'auto');
-  const values = {vocal, alignment};
+  const [compute] = usePreference('device.compute', 'auto');
   const [error, setError] = useMessageText(''), [saving, setSaving] = useState(false);
   if (session.isError || runtime.isError) return <p role="alert">{t('settings.devicesFailed')}<IconButton icon="refresh" label={t('settings.retryDevices')} data-role="secondary" onClick={() => { void session.refetch(); void runtime.refetch(); }}/></p>;
   if (!session.data || (session.data.mode === 'local' && !runtime.data)) return <p role="status">{t('settings.loadingDevices')}</p>;
   if (session.data.mode !== 'local') return <p>{t('settings.serviceDevices')}</p>;
   const cpuOnly = runtime.data?.target === 'windows-x64-cpu';
   return <div className={fields.group}>
-    {(['vocal', 'alignment'] as const).map(stage => <SettingField key={stage} label={stage === 'vocal' ? t('settings.vocalSeparation') : t('settings.alignment')}>
-      <Select aria-label={stage === 'vocal' ? t('settings.vocalDevice') : t('settings.alignmentDevice')} disabled={saving || cpuOnly} value={cpuOnly ? 'auto' : values[stage]} onChange={async event => {
-        const value = event.target.value; setSaving(true); setError('');
-        try { await savePreference(`device.${stage}`, value); }
-        catch (cause) { setError(errorMessage(cause)); }
-        finally { setSaving(false); }
-      }}><option value="auto">{cpuOnly ? 'CPU' : 'GPU'}</option>{!cpuOnly && <option value="cpu">CPU</option>}</Select>
-    </SettingField>)}
-    <p>{t(cpuOnly ? 'settings.cpuPackage' : 'settings.gpuHelp')}</p>
+    <SettingToggle label={t('settings.gpuAcceleration')} disabled={saving || cpuOnly} checked={!cpuOnly && compute === 'auto'} onChange={async enabled => {
+      setSaving(true); setError('');
+      try { await savePreference('device.compute', enabled ? 'auto' : 'cpu'); }
+      catch (cause) { setError(errorMessage(cause)); }
+      finally { setSaving(false); }
+    }} />
+    {cpuOnly && <p>{t('settings.cpuPackage')}</p>}
     {error && !embedded && <p role="alert">{error}</p>}
   </div>;
 }

@@ -13,21 +13,21 @@ function show(target: string, mode = 'local') {
 }
 it('shows CPU-only controls and remote service configuration', async () => {
   show('windows-x64-cpu');
-  expect(await screen.findByLabelText('人声分离计算设备')).toBeDisabled();
-  expect(screen.getAllByRole('option').map(x => x.textContent)).toEqual(['CPU', 'CPU']);
+  expect(await screen.findByRole('switch', {name:'启用 GPU 加速'})).toBeDisabled();
+  expect(screen.getByRole('switch')).not.toBeChecked();
   cleanup(); show('', 'remote');
   expect(await screen.findByText('计算设备由服务配置。')).toBeVisible();
   expect(screen.queryByRole('combobox')).toBeNull();
 });
-it.each(['windows-x64-cuda', 'macos-arm64'])('saves independent preferences and retains the value after failure: %s', async target => {
+it.each(['windows-x64-cuda', 'macos-arm64'])('saves shared preference and retains the value after failure: %s', async target => {
   show(target);
-  const vocal = await screen.findByLabelText('人声分离计算设备');
+  const vocal = await screen.findByRole('switch', {name:'启用 GPU 加速'});
   mock.save.mockRejectedValueOnce(new Error('偏好发生冲突'));
-  fireEvent.change(vocal, { target: { value: 'cpu' } });
+  fireEvent.click(vocal);
   expect(await screen.findByRole('alert')).toHaveTextContent('偏好发生冲突');
-  expect(vocal).toHaveValue('auto');
-  fireEvent.change(vocal, { target: { value: 'cpu' } });
-  await waitFor(() => expect(vocal).toHaveValue('cpu'));
-  expect(mock.save).toHaveBeenLastCalledWith('device.vocal', 'cpu');
-  expect(screen.getByLabelText('自动对齐计算设备')).toHaveValue('auto');
+  expect(vocal).toBeChecked();
+  fireEvent.click(vocal);
+  await waitFor(() => expect(vocal).not.toBeChecked());
+  expect(mock.save).toHaveBeenLastCalledWith('device.compute', 'cpu');
+  expect(screen.getAllByRole('switch')).toHaveLength(1);
 });
