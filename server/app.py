@@ -677,7 +677,7 @@ def create_app(
 
     from .alignment import AlignmentRunner, AlignmentRevisionMismatchError, alignment_unavailable
     from .alignment_projection import project_alignment, alignment_envelope
-    from .alignment_models import AlignmentModels
+    from .alignment_models import AlignmentModels, reading_options, resolve_smart_extend
     model_catalog = AlignmentModels(preferences, Path(runtime_identity['data_dir']).parent if runtime_identity is not None else None)
     from .vocal_models import VocalModels
     vocal_models = VocalModels(preferences, model_catalog.package_root)
@@ -748,15 +748,21 @@ def create_app(
                      'next_action': 'reload_project_and_preview_alignment'})
 
     @api.get('/projects/{pid}/alignment-preview')
-    def alignment_preview(pid: str, revision: str, model: str, vocal_result_id: str | None = None, latin_normalize: bool = True, strip_tone_digits: bool = False, convert_particles: bool = True, scope_ids: list[str] | None = Query(default=None), scope_envelope_ids: list[str] | None = Query(default=None), _=Depends(auth)):
+    def alignment_preview(pid: str, revision: str, model: str, vocal_result_id: str | None = None,
+                          normalize_input: bool = True, strip_tone_digits: bool = False, convert_particles: bool = True,
+                          smart_extend: Literal['auto', 'on', 'off'] = 'auto', scope_ids: list[str] | None = Query(default=None),
+                          scope_envelope_ids: list[str] | None = Query(default=None), _=Depends(auth)):
         project(pid)
         try:
             snapshot, asset = alignment_runner.snapshot(pid, revision)
             if vocal_result_id is not None: alignment_runner.validate_vocal(pid, vocal_result_id, asset)
-            options = {'latin_normalize':latin_normalize, 'strip_tone_digits':strip_tone_digits, 'convert_particles':convert_particles}
+            options = {'normalize_input':normalize_input, 'strip_tone_digits':strip_tone_digits, 'convert_particles':convert_particles}
             if scope_envelope_ids is not None or scope_ids is not None: alignment_envelope(snapshot, scope_ids or [], scope_envelope_ids)
-            key, selected = model_catalog.preview(model, {**options, 'revision':revision, 'scope_ids':scope_ids})
-            return {**project_alignment(snapshot, model=selected, particle_analyzer=configured_reading_proposer, scope_ids=scope_ids, **options)['summary'], 'model_preview':key}
+            key, selected = model_catalog.preview(model, {**options, 'smart_extend':smart_extend, 'revision':revision, 'scope_ids':scope_ids})
+            summary = project_alignment(snapshot, model=selected, particle_analyzer=configured_reading_proposer,
+                                        scope_ids=scope_ids, **reading_options(options, selected))['summary']
+            return {**summary, 'model_preview':key, 'input_unit': selected['input_unit'],
+                    'smart_extend_applied': resolve_smart_extend(smart_extend, selected)}
         except AlignmentRevisionMismatchError as exc: alignment_revision_mismatch(exc)
         except (ValueError, ReadingUnavailable) as exc: fail('alignment_input_invalid', str(exc), 409)
 

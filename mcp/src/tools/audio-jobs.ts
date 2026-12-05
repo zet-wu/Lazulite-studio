@@ -300,13 +300,13 @@ export function registerAudioJobTools(registry: ToolRegistry) {
           audio_source:job.request.audio_source??'vocals',
           vocal_result_id:job.request.vocal_result_id??null,
           crop_vocals:job.request.crop_vocals??true,
-          smart_extend:Boolean(job.request.smart_extend),
+          smart_extend:job.request.smart_extend_applied ?? job.request.smart_extend === true,
           clear_unmatched:clearUnmatched,
           merge_short_gaps:mergeShortGaps,
           gap_threshold_ms:mergeShortGaps?gapThresholdMs:null,
           use_hints:Boolean(job.request.use_hints),
           convert_particles:Boolean(job.request.convert_particles),
-          latin_normalize:Boolean(job.request.latin_normalize),
+          normalize_input:Boolean(job.request.normalize_input ?? job.request.latin_normalize),
           strip_tone_digits:Boolean(job.request.strip_tone_digits),
           reused_vocal:Boolean(job.request.reused_vocal),
           scope_kind:result.selection?'local':'full',
@@ -318,7 +318,7 @@ export function registerAudioJobTools(registry: ToolRegistry) {
           merged_gaps:merged.mergedGaps,
         });
       }
-      const comparedConditionKeys=['model','audio_source','vocal_result_id','crop_vocals','smart_extend','clear_unmatched','merge_short_gaps','gap_threshold_ms','use_hints','convert_particles','latin_normalize','strip_tone_digits','scope_kind','scope_unit_count','acoustics_updated'] as const;
+      const comparedConditionKeys=['model','audio_source','vocal_result_id','crop_vocals','smart_extend','clear_unmatched','merge_short_gaps','gap_threshold_ms','use_hints','convert_particles','normalize_input','strip_tone_digits','scope_kind','scope_unit_count','acoustics_updated'] as const;
       const condition_differences=conditions.length===2
         ? comparedConditionKeys.filter(key=>JSON.stringify(conditions[0][key])!==JSON.stringify(conditions[1][key]))
         : [];

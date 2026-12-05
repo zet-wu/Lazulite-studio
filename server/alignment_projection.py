@@ -8,7 +8,7 @@ from .amll_compatibility import TT, TM, XML, ST, RUBY
 from .time_units import parse_ttml_seconds
 
 
-def build_alignment_projection(snapshot, use_hints=False, *, model=None, latin_normalize=True, strip_tone_digits=False, convert_particles=False, particle_analyzer=None, scope_ids=None):
+def build_alignment_projection(snapshot, use_hints=False, *, model=None, normalize_input=True, strip_tone_digits=False, convert_particles=False, particle_analyzer=None, scope_ids=None):
     root = ET.fromstring(snapshot['lyrics']['draftTtml'])
     rows = []
     for parent in root.iter(TT+'p'):
@@ -47,7 +47,7 @@ def build_alignment_projection(snapshot, use_hints=False, *, model=None, latin_n
             if not value: continue
             for leaf in leaves:
                 reading = ''.join(leaf.itertext()) if rubies else value
-                if nonpronouncing(reading):
+                if not reading.strip() or normalize_input and nonpronouncing(reading):
                     continue
                 uid = identity(leaf)
                 units.append(JapaneseUnit(uid, (start,len(text)), reading, 'unknown', 'ruby' if rubies else 'body'))
@@ -60,7 +60,7 @@ def build_alignment_projection(snapshot, use_hints=False, *, model=None, latin_n
             if use_hints: hint = StartHint(float(value), 'unknown')
         lines.append(JapaneseLine(line_id, text, tuple(units), hint))
     original_readings = {u.unit_id:u.reading for l in lines for u in l.units}
-    if latin_normalize and convert_particles:
+    if normalize_input and convert_particles:
         if particle_analyzer is None:
             from .reading import SudachiReadingProposer
             particle_analyzer = SudachiReadingProposer()
@@ -78,9 +78,10 @@ def build_alignment_projection(snapshot, use_hints=False, *, model=None, latin_n
     original_mapping = {m['unit_id']:m for m in mapping}
     vocabulary = model['vocabulary'] if model else MMS_VOCAB
     blank = model['blank'] if model else 0
-    special = tuple(k for k in vocabulary if len(k)!=1 or k=='|')
+    special = model['special_tokens'] if model else ()
+    input_unit = model['input_unit'] if model else 'char'
     prepared = prepare_input(JapaneseAlignmentRequest(tuple(lines)), vocabulary, blank, special,
-                             InputOptions(latin_normalize, strip_tone_digits))
+                             InputOptions(normalize_input, strip_tone_digits), input_unit=input_unit)
     request = prepared['request']
     mapping = [{**original_mapping[origin], 'unit_id':uid} for uid,origin in prepared['origins'].items()]
     unknown = {original_mapping[prepared['origins'][uid]]['object_id'] for uid,reason in prepared['problems'].items() if reason != 'profile_hold'}

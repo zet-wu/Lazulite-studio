@@ -10368,9 +10368,9 @@
     "params": [],
     "parameterNotes": {}
   },
-  "alignment.latinNormalize": {
-    "context": "Alignment model selection and input preparation",
-    "source": "拉丁归一化",
+  "alignment.normalizeInput": {
+    "context": "Alignment input and postprocessing settings",
+    "source": "自动转换读音",
     "params": [],
     "parameterNotes": {}
   },
@@ -10421,8 +10421,48 @@
     "parameterNotes": {}
   },
   "alignment.smartExtendHelp": {
-    "context": "Alignment postprocessing option",
-    "source": "改善 MMS_FA 模型的过早结束",
+    "context": "Alignment input and postprocessing settings",
+    "source": "改善窄峰型对齐模型的结束时间偏短",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.smartExtendAuto": {
+    "context": "Alignment input and postprocessing settings",
+    "source": "自动（按模型推荐）",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.smartExtendAutoApplied": {
+    "context": "Alignment input and postprocessing settings",
+    "source": "自动（当前模型：{{state}}）",
+    "params": [
+      "state"
+    ],
+    "parameterNotes": {
+      "state": "Translated on or off"
+    }
+  },
+  "alignment.smartExtendOn": {
+    "context": "Alignment input and postprocessing settings",
+    "source": "开启",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.smartExtendOff": {
+    "context": "Alignment input and postprocessing settings",
+    "source": "关闭",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.toneDigitsUnsupported": {
+    "context": "Alignment input and postprocessing settings",
+    "source": "当前模型仅支持日语及夹杂英文读音，不使用调号数字",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.toneDigitsNeedConversion": {
+    "context": "Alignment input and postprocessing settings",
+    "source": "开启自动转换读音后可去除调号数字",
     "params": [],
     "parameterNotes": {}
   },

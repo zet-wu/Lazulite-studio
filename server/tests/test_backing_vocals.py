@@ -110,7 +110,7 @@ def test_backing_alignment_consumes_selected_audio_and_segments_with_cas(tmp_pat
         consumed.append([(s.core_start,s.core_end) for s in segments])
         return original(result,mapping,audio,*args,segments=segments,**kwargs)
     monkeypatch.setattr(alignment_postprocessing,'object_timings',capture)
-    params={'audio_source':'vocals','vocal_result_id':rid,'crop_vocals':True,'scope_ids':None,'revision':updated,'asset_id':asset,'_model':model_snapshot(tmp_path/'models/model'),'convert_particles':True,'latin_normalize':True,'strip_tone_digits':False,'smart_extend':True,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False}
+    params={'audio_source':'vocals','vocal_result_id':rid,'crop_vocals':True,'scope_ids':None,'revision':updated,'asset_id':asset,'_model':model_snapshot(tmp_path/'models/model'),'convert_particles':True,'normalize_input':True,'strip_tone_digits':False,'smart_extend_applied':True,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False}
     output=run_alignment({'database':str(db.path),'root':str(root),'project_id':'p','params':params,'asset_path':str(root/'p/source/original'),'job_id':'align-backing'},lambda *a:None,lambda:False)
     assert consumed==[[(.6,1.4)]] and output['acoustics'] is None
     AlignmentRunner(db,root).validate_vocal('p',rid,asset)

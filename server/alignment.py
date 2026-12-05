@@ -45,8 +45,16 @@ class AlignmentRunner:
             return load_project(path), current['source_asset_id']
 
     def validate(self, pid, params):
-        if set(params) - {'audio_source', 'crop_vocals', 'scope_ids', 'scope_envelope_ids', 'vocal_result_id'} != {'revision', 'use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched', 'smart_extend', 'merge_short_gaps', 'gap_threshold_ms', 'latin_normalize', 'strip_tone_digits', 'convert_particles', 'model_preview'} or not isinstance(params['revision'], str) or any(type(params[k]) is not bool for k in ('use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched', 'smart_extend', 'merge_short_gaps', 'latin_normalize', 'strip_tone_digits', 'convert_particles')):
-            raise ValueError('自动对齐只接受项目版本、布尔选项及行内空隙阈值')
+        from .alignment_models import reading_options, resolve_smart_extend
+        params.setdefault('normalize_input', True)
+        params.setdefault('smart_extend', 'auto')
+        flags = {'use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched',
+                 'merge_short_gaps', 'normalize_input', 'strip_tone_digits', 'convert_particles'}
+        expected = flags | {'revision', 'model_preview', 'smart_extend', 'gap_threshold_ms'}
+        if (set(params) - {'audio_source', 'crop_vocals', 'scope_ids', 'scope_envelope_ids', 'vocal_result_id'} != expected
+                or not isinstance(params['revision'], str) or any(type(params[k]) is not bool for k in flags)
+                or params['smart_extend'] not in ('auto', 'on', 'off')):
+            raise ValueError('自动对齐参数无效，智能延长接受 auto、on 或 off')
         if type(params['gap_threshold_ms']) is not int or not 0 < params['gap_threshold_ms'] <= 9007199254740991:
             raise ValueError('行内空隙阈值必须为正的安全整数毫秒')
         if not params['merge_short_gaps']:
@@ -63,10 +71,13 @@ class AlignmentRunner:
         if params.get('vocal_result_id'):
             self.validate_vocal(pid, params['vocal_result_id'], asset)
         if not isinstance(params['model_preview'], str): raise ValueError('需要有效模型预览')
-        model = self.models.capture(params['model_preview'], {k:params[k] for k in ('latin_normalize','strip_tone_digits','convert_particles','revision','scope_ids')})
-        projection = project_alignment(snapshot, params['use_hints'], model=model, scope_ids=params['scope_ids'], particle_analyzer=self.particle_analyzer, **{k:params[k] for k in ('latin_normalize','strip_tone_digits','convert_particles')})
+        model = self.models.capture(params['model_preview'], {k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles','smart_extend','revision','scope_ids')})
+        effective = reading_options(params, model)
+        projection = project_alignment(snapshot, params['use_hints'], model=model, scope_ids=params['scope_ids'],
+                                       particle_analyzer=self.particle_analyzer, **effective)
         if params['scope_ids'] is not None: alignment_envelope(snapshot, params['scope_ids'], params.get('scope_envelope_ids'))
         params['_model'] = model
+        params.update(effective, smart_extend_applied=resolve_smart_extend(params['smart_extend'], model))
         if not projection['summary']['line_count']: raise ValueError('没有未跳过的歌词行')
         if not projection['summary']['emitting_count']: raise ValueError('没有可用读音，无法计算')
         reason = alignment_unavailable()
@@ -111,7 +122,7 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     duration_ms = source_duration(db, pid, asset)
     if cancelled(): raise VocalCancelled()
     check_snapshot(params['_model'])
-    projection = build_alignment_projection(snapshot, params['use_hints'], model=params['_model'], scope_ids=params.get('scope_ids'), **{k:params[k] for k in ('latin_normalize','strip_tone_digits','convert_particles')})
+    projection = build_alignment_projection(snapshot, params['use_hints'], model=params['_model'], scope_ids=params.get('scope_ids'), **{k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles')})
     vocal = VocalRunner(db, root, cleanup=False, media_lifetime=media_lifetime)
     acoustics = snapshot['acoustics']; new_acoustics = None
     selected_id = params.get('vocal_result_id') or acoustics['analysisId']
@@ -154,7 +165,8 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     if not prepared.segments: raise ValueError('没有可用人声片段')
     backend = open_backend(params['_model']['path'], device=params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_ALIGNMENT_DEVICE','cpu')))
     try:
-        config = JapaneseConfig(hint_mode='auto' if params['use_hints'] else 'off', **{k:params[k] for k in ('line_blank', 'rest_blank', 'rest_token', 'latin_normalize', 'strip_tone_digits')})
+        config = JapaneseConfig(hint_mode='auto' if params['use_hints'] else 'off', latin_normalize=params['normalize_input'],
+                                **{k:params[k] for k in ('line_blank', 'rest_blank', 'rest_token', 'strip_tone_digits')})
         events = lambda event: emit('stage', event.stage)
         acoustic = compute_acoustics(prepared, backend=backend, include_activity=config.rest_blank or config.rest_token,
                                      cancel=cancelled, event_sink=events)
@@ -178,7 +190,7 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     backend_info.pop('model_path', None)
     backend_info['model_name'] = params['_model']['name']
     from .alignment_postprocessing import object_timings
-    timings = object_timings(result, projection['mapping'], audio, params['smart_extend'], segments=prepared.segments)
+    timings = object_timings(result, projection['mapping'], audio, params['smart_extend_applied'], segments=prepared.segments)
     from .alignment_phonetics import persist_phonetics
     with db.project_read(pid):
         with db.connect() as c:

@@ -102,6 +102,8 @@ def create_job_router(service, project_exists, *, auth_dependency=None, write_de
                 old['kind'] != 'pitch' and (project[0] != revision or body.revision != revision)):
             raise HTTPException(409, '项目版本或源音频已改变，请重新发起任务')
         if old['kind'] == 'alignment':
+            if 'normalize_input' not in params:
+                reject('alignment_input_version_changed', 'input_version_changed', '对齐输入规则已更新，请重新预览并发起任务')
             from .alignment_models import check_snapshot
             try: check_snapshot(params['_model'])
             except ValueError as exc: raise HTTPException(409, str(exc))

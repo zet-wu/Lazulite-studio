@@ -8,6 +8,18 @@ import uuid
 from lazulite.alignment.japanese.backend import describe_model, UnsupportedModel
 from lazulite.alignment.japanese.input import VERSION
 
+CAPABILITIES = ('input_unit', 'supports_tone_digits', 'recommended_smart_extend')
+
+
+def resolve_smart_extend(mode, model):
+    return model['recommended_smart_extend'] if mode == 'auto' else mode == 'on'
+
+
+def reading_options(options, model):
+    enabled = options['normalize_input']
+    return {'normalize_input': enabled, 'convert_particles': enabled and options['convert_particles'],
+            'strip_tone_digits': enabled and model['supports_tone_digits'] and options['strip_tone_digits']}
+
 
 def model_snapshot(path):
     path = Path(path).resolve()
@@ -15,6 +27,7 @@ def model_snapshot(path):
     return {'path': str(path), 'name': path.name, 'type': info['type'], 'input_version': VERSION,
             'vocabulary': info['vocabulary'], 'blank': info['blank'], 'columns': info['columns'],
             'frames': asdict(info['frames']), 'normalize': info['normalize'],
+            'special_tokens': list(info['special_tokens']), **{key: info[key] for key in CAPABILITIES},
             'files': [{'path': str(f.resolve()), 'size': f.stat().st_size, 'mtime_ns': f.stat().st_mtime_ns} for f in info['files']]}
 
 
@@ -68,12 +81,13 @@ class AlignmentModels:
                 children = sorted(root.iterdir(), key=lambda p:p.name)
                 for child in children:
                     if not child.is_dir(): continue
-                    if not any((child/name).exists() for name in ('alignment-model.json','config.json','vocab.json')): continue
+                    if not any((child/name).exists() for name in ('alignment-model.json','config.json','vocab.json','phoneme_vocab.json')): continue
                     try:
                         snapshot = model_snapshot(child)
                         identity = next((key for key,value in previous.items() if value == snapshot), uuid.uuid4().hex)
                         self.models[identity] = snapshot
-                        items.append({'id':identity,'name':child.name,'type':snapshot['type'],'status':'ready'})
+                        items.append({'id':identity,'name':child.name,'type':snapshot['type'],'status':'ready',
+                                      **{key: snapshot[key] for key in CAPABILITIES}})
                     except UnsupportedModel:
                         continue
                     except (OSError, ValueError, KeyError, TypeError) as exc:

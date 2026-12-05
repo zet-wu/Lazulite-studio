@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { ProjectSnapshot } from '../../frontend/src/domain/project-document';
+import type { SmartExtendMode } from '../../frontend/src/domain/alignment';
 import type { components } from '../../frontend/src/adapters/http/generated';
 
 export type StudioIdentity = {
@@ -96,6 +97,9 @@ export type AlignmentCatalogItem = {
   type: string | null;
   status: string;
   reason?: string;
+  input_unit?: 'char' | 'mora_token';
+  supports_tone_digits?: boolean;
+  recommended_smart_extend?: boolean;
 };
 
 export type AlignmentCatalog = {
@@ -115,6 +119,8 @@ export type AlignmentPreviewSummary = {
   emitting_count: number;
   unknown_objects?: string[];
   input_version?: string;
+  input_unit?: 'char' | 'mora_token';
+  smart_extend_applied?: boolean;
   inputs?: Array<{ unit_id: string; object_id: string; problem: string | null; unknown_characters: string[]; [key: string]: unknown }>;
 };
 
@@ -125,7 +131,7 @@ export type AlignmentOptions = {
   scope_ids: string[] | null;
   scope_envelope_ids?: string[] | null;
   convert_particles: boolean;
-  latin_normalize: boolean;
+  normalize_input: boolean;
   strip_tone_digits: boolean;
   model_preview: string;
   use_hints: boolean;
@@ -133,7 +139,7 @@ export type AlignmentOptions = {
   rest_blank: boolean;
   rest_token: boolean;
   clear_unmatched: boolean;
-  smart_extend: boolean;
+  smart_extend: SmartExtendMode;
   merge_short_gaps: boolean;
   gap_threshold_ms: number;
 };
@@ -557,14 +563,15 @@ export class StudioClient {
     projectId: string,
     revision: string,
     model: string,
-    options: Pick<AlignmentOptions, 'convert_particles' | 'latin_normalize' | 'strip_tone_digits'> & {scope_ids?:string[]|null;scope_envelope_ids?:string[]|null;vocal_result_id?:string},
+    options: Pick<AlignmentOptions, 'convert_particles' | 'normalize_input' | 'strip_tone_digits' | 'smart_extend'> & {scope_ids?:string[]|null;scope_envelope_ids?:string[]|null;vocal_result_id?:string},
   ): Promise<AlignmentPreviewSummary> {
     const query = new URLSearchParams({
       revision,
       model,
       convert_particles: String(options.convert_particles),
-      latin_normalize: String(options.latin_normalize),
+      normalize_input: String(options.normalize_input),
       strip_tone_digits: String(options.strip_tone_digits),
+      smart_extend: options.smart_extend,
     });
     if (options.vocal_result_id) query.set('vocal_result_id',options.vocal_result_id);
     for (const id of options.scope_ids ?? []) query.append('scope_ids',id);

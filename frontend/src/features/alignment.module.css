@@ -2,6 +2,7 @@
 .description { color:var(--muted); display:block; margin-top:4px; }
 .directoryRow { display:flex; align-items:center; gap:8px; }
 .directoryActions { display:flex; flex-wrap:wrap; gap:8px; }
+.toneRestriction:focus-visible { outline:2px solid var(--blue); outline-offset:2px; border-radius:4px; }
 .modelError { display:block; margin-top:4px; color:var(--danger); }
 
 .vocalChoice { text-align: start; white-space: normal; }

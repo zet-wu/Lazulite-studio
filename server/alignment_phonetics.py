@@ -156,7 +156,8 @@ def inspect_phonetics(db, job, query):
         response = {'schema_version': 'studio-alignment-phonetics-v1', 'project_id': pid, 'job_id': jid,
                     'detail': 'full' if full else query.detail,
                     'model': {'name': model['name'], 'adapter': adapter,
-                              'is_japanese_specialized': adapter == 'wav2vec2-ctc' and 'nextfire' in model['name'].lower()},
+                              'input_unit': evidence.get('input_unit', 'char'),
+                              'is_japanese_specialized': adapter == 'hubert-mora-ctc' or adapter == 'wav2vec2-ctc' and 'nextfire' in model['name'].lower()},
                     'low_confidence_threshold': query.low_confidence_threshold, 'top1_min_prob': .40, 'lines': output}
         if window is not None:
             response['window'] = window
@@ -179,9 +180,11 @@ def _inspect_window(cache, start, end, query, job):
         candidates = [candidate.model_dump(exclude_none=True) for candidate in query.candidates]
         # Candidates are explicit pronunciations (like saved ruby readings); particle
         # conversion applies to body text in projection, never to explicit readings.
-        row['input_options'] = {key: params[key] for key in ('convert_particles', 'latin_normalize', 'strip_tone_digits')}
+        normalize_input = params['normalize_input'] if 'normalize_input' in params else params['latin_normalize']
+        row['input_options'] = {'convert_particles': params['convert_particles'], 'normalize_input': normalize_input,
+                                'strip_tone_digits': params['strip_tone_digits']}
         row['candidates'] = score_candidates_in_window(cache, lo, hi, candidates,
-            latin_normalize=params['latin_normalize'], strip_tone_digits=params['strip_tone_digits'])
+            latin_normalize=normalize_input, strip_tone_digits=params['strip_tone_digits'])
         for candidate in row['candidates']:
             if 'chars' in candidate:
                 candidate['low_chars'] = _low(candidate['chars'], query.low_confidence_threshold)

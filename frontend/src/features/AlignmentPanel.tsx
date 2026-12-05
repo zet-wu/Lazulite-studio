@@ -22,6 +22,8 @@ import { studioApi } from '../adapters/http/client';
 import { mergeAlignment } from '../domain/alignment';
 import type { ProjectDocument } from '../domain/project-document';
 import { SettingField, SettingToggle } from '../shared/SettingsFields';
+import { Tooltip } from '../shared/Tooltip';
+import { SmartExtendField } from './SmartExtendField';
 import fields from '../shared/settings-fields.module.css';
 import styles from './alignment.module.css';
 import { SettingsDialog } from './editor/SettingsDialog';
@@ -85,6 +87,7 @@ function FullAlignmentPanel({
   const [gapDraft, setGapDraft] = useState('500');
   const [gapError, setGapError] = useMessageText('');
   const gapErrorId = useId();
+  const toneReasonId = useId();
   const [message, setMessage] = useNotice();
   const [connection, setConnection] = useNotice();
   const recent = useRef<Notice | null>(null);
@@ -134,7 +137,11 @@ function FullAlignmentPanel({
   }, [pid]);
 
   const capability = caps.data?.items.find((c) => c.id === 'job.alignment');
-  const activeJob = jobs.data?.items.find((j) => ['vocal', 'alignment'].includes(j.kind) && ACTIVE_STATUSES.has(j.status));
+  const activeJob = jobs.data?.items.find((j) => ['vocal', 'alignment', 'pitch'].includes(j.kind) && ACTIVE_STATUSES.has(j.status));
+  const selectedModel = catalog?.items.find(item => item.id === model && item.status === 'ready');
+  const toneRestriction = selectedModel?.supports_tone_digits === false
+    ? t('alignment.toneDigitsUnsupported')
+    : !options.normalize_input ? t('alignment.toneDigitsNeedConversion') : undefined;
   const active = Boolean(activeJob);
   const runningAlignment = activeJob?.kind === 'alignment' || launching;
   const unavailable = (scope: AlignmentScope | null) => !assetId
@@ -320,7 +327,8 @@ function FullAlignmentPanel({
     pid,
     previewRevision,
     model,
-    options.latin_normalize,
+    options.normalize_input,
+    options.smart_extend,
     options.strip_tone_digits,
     options.convert_particles,
     options.vocal_result_id,
@@ -445,6 +453,18 @@ function FullAlignmentPanel({
     </span>
   );
 
+  const toneToggle = (
+    <SettingToggle
+      label={t('alignment.stripTones')}
+      checked={!toneRestriction && options.strip_tone_digits}
+      disabled={Boolean(toneRestriction)}
+      onChange={(value) => {
+        setSummary(null);
+        setOptions({ ...options, strip_tone_digits: value });
+      }}
+    />
+  );
+
   return (
     <>
       {visible && ui.alignmentHost && createPortal(button, ui.alignmentHost)}
@@ -511,21 +531,21 @@ function FullAlignmentPanel({
           <fieldset className={fields.group}>
             <legend>{t('alignment.preprocessing')}</legend>
             <SettingToggle
-              label={t('alignment.latinNormalize')}
-              checked={options.latin_normalize}
+              label={t('alignment.normalizeInput')}
+              checked={options.normalize_input}
               onChange={(value) => {
                 setSummary(null);
-                setOptions({ ...options, latin_normalize: value });
+                setOptions({ ...options, normalize_input: value });
               }}
             />
-            <SettingToggle
-              label={t('alignment.stripTones')}
-              checked={options.strip_tone_digits}
-              onChange={(value) => {
-                setSummary(null);
-                setOptions({ ...options, strip_tone_digits: value });
-              }}
-            />
+            {toneRestriction ? (
+              <Tooltip as="div" content={toneRestriction} id={toneReasonId}>
+                <div className={styles.toneRestriction} role="group" tabIndex={0}
+                  aria-label={t('alignment.stripTones')} aria-describedby={toneReasonId}>
+                  {toneToggle}
+                </div>
+              </Tooltip>
+            ) : toneToggle}
           </fieldset>
           <fieldset className={fields.group}>
             <legend>{t('alignment.postprocessing')}</legend>
@@ -535,11 +555,13 @@ function FullAlignmentPanel({
               checked={options.clear_unmatched}
               onChange={(value) => setOptions({ ...options, clear_unmatched: value })}
             />
-            <SettingToggle
-              label={t('alignment.smartExtend')}
-              description={t('alignment.smartExtendHelp')}
-              checked={options.smart_extend}
-              onChange={(value) => setOptions({ ...options, smart_extend: value })}
+            <SmartExtendField
+              value={options.smart_extend}
+              recommended={selectedModel?.recommended_smart_extend}
+              onChange={(value) => {
+                setSummary(null);
+                setOptions({ ...options, smart_extend: value });
+              }}
             />
             <SettingToggle
               label={t('alignment.mergeGapsLabel')}

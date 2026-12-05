@@ -38,7 +38,7 @@ def test_independent_run_and_manual_resource_reuse(tmp_path,monkeypatch):
     with db.connect() as c:
         asset=c.execute("SELECT source_asset_id FROM projects WHERE id='p'").fetchone()[0]
     root=tmp_path/'projects'
-    params={'audio_source':'vocals','crop_vocals':True,'scope_ids':None,'revision':revision,'asset_id':asset,'_model':selected,'convert_particles':True,'latin_normalize':True,'strip_tone_digits':False,'smart_extend':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False}
+    params={'audio_source':'vocals','crop_vocals':True,'scope_ids':None,'revision':revision,'asset_id':asset,'_model':selected,'convert_particles':True,'normalize_input':True,'strip_tone_digits':False,'smart_extend_applied':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False}
     request={'database':str(db.path),'root':str(root),'project_id':'p','params':params,
              'asset_path':str(root/'p/source/original'),'job_id':'first'}
     first=run_alignment(request,lambda *args:None,lambda:False)
@@ -59,7 +59,7 @@ def test_independent_run_and_manual_resource_reuse(tmp_path,monkeypatch):
         consumed_segments.append([(s.core_start, s.core_end) for s in segments])
         return original_timings(*args, segments=segments, **kwargs)
     monkeypatch.setattr(alignment_postprocessing, 'object_timings', capture_timings)
-    params['smart_extend'] = True
+    params['smart_extend_applied'] = True
     second=run_alignment({**request,'job_id':'second'},lambda *args:None,lambda:False)
     assert consumed_segments == [[(.5, 1.2)]]
     assert second['acoustics'] is None
@@ -89,7 +89,7 @@ def test_backend_is_released_on_decode_failure(tmp_path,monkeypatch):
     before=AcousticBackend.closes
     with pytest.raises(RuntimeError,match='injected'):
         run_alignment({'database':str(db.path),'root':str(tmp_path/'projects'),'project_id':'p',
-            'params':{'audio_source':'vocals','crop_vocals':True,'scope_ids':None,'revision':revision,'asset_id':asset,'_model':selected,'convert_particles':True,'latin_normalize':True,'strip_tone_digits':False,'smart_extend':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False},
+            'params':{'audio_source':'vocals','crop_vocals':True,'scope_ids':None,'revision':revision,'asset_id':asset,'_model':selected,'convert_particles':True,'normalize_input':True,'strip_tone_digits':False,'smart_extend_applied':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False},
             'asset_path':str(tmp_path/'projects/p/source/original'),'job_id':'failed'},lambda *a:None,lambda:False)
     assert AcousticBackend.closes==before+1
 
@@ -119,7 +119,7 @@ def test_audio_source_crop_and_scope_are_independent(tmp_path,monkeypatch,audio_
         return original(prepared,*args,**kwargs)
     monkeypatch.setattr(run,'compute_acoustics',align)
     with db.connect() as c:asset=c.execute("SELECT source_asset_id FROM projects WHERE id='p'").fetchone()[0]
-    params={'revision':revision,'asset_id':asset,'_model':model_snapshot(tmp_path/'models/model'),'convert_particles':False,'latin_normalize':True,'strip_tone_digits':False,'smart_extend':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'audio_source':audio_source,'crop_vocals':crop,'scope_ids':['a','b'] if local else None,'scope_envelope_ids':['line'] if local=='row' else None}
+    params={'revision':revision,'asset_id':asset,'_model':model_snapshot(tmp_path/'models/model'),'convert_particles':False,'normalize_input':True,'strip_tone_digits':False,'smart_extend_applied':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'audio_source':audio_source,'crop_vocals':crop,'scope_ids':['a','b'] if local else None,'scope_envelope_ids':['line'] if local=='row' else None}
     result=run_alignment({'database':str(db.path),'root':str(tmp_path/'projects'),'project_id':'p','params':params,'asset_path':str(tmp_path/'projects/p/source/original'),'job_id':'matrix'},lambda *args:None,lambda:False)
     assert len(calls)==(0 if audio_source=='original' else 1)
     assert result['selection']==params['scope_ids']

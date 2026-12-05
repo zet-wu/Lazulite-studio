@@ -69,10 +69,10 @@ def test_ruby_precedence_options_and_original_objects():
  assert snapshot==before
  assert any(u['reading']=='love12' and u['model_text']=='love' for u in toned['summary']['inputs'])
  assert any(u['reading']=='bad' and u['model_text']=='bad' for u in normal['summary']['inputs'])
- raw=project_alignment(snapshot,latin_normalize=False)
+ raw=project_alignment(snapshot,normalize_input=False)
  assert raw['summary']['unknown_count']>normal['summary']['unknown_count']
  snapshot['lyrics']['draftTtml']=snapshot['lyrics']['draftTtml'].replace('>bad<','>ñ<')
- failed=project_alignment(snapshot,latin_normalize=False)
+ failed=project_alignment(snapshot,normalize_input=False)
  assert 'r2' in failed['summary']['unknown_objects']
  assert not any(u['reading']=='love' for u in failed['summary']['inputs'])
 
@@ -94,7 +94,7 @@ def test_particles_use_whole_line_codepoints_and_preserve_ruby():
   assert reading.replace(' ','')=='😀わたしわはなえこんにちは'
   assert source==before
   assert result['request']['lines'][0]['text']==text
-  raw=project_alignment(source,convert_particles=True,latin_normalize=False,particle_analyzer=analyzer)
+  raw=project_alignment(source,convert_particles=True,normalize_input=False,particle_analyzer=analyzer)
   assert ''.join(u['reading'] for u in raw['request']['lines'][0]['units']).replace(' ','')==text.replace(' ','')
  source=snapshot(['わたし','は','はな','へ'])
  source['lyrics']['draftTtml']=source['lyrics']['draftTtml'].replace('<span studio:id="w1">は</span>', '<span studio:id="w1" xmlns:tts="http://www.w3.org/ns/ttml#styling" tts:ruby="container"><span tts:ruby="base">は</span><span tts:ruby="textContainer"><span studio:id="r" tts:ruby="text">は</span></span></span>')

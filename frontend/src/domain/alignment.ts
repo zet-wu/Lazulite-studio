@@ -5,6 +5,9 @@ import type { Acoustics, ProjectDocument } from './project-document';
 import { validateSegments } from './project-document';
 import type { TimeMs } from './lyric-document';
 
+export const smartExtendModes = ['auto', 'on', 'off'] as const;
+export type SmartExtendMode = typeof smartExtendModes[number];
+
 type Endpoint = { time: number; source: string } | null;
 export type AlignmentResult = {
   kind: 'alignment';

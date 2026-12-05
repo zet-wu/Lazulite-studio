@@ -114,9 +114,11 @@ class RuntimeSettings:
                         raise ValueError('快捷拆分规则需要原文及可还原原文的拆分片段')
                 if value is not None and key == 'studio:alignment-defaults':
                     defaults = json.loads(value)
-                    flags = {'crop_vocals', 'latin_normalize', 'strip_tone_digits', 'use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched', 'smart_extend', 'merge_short_gaps'}
-                    if not isinstance(defaults, dict) or set(defaults) - (flags | {'gap_threshold_ms', 'audio_source'}) or any(type(v) is not bool for k, v in defaults.items() if k in flags):
+                    flags = {'crop_vocals', 'normalize_input', 'strip_tone_digits', 'use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched', 'merge_short_gaps'}
+                    if not isinstance(defaults, dict) or set(defaults) - (flags | {'gap_threshold_ms', 'audio_source','smart_extend'}) or any(type(v) is not bool for k, v in defaults.items() if k in flags):
                         raise ValueError('对齐默认参数无效')
+                    if defaults.get('smart_extend', 'auto') not in ('auto', 'on', 'off'):
+                        raise ValueError('智能延长默认值无效')
                     if defaults.get('audio_source', 'vocals') not in {'vocals', 'original'}: raise ValueError('对齐音频来源无效')
                     threshold = defaults.get('gap_threshold_ms', 500)
                     if type(threshold) is not int or not 0 < threshold <= 9007199254740991:

@@ -6,7 +6,7 @@ import { timeEnvelope } from '../../../frontend/src/domain/lyric-commands';
 import { beatDeviationMs } from '../../../frontend/src/domain/beat-grid';
 import { id, invalid, requireLine } from './editing';
 import { z } from 'zod';
-import { localAlignmentTargets, mergeAlignment, type AlignmentResult } from '../../../frontend/src/domain/alignment';
+import { localAlignmentTargets, mergeAlignment, smartExtendModes, type AlignmentResult } from '../../../frontend/src/domain/alignment';
 import { assertAmll } from '../../../frontend/src/domain/amll-compatibility';
 import { validateProjectEditing } from '../../../frontend/src/domain/project-editing';
 import { StudioHttpError, type AlignmentOptions } from '../client';
@@ -63,7 +63,7 @@ async function resolveScope(client: import('../client').StudioClient, projectId:
 export function registerAlignmentTools(registry: ToolRegistry): void {
   registry.register({
     name: 'inspect_alignment_phonetics',
-    description: 'Read-only acoustic pronunciation evidence from a succeeded alignment job, applied or unapplied. Compare expected_romaji, decoded_romaji and low_chars in the default summary before visual timing refinement. Use acoustic probabilities as pronunciation evidence and check uncertain lyrics against the recording. Prefer NextFire for Japanese and MMS_FA for non-Japanese. Confirm isolated Japanese s/z, t/d or k/g differences from MMS_FA with NextFire or local candidate scores. Correct confirmed readings via apply_readings or edit_lyrics, save, then rerun alignment.',
+    description: 'Read-only acoustic pronunciation evidence from a succeeded alignment job, applied or unapplied. Compare expected_romaji, decoded_romaji and low_chars before timing refinement. Prefer RomajiASR or NextFire for Japanese and MMS_FA for non-Japanese. RomajiASR uses space-delimited mora tokens, including cl and N. Confirm uncertain evidence against the recording or local candidate scores. Correct confirmed readings via apply_readings or edit_lyrics, save, then rerun alignment.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       project_id: id(), job_id: id(),
@@ -169,6 +169,9 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
           name: item.name,
           type: item.type,
           status: item.status,
+          input_unit: item.input_unit,
+          supports_tone_digits: item.supports_tone_digits,
+          recommended_smart_extend: item.recommended_smart_extend,
           ...(item.reason ? { reason: item.reason } : {}),
         })),
       };
@@ -178,7 +181,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
   registry.register({
     name: 'preview_alignment',
     description:
-      'Preview forced-alignment input for the current saved document revision (or specified revision), returning alignable lines, unknown token warnings, and a model_preview token for start_alignment. Local preview returns envelope_ms and optional discontiguous warnings. A local task uses one continuous [min, max] window; split discontiguous targets into independent tasks, preview/submit/apply each. scope_line_ids/scope_word_ids resolve local reading leaves and parent union envelopes without padding; mutually exclusive with scope_ids. After NextFire use anomaly diagnosis + acoustics, then a different MMS_FA model with smart_extend=true, never same-model local retry.',
+      'Preview forced-alignment input for the current saved document revision (or specified revision), returning alignable lines, unknown token warnings, and a model_preview token for start_alignment. Local preview returns envelope_ms and optional discontiguous warnings. A local task uses one continuous [min, max] window; split discontiguous targets into independent tasks, preview/submit/apply each. scope_line_ids/scope_word_ids resolve local reading leaves and parent union envelopes without padding; mutually exclusive with scope_ids. After NextFire use anomaly diagnosis + acoustics, then a different MMS_FA model with smart_extend=on, never same-model local retry.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       project_id: z.string().min(1).describe('Target project ID.'),
@@ -193,19 +196,21 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       detail: z.enum(['summary', 'issues', 'full']).default('summary'),
       line_ids: z.array(z.string().min(1)).min(1).optional(),
       convert_particles: z.boolean().default(true).describe('Normalize Japanese particles (は→わ / へ→え / を→お).'),
-      latin_normalize: z.boolean().default(true).describe('Normalize Latin characters for phoneme conversion.'),
+      normalize_input: z.boolean().default(true).describe('Convert readings to the model vocabulary. Disable for native characters or space-separated native mora tokens.'),
       strip_tone_digits: z.boolean().default(false).describe('Strip tone digits from pinyin/romanized tokens.'),
+      smart_extend: z.enum(smartExtendModes).default('auto').describe('Use the model recommendation, or explicitly turn end extension on or off.'),
     },
     execute: async (
-      { project_id, model_id, revision, convert_particles, latin_normalize, strip_tone_digits, detail, line_ids, vocal_result_id, ...selection },
+      { project_id, model_id, revision, convert_particles, normalize_input, strip_tone_digits, smart_extend, detail, line_ids, vocal_result_id, ...selection },
       { client },
     ) => {
       const targetRevision = revision ?? (await client.getDocumentEnvelope(project_id)).revision;
       const { options: scope, envelope_ms, warnings } = await resolveScope(client,project_id,targetRevision,selection);
       const summary = await client.previewAlignment(project_id, targetRevision, model_id, {
         convert_particles,
-        latin_normalize,
+        normalize_input,
         strip_tone_digits,
+        smart_extend,
         ...scope,
         ...(vocal_result_id ? {vocal_result_id} : {}),
       });
@@ -230,7 +235,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
   registry.register({
     name: 'start_alignment',
     description:
-      'Submit an asynchronous forced-alignment job on the saved project revision and return job_id immediately (auto-chains vocal separation if missing). Returns retryable busy guidance when the project queue slot is occupied. Use matching preview scope/options/revision. A local task uses one continuous [min, max] audio window; split discontiguous targets into independent tasks, preview/submit/apply each. scope_line_ids/scope_word_ids are local shortcuts; scope_ids is the direct leaf path. Keep vocals/crop enabled and blank/rest heuristics off. Recommend explicit merge_short_gaps=true,gap_threshold_ms=100 for whole-song/local NextFire and MMS_FA jobs (schema defaults unchanged). For Japanese NextFire anomalies switch to MMS_FA+smart_extend=true after acoustic review; never retry locally with the same model.',
+      'Submit an asynchronous forced-alignment job on the saved project revision and return job_id immediately (auto-chains vocal separation if missing). Returns retryable busy guidance when the project queue slot is occupied. Use matching preview scope/options/revision. A local task uses one continuous [min, max] audio window; split discontiguous targets into independent tasks, preview/submit/apply each. scope_line_ids/scope_word_ids are local shortcuts; scope_ids is the direct leaf path. Keep vocals/crop enabled and blank/rest heuristics off. Recommend explicit merge_short_gaps=true,gap_threshold_ms=100 for whole-song/local NextFire and MMS_FA jobs (schema defaults unchanged). For Japanese NextFire anomalies switch to MMS_FA+smart_extend=on after acoustic review; never retry locally with the same model.',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     inputSchema: {
       project_id: z.string().min(1).describe('Target project ID.'),
@@ -251,7 +256,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
         .describe('Alignment model ID used to run preview automatically when model_preview is omitted.'),
       idempotency_key: z.string().min(1).optional().describe('Optional Idempotency-Key for safe retry.'),
       convert_particles: z.boolean().default(true),
-      latin_normalize: z.boolean().default(true),
+      normalize_input: z.boolean().default(true),
       strip_tone_digits: z.boolean().default(false),
       audio_source: z.enum(['vocals','original']).default('vocals').describe('Audio waveform source; original with crop_vocals=false skips separation.'),
       crop_vocals: z.boolean().default(true).describe('Intersect the selected envelope with vocal analysis segments.'),
@@ -262,7 +267,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       rest_blank: z.boolean().default(false),
       rest_token: z.boolean().default(false),
       clear_unmatched: z.boolean().default(false),
-      smart_extend: z.boolean().default(false),
+      smart_extend: z.enum(smartExtendModes).default('auto'),
       merge_short_gaps: z.boolean().default(false),
       gap_threshold_ms: z.number().int().min(1).default(500),
     },
@@ -281,8 +286,9 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
         }
         const summary = await client.previewAlignment(args.project_id, targetRevision, args.model_id, {
           convert_particles: args.convert_particles,
-          latin_normalize: args.latin_normalize,
+          normalize_input: args.normalize_input,
           strip_tone_digits: args.strip_tone_digits,
+          smart_extend: args.smart_extend,
           ...scope,
           ...(args.vocal_result_id ? {vocal_result_id:args.vocal_result_id} : {}),
         });
@@ -321,7 +327,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
         audio_source:args.audio_source, crop_vocals:args.crop_vocals,...scope,
         ...(args.vocal_result_id ? {vocal_result_id:args.vocal_result_id} : {}),
         convert_particles: args.convert_particles,
-        latin_normalize: args.latin_normalize,
+        normalize_input: args.normalize_input,
         strip_tone_digits: args.strip_tone_digits,
         model_preview: modelPreview,
         use_hints: args.use_hints,

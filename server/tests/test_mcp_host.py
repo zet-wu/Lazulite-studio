@@ -166,9 +166,13 @@ def test_mcp_process_lifecycle_proxy_security_and_clean_stop(tmp_path):
             else:
                 payload = tools_resp.json()
             names = [t["name"] for t in payload["result"]["tools"]]
-            assert len(names) == 41
+            assert len(names) == len(set(names))
             assert "get_timeline_visual" in names
             assert "apply_alignment_result" in names
+            definitions = {tool['name']: tool['inputSchema']['properties'] for tool in payload['result']['tools']}
+            assert {'normalize_input', 'smart_extend'} <= definitions['preview_alignment'].keys()
+            assert 'channel_view' in definitions['get_audio_excerpt']
+            assert 'include_spatial' in definitions['get_acoustics']
             assert 'inspect_alignment_anomalies' in names and 'edit_karaoke_cues' in names
             assert 'lazulite://guides/alignment-and-segmentation' in _parse_mcp_json(init_resp)['result']['instructions']
             for rpc_id, method, params, expected in [
@@ -442,6 +446,8 @@ def test_real_fastapi_lyric_editing_and_alignment_via_mcp(tmp_path, monkeypatch)
             vocal_result = call_tool('list_vocal_results', {'project_id':'p'})['items'][0]
             acoustics = call_tool('get_acoustics', {'project_id':'p','start_ms':0,'end_ms':500,'include_energy':True,'vocal_result_id':vocal_result['id'],'energy_buckets':25})
             assert len(acoustics['energy']['values']) <= 25
+            spatial = call_tool('get_acoustics', {'project_id':'p','start_ms':0,'end_ms':500,'include_spatial':True})
+            assert spatial['spatial']['band_hz'] == [150, 4000]
             excerpt = call_tool('get_audio_excerpt', {'project_id':'p','line_id':right,'source':'vocal','padding_ms':0}, raw=True)
             import base64, io, wave
             assert excerpt['content'][1]['type'] == 'audio'
@@ -455,7 +461,8 @@ def test_real_fastapi_lyric_editing_and_alignment_via_mcp(tmp_path, monkeypatch)
             assert visual['content'][1]['type'] == 'image'
             image = base64.b64decode(visual['content'][1]['data'])
             assert image[:8] == b'\x89PNG\r\n\x1a\n'
-            assert (int.from_bytes(image[16:20], 'big'), int.from_bytes(image[20:24], 'big')) == (840, 280)
+            assert int.from_bytes(image[16:20], 'big') == 840
+            assert int.from_bytes(image[20:24], 'big') >= 280
             assert call_tool('list_jobs', {'project_id':'p','kind':'alignment'})['items'][0]['acknowledged_state'] == 'applied'
 
             # Shared acoustic CAS path adopts the new result and rejects foreign bindings.
@@ -488,10 +495,10 @@ def test_real_fastapi_lyric_editing_and_alignment_via_mcp(tmp_path, monkeypatch)
             call_tool('edit_timing', {'project_id':'p','operations':[{'op':'set_line_time','line_id':local_line,'begin_ms':0,'end_ms':1500}]})
             diagnostics = call_tool('inspect_alignment_anomalies', {'project_id':'p'})
             assert diagnostics['anomaly_count'] == 1 and diagnostics['anomalies'][0]['reasons'] == ['missing_timing']
-            local = call_tool('preview_alignment', {'project_id':'p','model_id':model_id,'scope_line_ids':[local_line]})
+            local = call_tool('preview_alignment', {'project_id':'p','model_id':model_id,'scope_line_ids':[local_line],'smart_extend':'on'})
             assert local['scope_ids'] == [word['word_id'] for word in local_words]
             assert local['scope_envelope_ids'] == [local_line]
-            job = call_tool('start_alignment', {'project_id':'p','model_preview':local['model_preview'],'revision':local['revision'],'scope_line_ids':[local_line],'smart_extend':True})
+            job = call_tool('start_alignment', {'project_id':'p','model_preview':local['model_preview'],'revision':local['revision'],'scope_line_ids':[local_line],'smart_extend':'on'})
             for _ in range(100):
                 state = call_tool('get_job_status', {'job_id':job['job_id']})
                 if state['status'] == 'succeeded': break

@@ -14,8 +14,9 @@ async function setup(page:Page){
   expect(params).toEqual(state.params);expect(route.request().headers()['idempotency-key']).toBe(state.key);
   return route.fulfill({status:202,json:{id:'gaps',kind:'alignment',status:'running'}});
  });
- await page.route('**/api/v1/jobs/gaps',route=>route.fulfill({json:{id:'gaps',kind:'alignment',status:state.status}}));
+ await page.route(`**/api/v1/projects/${pid}/jobs`,route=>route.fulfill({json:{schema_version:'studio-job-list-v1',items:state.starts>1?[{id:'gaps',kind:'alignment',status:state.status}]:[]}}));
  await page.route('**/api/v1/jobs/gaps/cancel',route=>{state.status='cancelled';return route.fulfill({json:{id:'gaps',kind:'alignment',status:'cancelled'}});});
+ await page.route('**/api/v1/jobs/gaps/acknowledge',route=>route.fulfill({json:{id:'gaps',kind:'alignment',status:state.status}}));
  await page.route('**/api/v1/jobs/gaps/result',route=>{state.results++;return route.fulfill({json:{kind:'alignment',binding:{project_id:pid,revision:state.params.revision,asset_id:asset},acoustics:null,
   scope:[{object_id:'w1',word_id:'w1',line_id:'a',kind:'word',target_ids:['u1']},{object_id:'space',word_id:'space',line_id:'a',kind:'word',target_ids:[]},{object_id:'w2',word_id:'w2',line_id:'a',kind:'word',target_ids:['u2']}],
   mapping:['w1','w2'].map((id,i)=>({unit_id:`u${i+1}`,object_id:id,word_id:id,line_id:'a',kind:'word'})),

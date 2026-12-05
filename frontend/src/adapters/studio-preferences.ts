@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { preferences, savePreference } from './preferences';
-import { defaultAlignmentOptions } from './http/alignment';
+import { defaultAlignmentOptions, type AlignmentOptions } from './http/alignment';
+import { smartExtendModes } from '../domain/alignment';
 
 type Widen<T> = T extends boolean ? boolean : T extends number ? number : string;
 export function usePreference<T extends string | boolean | number>(key: string, initial: T): [Widen<T>, (value: Widen<T>) => void] {
@@ -14,10 +15,12 @@ function subscribe(listener: () => void) {
   return () => window.removeEventListener('studio-preference-change', listener);
 }
 export const particlesEnabled = () => preferences.getItem('studio:convert-particles') !== 'false';
-export function alignmentDefaults() {
+export function alignmentDefaults(raw = preferences.getItem('studio:alignment-defaults')) {
   const defaults = defaultAlignmentOptions();
-  const stored = preferences.getItem('studio:alignment-defaults');
-  return {...defaults, ...(stored ? JSON.parse(stored) : {}), model_preview: '', scope_ids:null, convert_particles: particlesEnabled()};
+  const stored = Object.fromEntries(Object.entries(raw ? JSON.parse(raw) : {}).filter(([key]) => Object.hasOwn(defaults, key))) as Partial<AlignmentOptions>;
+  const smartExtend = stored.smart_extend && smartExtendModes.includes(stored.smart_extend) ? stored.smart_extend : defaults.smart_extend;
+  return {...defaults, ...stored, normalize_input: typeof stored.normalize_input === 'boolean' ? stored.normalize_input : defaults.normalize_input,
+    smart_extend: smartExtend, model_preview: '', scope_ids:null, scope_envelope_ids:null, convert_particles: particlesEnabled()};
 }
 export function resolveDefaultModel(items: {name:string; type:string|null; status:string; id:string|null}[], raw = preferences.getItem('studio:alignment-model')) {
   if (!raw) return {id: '', missing: false};

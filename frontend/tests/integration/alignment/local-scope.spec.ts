@@ -34,12 +34,14 @@ test('local alignment overrides skipped rows, snapshots source/crop options and 
  const saved=(await(await page.request.get(url)).json()).document.lyrics.draftTtml;expect(saved).toContain('begin="00:06.000"');
  await page.getByRole('button',{name:'撤销',exact:true}).click();await expect.poll(async()=> (await(await page.request.get(url)).json()).document.lyrics.draftTtml).toContain('begin="00:00.500"');
  await page.getByRole('button',{name:'重做',exact:true}).click();await expect.poll(async()=> (await(await page.request.get(url)).json()).document.lyrics.draftTtml).toBe(saved);
- await page.reload();await expect(page.getByRole('textbox',{name:'词 keep',exact:true})).toBeVisible();
+ await page.reload();await page.getByRole('button',{name:'编辑',exact:true}).click();
+ await expect(page.getByRole('textbox',{name:'词 keep',exact:true})).toBeVisible();
 });
 
 test('selected timeline words share local alignment with canvas and timing options follow sync mode',async({page})=>{
  await page.route('**/api/v1/capabilities',route=>route.fulfill({json:{schema_version:'studio-capabilities-v1',items:[{id:'job.alignment',enabled:true,reason:null}]}}));
  await page.goto('/projects/music-packaging/edit');
+ await page.getByRole('button',{name:'编辑',exact:true}).click();
  await page.locator('[data-outline-drag]').first().click();
  const a=page.getByRole('button',{name:'时间轴词 a',exact:true}),b=page.getByRole('button',{name:'时间轴词 b',exact:true});
  await a.click();await b.click({modifiers:['ControlOrMeta']});await a.click({button:'right'});

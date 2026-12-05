@@ -591,7 +591,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "For kind=pitch, params follows PitchInput. Pitch binds to the source asset and vocal result."
+        "description": "For kind=alignment, params follows AlignmentInput. For kind=pitch, params follows PitchInput. Pitch binds to the source asset and vocal result."
       }
     },
     "/jobs/{jobId}": {
@@ -1321,11 +1321,18 @@
             }
           },
           {
-            "name": "latin_normalize",
+            "name": "normalize_input",
             "in": "query",
             "schema": {
               "type": "boolean",
               "default": true
+            }
+          },
+          {
+            "name": "smart_extend",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SmartExtendMode"
             }
           },
           {
@@ -1927,8 +1934,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AlignmentModelCatalog"
                 }
               }
             }
@@ -1955,8 +1961,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AlignmentModelCatalog"
                 }
               }
             }
@@ -4318,7 +4323,9 @@
           "model_preview",
           "input_version",
           "unknown_objects",
-          "inputs"
+          "inputs",
+          "input_unit",
+          "smart_extend_applied"
         ],
         "properties": {
           "line_count": {
@@ -4359,6 +4366,12 @@
               "type": "object",
               "additionalProperties": true
             }
+          },
+          "input_unit": {
+            "$ref": "#/components/schemas/AlignmentInputUnit"
+          },
+          "smart_extend_applied": {
+            "type": "boolean"
           }
         }
       },
@@ -5434,7 +5447,8 @@
             "required": [
               "name",
               "adapter",
-              "is_japanese_specialized"
+              "is_japanese_specialized",
+              "input_unit"
             ],
             "properties": {
               "name": {
@@ -5445,6 +5459,9 @@
               },
               "is_japanese_specialized": {
                 "type": "boolean"
+              },
+              "input_unit": {
+                "$ref": "#/components/schemas/AlignmentInputUnit"
               }
             }
           },
@@ -6047,6 +6064,207 @@
             "maximum": 1
           }
         }
+      },
+      "AlignmentInputUnit": {
+        "type": "string",
+        "enum": [
+          "char",
+          "mora_token"
+        ]
+      },
+      "SmartExtendMode": {
+        "type": "string",
+        "enum": [
+          "auto",
+          "on",
+          "off"
+        ],
+        "default": "auto"
+      },
+      "AlignmentModelItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "wav2vec2-ctc",
+              "torchaudio-mms-fa",
+              "hubert-mora-ctc",
+              null
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "invalid"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "input_unit": {
+            "$ref": "#/components/schemas/AlignmentInputUnit"
+          },
+          "supports_tone_digits": {
+            "type": "boolean"
+          },
+          "recommended_smart_extend": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AlignmentModelCatalog": {
+        "type": "object",
+        "required": [
+          "directory",
+          "source",
+          "editable",
+          "items",
+          "error"
+        ],
+        "properties": {
+          "directory": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "portable",
+              "environment"
+            ]
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlignmentModelItem"
+            }
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AlignmentInput": {
+        "type": "object",
+        "required": [
+          "revision",
+          "model_preview",
+          "use_hints",
+          "line_blank",
+          "rest_blank",
+          "rest_token",
+          "clear_unmatched",
+          "merge_short_gaps",
+          "strip_tone_digits",
+          "convert_particles",
+          "gap_threshold_ms"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string"
+          },
+          "model_preview": {
+            "type": "string"
+          },
+          "use_hints": {
+            "type": "boolean"
+          },
+          "line_blank": {
+            "type": "boolean"
+          },
+          "rest_blank": {
+            "type": "boolean"
+          },
+          "rest_token": {
+            "type": "boolean"
+          },
+          "clear_unmatched": {
+            "type": "boolean"
+          },
+          "merge_short_gaps": {
+            "type": "boolean"
+          },
+          "normalize_input": {
+            "type": "boolean",
+            "default": true
+          },
+          "strip_tone_digits": {
+            "type": "boolean"
+          },
+          "convert_particles": {
+            "type": "boolean"
+          },
+          "smart_extend": {
+            "$ref": "#/components/schemas/SmartExtendMode"
+          },
+          "gap_threshold_ms": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "audio_source": {
+            "type": "string",
+            "enum": [
+              "vocals",
+              "original"
+            ],
+            "default": "vocals"
+          },
+          "crop_vocals": {
+            "type": "boolean",
+            "default": true
+          },
+          "vocal_result_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "scope_envelope_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

@@ -31,7 +31,7 @@ def test_preview_launch_isolation_idempotency_and_audio_mutex(tmp_path,monkeypat
  with client:
   preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':client.get('/api/v1/alignment-models').json()['items'][0]['id']}).json()
   assert preview['unknown_count']==0 and preview['hint_count']==0 and preview['emitting_count']==2
-  headers={'origin':'http://studio','idempotency-key':'launch'};body={'params':{'revision':revision,**input_options(client,revision),'smart_extend':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}}
+  headers={'origin':'http://studio','idempotency-key':'launch'};body={'params':{'revision':revision,**input_options(client,revision),'smart_extend':'auto','use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}}
   first=client.post('/api/v1/projects/p/jobs/alignment',json=body,headers=headers)
   assert first.status_code==202,first.text
   jid=first.json()['id']
@@ -43,14 +43,14 @@ def test_preview_launch_isolation_idempotency_and_audio_mutex(tmp_path,monkeypat
   result=client.get(f'/api/v1/jobs/{jid}/result').json()
   assert result['binding']['revision']==revision and result['engine']['worker_pid']!=os.getpid()
   assert client.get('/api/v1/projects/p/document').json()['revision']==revision
-  assert client.post('/api/v1/projects/p/jobs/alignment',json={'params':{'revision':revision,**input_options(client,revision),'smart_extend':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500,'model_path':'/tmp/evil'}},headers={'origin':'http://studio'}).status_code==422
+  assert client.post('/api/v1/projects/p/jobs/alignment',json={'params':{'revision':revision,**input_options(client,revision),'smart_extend':'auto','use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500,'model_path':'/tmp/evil'}},headers={'origin':'http://studio'}).status_code==422
 
 
 def test_cancellation_does_not_publish(tmp_path,monkeypatch):
  client,db,revision=prepare(tmp_path,monkeypatch)
  with client:
   headers={'origin':'http://studio'}
-  jid=client.post('/api/v1/projects/p/jobs/alignment',json={'params':{'revision':revision,**input_options(client,revision),'smart_extend':False,'use_hints':True,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}},headers=headers).json()['id']
+  jid=client.post('/api/v1/projects/p/jobs/alignment',json={'params':{'revision':revision,**input_options(client,revision),'smart_extend':'auto','use_hints':True,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}},headers=headers).json()['id']
   client.post(f'/api/v1/jobs/{jid}/cancel',headers=headers)
   assert wait(client,jid)['status']=='cancelled'
   assert client.get(f'/api/v1/jobs/{jid}/result').status_code==409
@@ -61,7 +61,7 @@ def test_cancellation_does_not_publish(tmp_path,monkeypatch):
 def test_cost_options_are_snapshotted_and_strict(tmp_path,monkeypatch):
  client,db,revision=prepare(tmp_path,monkeypatch)
  with client:
-  params={'revision':revision,**input_options(client,revision),'smart_extend':True,'use_hints':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500,'line_blank':True,'rest_blank':False,'rest_token':True}
+  params={'revision':revision,**input_options(client,revision),'smart_extend':'auto','use_hints':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500,'line_blank':True,'rest_blank':False,'rest_token':True}
   reply=client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers={'origin':'http://studio'})
   assert reply.status_code==202,reply.text
   jid=reply.json()['id'];assert wait(client,jid)['status']=='succeeded'
@@ -74,7 +74,7 @@ def test_cost_options_are_snapshotted_and_strict(tmp_path,monkeypatch):
 
 def test_gap_policy_validation_and_job_snapshot(tmp_path,monkeypatch):
  client,db,revision=prepare(tmp_path,monkeypatch)
- base={'revision':revision,**input_options(client,revision),'smart_extend':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':True,'gap_threshold_ms':499}
+ base={'revision':revision,**input_options(client,revision),'smart_extend':'auto','use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':True,'gap_threshold_ms':499}
  with client:
   for field,values in [('gap_threshold_ms',[None,True,False,0,-1,1.5,'500',9007199254740992]),('merge_short_gaps',[None,0,1,'true']),('smart_extend',[None,0,1,'true'])]:
    for value in values:
@@ -92,7 +92,7 @@ def test_gap_policy_validation_and_job_snapshot(tmp_path,monkeypatch):
 def input_options(client,revision):
  model=client.get('/api/v1/alignment-models').json()['items'][0]['id']
  preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model}).json()
- return {'model_preview':preview['model_preview'],'convert_particles':True,'latin_normalize':True,'strip_tone_digits':False}
+ return {'model_preview':preview['model_preview'],'convert_particles':True,'normalize_input':True,'strip_tone_digits':False}
 
 
 def test_stale_revision_reports_recovery_and_refreshed_preview_can_launch(tmp_path,monkeypatch):
@@ -101,7 +101,7 @@ def test_stale_revision_reports_recovery_and_refreshed_preview_can_launch(tmp_pa
   options=input_options(client,revision)
   document=client.get('/api/v1/projects/p/document').json()['document']
   current=RevisionStore(db,tmp_path/'projects').create('p',document,revision)['id']
-  params={'revision':revision,**options,'smart_extend':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}
+  params={'revision':revision,**options,'smart_extend':'auto','use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}
   model=client.get('/api/v1/alignment-models').json()['items'][0]['id']
   replies=[client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model}),
            client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers={'origin':'http://studio'})]
@@ -133,7 +133,7 @@ def test_cpu_retry_uses_original_snapshot_after_catalog_switch(tmp_path,monkeypa
  from server.tests.test_alignment_models import model
  client,db,revision=prepare(tmp_path,monkeypatch)
  with client:
-  params={'revision':revision,**input_options(client,revision),'smart_extend':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}
+  params={'revision':revision,**input_options(client,revision),'smart_extend':'auto','use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}
   headers={'origin':'http://studio','idempotency-key':'initial'}
   response=client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers=headers)
   assert response.status_code==202,response.text
@@ -154,7 +154,7 @@ def test_cpu_retry_uses_original_snapshot_after_catalog_switch(tmp_path,monkeypa
   retry=reply.json()['id'];assert wait(client,retry)['status']=='succeeded'
   with db.connect() as c:
    actual=json.loads(c.execute('SELECT request_json FROM jobs WHERE id=?',(retry,)).fetchone()[0])
-  assert actual['_model']==original['_model'] and actual['latin_normalize'] is True
+  assert actual['_model']==original['_model'] and actual['normalize_input'] is True
   (tmp_path/'models/model/model.pt').write_bytes(b'changed')
   assert client.post(f'/api/v1/jobs/{jid}/retry-cpu',json={'revision':revision},headers=headers).status_code==409
   assert client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers=headers).status_code==409
@@ -170,7 +170,7 @@ def test_local_preview_binding_and_original_without_separation(tmp_path,monkeypa
   preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'scope_ids':['a','b']})
   assert preview.status_code==200,preview.text
   assert preview.json()['line_count']==1 and preview.json()['skipped_count']==0
-  params={'revision':revision,'model_preview':preview.json()['model_preview'],'convert_particles':True,'latin_normalize':True,'strip_tone_digits':False,'smart_extend':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500,'audio_source':'original','crop_vocals':False,'scope_ids':['a','b']}
+  params={'revision':revision,'model_preview':preview.json()['model_preview'],'convert_particles':True,'normalize_input':True,'strip_tone_digits':False,'smart_extend':'auto','use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500,'audio_source':'original','crop_vocals':False,'scope_ids':['a','b']}
   headers={'origin':'http://studio'}
   wrong={**params,'scope_ids':['a','missing']}
   assert client.post('/api/v1/projects/p/jobs/alignment',json={'params':wrong},headers=headers).status_code==422
@@ -186,3 +186,21 @@ def test_local_preview_binding_and_original_without_separation(tmp_path,monkeypa
   result=client.get(f'/api/v1/jobs/{jid}/result').json()
   assert result['selection']==['a','b'] and {s['object_id'] for s in result['scope']}=={'a','b'}
   assert client.get('/api/v1/projects/p/document').json()['revision']==revision
+
+
+def test_cpu_retry_requests_a_new_preview_for_previous_alignment_input(tmp_path):
+    import json
+    client, db = setup(tmp_path)
+    with client:
+        revision = client.get('/api/v1/projects/p/document').json()['revision']
+        with db.transaction() as connection:
+            connection.execute(
+                "INSERT INTO jobs (id,project_id,kind,status,request_json,error_json,created_at,updated_at) "
+                "VALUES ('legacy','p','alignment','failed',?,?,'0','0')",
+                (json.dumps({'asset_id':'p','revision':revision,'latin_normalize':True,'smart_extend':False}),
+                 json.dumps({'cpu_retry':True})),
+            )
+        reply = client.post('/api/v1/jobs/legacy/retry-cpu', json={'revision':revision}, headers={'origin':'http://studio'})
+        assert reply.status_code == 409
+        assert reply.json()['code'] == 'alignment_input_version_changed'
+        assert len(client.get('/api/v1/projects/p/jobs').json()['items']) == 1

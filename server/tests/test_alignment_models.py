@@ -21,7 +21,7 @@ def test_catalog_refresh_and_frozen_snapshot(tmp_path, monkeypatch):
     catalog=AlignmentModels();items=catalog.scan()['items']
     assert len(items)==2 and items[0]['status']=='invalid'
     assert str(root) not in items[0]['reason']
-    identity=items[1]['id']; options={'latin_normalize':True,'strip_tone_digits':False}
+    identity=items[1]['id']; options={'normalize_input':True,'strip_tone_digits':False}
     key,snapshot=catalog.preview(identity,options)
     assert catalog.scan(True)['items'][1]['id']==identity
     other=tmp_path/'other';model(other)
@@ -64,3 +64,35 @@ def test_inaccessible_refresh_drops_the_old_list(tmp_path,monkeypatch):
  monkeypatch.setattr(Path,'iterdir',entries)
  result=catalog.scan(True)
  assert result['error']=='PermissionError' and result['items']==[]
+
+
+def test_romajiasr_mora_catalog_and_effective_options(tmp_path, monkeypatch):
+    from server.alignment_models import reading_options, resolve_smart_extend
+    root = tmp_path / 'models'
+    model(root, 'MMS_FA')
+    romaji = root / 'RomajiASR'
+    romaji.mkdir()
+    (romaji / 'config.json').write_text(json.dumps({
+        'architectures': ['SingingHubertForCTC'], 'model_type': 'hubert',
+        'conv_kernel': [10, 3, 3, 3, 3, 2, 2], 'conv_stride': [5, 2, 2, 2, 2, 2, 2],
+        'vocab_size': 161, 'pad_token_id': 0,
+    }))
+    tokens = ['<blank>', '<unk>', 'SOS', 'EOS', 'N', 'cl', 'ka', *[f'token{i}' for i in range(154)]]
+    (romaji / 'phoneme_vocab.json').write_text(json.dumps({token: i for i, token in enumerate(tokens)}))
+    (romaji / 'model.safetensors').write_bytes(b'weights are not loaded by scan')
+    monkeypatch.setenv('STUDIO_ALIGNMENT_MODELS_DIR', str(root))
+    catalog = AlignmentModels()
+    mms, item = catalog.scan()['items']
+    assert mms['input_unit'] == 'char' and mms['supports_tone_digits']
+    assert item['type'] == 'hubert-mora-ctc' and item['input_unit'] == 'mora_token'
+    assert not item['supports_tone_digits'] and item['recommended_smart_extend']
+    options = {'normalize_input': True, 'strip_tone_digits': True, 'convert_particles': True, 'smart_extend': 'auto'}
+    token, snapshot = catalog.preview(item['id'], options)
+    assert snapshot['special_tokens'] == ['<blank>', '<unk>', 'SOS', 'EOS']
+    assert snapshot['vocabulary']['ka'] == 6
+    assert reading_options(options, snapshot) == {'normalize_input': True, 'convert_particles': True, 'strip_tone_digits': False}
+    native = reading_options({**options, 'normalize_input': False}, mms)
+    assert native == {'normalize_input': False, 'convert_particles': False, 'strip_tone_digits': False}
+    assert [resolve_smart_extend(mode, snapshot) for mode in ('auto', 'on', 'off')] == [True, True, False]
+    with pytest.raises(ValueError):
+        catalog.capture(token, {**options, 'smart_extend': 'off'})

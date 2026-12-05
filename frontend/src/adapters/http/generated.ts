@@ -157,7 +157,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description For kind=pitch, params follows PitchInput. Pitch binds to the source asset and vocal result. */
+        /** @description For kind=alignment, params follows AlignmentInput. For kind=pitch, params follows PitchInput. Pitch binds to the source asset and vocal result. */
         post: operations["createTypedJob"];
         delete?: never;
         options?: never;
@@ -421,7 +421,8 @@ export interface paths {
                 query: {
                     revision: string;
                     model: string;
-                    latin_normalize?: boolean;
+                    normalize_input?: boolean;
+                    smart_extend?: components["schemas"]["SmartExtendMode"];
                     strip_tone_digits?: boolean;
                     convert_particles?: boolean;
                     /** @description Selected reading leaf IDs; overrides global skip flags. Repeated query parameter. */
@@ -697,9 +698,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            [key: string]: unknown;
-                        };
+                        "application/json": components["schemas"]["AlignmentModelCatalog"];
                     };
                 };
             };
@@ -743,9 +742,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": {
-                            [key: string]: unknown;
-                        };
+                        "application/json": components["schemas"]["AlignmentModelCatalog"];
                     };
                 };
             };
@@ -1545,6 +1542,8 @@ export interface components {
             inputs: {
                 [key: string]: unknown;
             }[];
+            input_unit: components["schemas"]["AlignmentInputUnit"];
+            smart_extend_applied: boolean;
         };
         AlignmentResult: {
             /** @constant */
@@ -1906,6 +1905,7 @@ export interface components {
                 name: string;
                 adapter: string;
                 is_japanese_specialized: boolean;
+                input_unit: components["schemas"]["AlignmentInputUnit"];
             };
             lines: ({
                 line_id: string;
@@ -2042,6 +2042,59 @@ export interface components {
             side_ratio: number;
             left_right_balance: number;
             coherence: number;
+        };
+        /** @enum {string} */
+        AlignmentInputUnit: "char" | "mora_token";
+        /**
+         * @default auto
+         * @enum {string}
+         */
+        SmartExtendMode: "auto" | "on" | "off";
+        AlignmentModelItem: {
+            id: string | null;
+            name: string;
+            /** @enum {string|null} */
+            type: "wav2vec2-ctc" | "torchaudio-mms-fa" | "hubert-mora-ctc" | null;
+            /** @enum {string} */
+            status: "ready" | "invalid";
+            reason?: string;
+            input_unit?: components["schemas"]["AlignmentInputUnit"];
+            supports_tone_digits?: boolean;
+            recommended_smart_extend?: boolean;
+        };
+        AlignmentModelCatalog: {
+            directory: string;
+            /** @enum {string} */
+            source: "portable" | "environment";
+            editable: boolean;
+            items: components["schemas"]["AlignmentModelItem"][];
+            error: string | null;
+        };
+        AlignmentInput: {
+            revision: string;
+            model_preview: string;
+            use_hints: boolean;
+            line_blank: boolean;
+            rest_blank: boolean;
+            rest_token: boolean;
+            clear_unmatched: boolean;
+            merge_short_gaps: boolean;
+            /** @default true */
+            normalize_input: boolean;
+            strip_tone_digits: boolean;
+            convert_particles: boolean;
+            smart_extend?: components["schemas"]["SmartExtendMode"];
+            gap_threshold_ms: number;
+            /**
+             * @default vocals
+             * @enum {string}
+             */
+            audio_source: "vocals" | "original";
+            /** @default true */
+            crop_vocals: boolean;
+            vocal_result_id?: string | null;
+            scope_ids?: string[] | null;
+            scope_envelope_ids?: string[] | null;
         };
     };
     responses: {
