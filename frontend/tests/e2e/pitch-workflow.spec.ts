@@ -36,7 +36,7 @@ for(const theme of ['light','dark'])test(`pitch navigation and ordered reference
  const grip=settings.getByRole('button',{name:'重排 音符',exact:true});await grip.focus();await page.keyboard.press('ArrowUp');
  expect((await settings.locator('[data-track-id]').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('data-track-id'))))[6]).toBe('pitch');
  await settings.getByRole('switch',{name:'波形',exact:true}).uncheck();
- await page.screenshot({path:`/tmp/phase9-settings-${theme}.png`});
+ await page.screenshot({path:test.info().outputPath(`settings-${theme}.png`)});
  await settings.getByRole('button',{name:'关闭设置',exact:true}).click();
  await preference(page,'studio:timeline-layers',JSON.stringify({wave:false,energy:true,segments:true,pitch:true,spectrum:true,line:true,expanded:true,word:true,ruby:true,romanization:true,gap:true,karaoke:true,staging:true,beat:true}));
  // Saved grid is supplied through the same editor command path as the popover.
@@ -48,12 +48,12 @@ for(const theme of ['light','dark'])test(`pitch navigation and ordered reference
  await expect(plot).toBeVisible();
  const ruler=page.getByLabel('时间标尺',{exact:true});
  expect(await ruler.evaluate(node=>getComputedStyle(node).position)).toBe('sticky');
- await page.screenshot({path:`/tmp/phase9-audio-${theme}.png`});
- await page.getByRole('button',{name:'编辑',exact:true}).click();await page.screenshot({path:`/tmp/phase9-editor-${theme}.png`});
- await page.getByRole('button',{name:'卡拉 OK',exact:true}).click();await page.screenshot({path:`/tmp/phase9-karaoke-${theme}.png`});
+ await page.screenshot({path:test.info().outputPath(`audio-${theme}.png`)});
+ await page.getByRole('button',{name:'编辑',exact:true}).click();await page.screenshot({path:test.info().outputPath(`editor-${theme}.png`)});
+ await page.getByRole('button',{name:'卡拉 OK',exact:true}).click();await page.screenshot({path:test.info().outputPath(`karaoke-${theme}.png`)});
  await page.getByRole('link',{name:'Lazulite Studio',exact:true}).click();
  await expect(page).toHaveURL(/\/projects$/);
- await page.screenshot({path:`/tmp/phase9-projects-${theme}.png`});
+ await page.screenshot({path:test.info().outputPath(`projects-${theme}.png`)});
 });
 
 for(const theme of ['light','dark'])test(`cached pitch folds without seeking and keeps its model binding (${theme})`,async({page})=>{
@@ -67,10 +67,10 @@ for(const theme of ['light','dark'])test(`cached pitch folds without seeking and
  await note.click();expect(await page.locator('audio').evaluate((audio:HTMLAudioElement)=>audio.currentTime)).toBe(before);
  const lane=note.locator('..').locator('..').locator('..');
  expect(await lane.evaluate(node=>node.getBoundingClientRect().height)).toBe(22);
- await page.screenshot({path:`/tmp/phase9-notes-collapsed-${theme}.png`});
+ await page.screenshot({path:test.info().outputPath(`notes-collapsed-${theme}.png`)});
  await preference(page,'studio:timeline-pitch-view','expanded');
  expect(await lane.evaluate(node=>node.getBoundingClientRect().height)).toBe(58);
- await page.screenshot({path:`/tmp/phase9-notes-expanded-${theme}.png`});
+ await page.screenshot({path:test.info().outputPath(`notes-expanded-${theme}.png`)});
  await page.locator('[data-settings-button]').click();const settings=page.getByRole('dialog',{name:'设置',exact:true});
  await settings.getByRole('button',{name:'时间轴',exact:true}).click();
  await settings.getByRole('button',{name:'重排 音符'}).dragTo(settings.locator('[data-track-id="wave"]'));
