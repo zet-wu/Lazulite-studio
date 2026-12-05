@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ApiError } from '../adapters/http/client';
 import { subscribeProjectEvents } from '../adapters/http/events';
 import type { Job } from '../adapters/http/jobs';
-import { pitchApi, type PitchLanguage, type PitchModelId, type PitchNote, type PitchTrack as PitchTrackData } from '../adapters/http/pitch';
+import { pitchApi, type PitchLanguage, type PitchModelId, type PitchNote } from '../adapters/http/pitch';
 import { isBrowserRuntime } from '../adapters/runtime';
 import { errorMessage } from '../domain/messages';
 import { midiToNoteName, pitchRange } from '../domain/pitch';
@@ -13,6 +13,7 @@ import { Select } from '../shared/Select';
 import { TimelineContent } from './TimelineContent';
 import { TimelineIndicatorContext, TimelineIndicators } from './TimelineIndicators';
 import styles from './pitch-track.module.css';
+import type { usePitchTrack } from './usePitchTrack';
 
 type Props = {
   projectId: string;
@@ -22,14 +23,10 @@ type Props = {
   startMs: number;
   endMs: number;
   locked?: boolean;
-  onNotesChange?: (notes: PitchNote[]) => void;
+  track: ReturnType<typeof usePitchTrack>;
 };
 
 const ACTIVE_STATUSES = new Set(['queued', 'running', 'cancel_requested']);
-
-function isNotAvailable(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404 && error.body.code === 'pitch_not_available';
-}
 
 function isSourceConflict(error: unknown): boolean {
   return error instanceof ApiError && error.status === 409 && error.body.code === 'source_conflict';
@@ -50,7 +47,7 @@ export function PitchTrack({
   startMs,
   endMs,
   locked = false,
-  onNotesChange,
+  track: trackQuery,
 }: Props) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -87,28 +84,7 @@ export function PitchTrack({
     retry: false,
   });
 
-  const trackQuery = useQuery<PitchTrackData | null>({
-    queryKey: ['pitch-track', projectId, assetId, vocalResultId],
-    queryFn: async ({ signal }) => {
-      if (!assetId || !vocalResultId) return null;
-      try {
-        return await pitchApi.getTrack(projectId, assetId, vocalResultId, undefined, signal);
-      } catch (cause) {
-        if (isNotAvailable(cause)) return null;
-        throw cause;
-      }
-    },
-    enabled: !isBrowserRuntime && !!assetId && !!vocalResultId,
-    staleTime: 60_000,
-    retry: false,
-  });
-
-  const notes = trackQuery.data?.notes ?? [];
-  useEffect(() => {
-    onNotesChange?.(notes);
-  }, [notes, onNotesChange]);
-
-  useEffect(() => () => onNotesChange?.([]), [onNotesChange]);
+  const notes = trackQuery.notes;
 
   // Poll and listen to SSE while a pitch job is active.
   useEffect(() => {

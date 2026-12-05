@@ -56,12 +56,14 @@ export function BeatGridPopover({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const bpmInputRef = useRef<HTMLInputElement>(null);
   const tapTimes = useRef<number[]>([]);
+  const requestSeq = useRef(0);
   const requestAbort = useRef<AbortController | null>(null);
   const dialogId = useId();
   const bpmId = useId();
   const offsetId = useId();
 
   const abortInFlight = () => {
+    requestSeq.current++;
     requestAbort.current?.abort();
     requestAbort.current = null;
     setEstimating(false);
@@ -132,6 +134,7 @@ export function BeatGridPopover({
     if (!bpmValid) return;
     const next = roundBpm(parsedBpm * factor);
     if (!isValidBpm(next)) return;
+    abortInFlight();
     setBpmDraft(formatBpm(next));
     setError('');
   };
@@ -145,6 +148,7 @@ export function BeatGridPopover({
       const sorted = intervals.slice().sort((left, right) => left - right);
       const raw = roundBpm(60_000 / sorted[Math.floor(sorted.length / 2)]);
       if (isValidBpm(raw)) {
+        abortInFlight();
         setBpmDraft(formatBpm(raw));
         setError('');
       }
@@ -154,6 +158,7 @@ export function BeatGridPopover({
   const handleEstimate = async () => {
     if (!assetId || isBrowserRuntime || estimating || fitting) return;
     abortInFlight();
+    const seq = requestSeq.current;
     const controller = new AbortController();
     requestAbort.current = controller;
     setEstimating(true);
@@ -162,7 +167,7 @@ export function BeatGridPopover({
     const requestedAsset = assetId;
     try {
       const result = await beatGridApi.estimate(projectId, requestedAsset, controller.signal);
-      if (controller.signal.aborted || result.asset_id !== assetId) return;
+      if (seq !== requestSeq.current || controller.signal.aborted || result.asset_id !== assetId) return;
       setEstimate(result);
       if (result.candidates.length === 0) {
         setStatus(t('beatGrid.insufficientSignal'));
@@ -173,17 +178,17 @@ export function BeatGridPopover({
       if (best.grid_offset_ms !== null) setOffsetDraft(String(roundOffsetMs(best.grid_offset_ms)));
       setStatus(t('media.bpmDetected', { bpm: formatBpm(best.bpm) }));
     } catch (cause) {
-      if ((cause as { name?: string })?.name === 'AbortError') return;
+      if (seq !== requestSeq.current || (cause as { name?: string })?.name === 'AbortError') return;
       setStatus('');
       setError(formatMessage(errorMessage(cause)));
     } finally {
-      if (requestAbort.current === controller) requestAbort.current = null;
-      setEstimating(false);
+      if (requestAbort.current === controller) { requestAbort.current = null; setEstimating(false); }
     }
   };
 
   const handleSetPlayhead = () => {
     const ms = roundOffsetMs(getPlayheadMs());
+    abortInFlight();
     setOffsetDraft(String(ms));
     setStatus(t('beatGrid.offsetFromPlayhead', { offset: formatOffsetMs(ms) }));
     setError('');
@@ -196,6 +201,7 @@ export function BeatGridPopover({
       return;
     }
     abortInFlight();
+    const seq = requestSeq.current;
     const controller = new AbortController();
     requestAbort.current = controller;
     setFitting(true);
@@ -203,14 +209,14 @@ export function BeatGridPopover({
     setStatus(t('beatGrid.fitting'));
     try {
       const revision = await onPrepareFit?.();
-      if (controller.signal.aborted) return;
+      if (seq !== requestSeq.current || controller.signal.aborted) return;
       if (!revision) {
         setStatus('');
         setError(t('beatGrid.saveRequired'));
         return;
       }
       const result = await beatGridApi.fit(projectId, revision, roundBpm(parsedBpm), controller.signal);
-      if (controller.signal.aborted) return;
+      if (seq !== requestSeq.current || controller.signal.aborted) return;
       if (!result.phase) {
         setStatus(t('beatGrid.fitInsufficient', { count: result.onset_count }));
         return;
@@ -225,12 +231,11 @@ export function BeatGridPopover({
         }),
       );
     } catch (cause) {
-      if ((cause as { name?: string })?.name === 'AbortError') return;
+      if (seq !== requestSeq.current || (cause as { name?: string })?.name === 'AbortError') return;
       setStatus('');
       setError(formatMessage(errorMessage(cause)));
     } finally {
-      if (requestAbort.current === controller) requestAbort.current = null;
-      setFitting(false);
+      if (requestAbort.current === controller) { requestAbort.current = null; setFitting(false); }
     }
   };
 
@@ -311,6 +316,7 @@ export function BeatGridPopover({
                 disabled={locked}
                 value={bpmDraft}
                 onChange={(event) => {
+                  abortInFlight();
                   setBpmDraft(event.target.value);
                   setError('');
                 }}
@@ -366,6 +372,7 @@ export function BeatGridPopover({
                   disabled={locked}
                   className={styles.candidate}
                   onClick={() => {
+                    abortInFlight();
                     setBpmDraft(formatBpm(candidate.bpm));
                     if (candidate.grid_offset_ms !== null) {
                       setOffsetDraft(String(roundOffsetMs(candidate.grid_offset_ms)));
@@ -394,6 +401,7 @@ export function BeatGridPopover({
                 disabled={locked}
                 value={offsetDraft}
                 onChange={(event) => {
+                  abortInFlight();
                   setOffsetDraft(event.target.value);
                   setError('');
                 }}
@@ -427,6 +435,15 @@ export function BeatGridPopover({
                   type="button"
                   role="radio"
                   aria-checked={subdivision === item}
+                  tabIndex={subdivision === item ? 0 : -1}
+                  onKeyDown={(event) => {
+                    const direction = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 0;
+                    if (!direction) return;
+                    event.preventDefault();
+                    const index = (SUBDIVISIONS.indexOf(item) + direction + SUBDIVISIONS.length) % SUBDIVISIONS.length;
+                    setSubdivision(SUBDIVISIONS[index]);
+                    (event.currentTarget.parentElement!.children[index] as HTMLElement).focus();
+                  }}
                   data-role="secondary"
                   disabled={locked}
                   className={subdivision === item ? styles.segmentActive : ''}

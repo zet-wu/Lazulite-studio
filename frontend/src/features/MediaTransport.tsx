@@ -53,8 +53,9 @@ import { useCanvasMetrics } from './useCanvasMetrics';
 import { SpectrogramCanvas } from './SpectrogramCanvas';
 import { BeatGridPopover } from './BeatGridPopover';
 import { PitchTrack } from './PitchTrack';
+import { usePitchTrack } from './usePitchTrack';
 import { beatLinesInRange, beatSubdivision } from '../domain/beat-grid';
-import { pitchNoteSnapAnchors, type PitchNote } from '../domain/pitch';
+import { pitchNoteSnapAnchors } from '../domain/pitch';
 import { panViewport, waveformRequestWindow, zoomViewport, zoomFollowingViewport } from '../domain/timeline-viewport';
 import { captureLoop, emptyLoop, loopRange as activeLoopRange, setLoopA, setLoopB, type LoopState } from '../domain/timeline-loop';
 
@@ -197,7 +198,6 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const [snap, setSnap] = useState(true);
   const [snapToleranceMs] = useTimelineSnapTolerance();
   const [snapAnchors] = useTimelineSnapAnchors();
-  const [pitchNotes, setPitchNotes] = useState<PitchNote[]>([]);
   const [bottomExpanded, setExpanded] = useState(true);
   const expanded = !!timelineHost || bottomExpanded;
   const [swapWheel] = useTimelineSwapWheel();
@@ -251,11 +251,13 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const projectedDocument = useMemo(() => document ? projectTimeline(document, durationMs) : undefined, [document, durationMs]);
   const documentAnchors = useMemo(() => document ? documentTargets(document).flatMap(target => { const value = targetInterval(document, target); return value ? [value.beginMs, value.endMs].filter((time): time is number => time !== null) : []; }) : [], [document]);
   const segmentAnchors = useMemo(() => acousticSegments?.flatMap(segment => [segment.beginMs, segment.endMs]) ?? [], [acousticSegments]);
+  const pitchVocalId = graphicSelection === 'backing' ? backingId : (vocalId ?? backingId);
+  const pitchVocalLabel = pitchVocalId && pitchVocalId === backingId ? t('media.backing') : pitchVocalId ? t('media.vocals') : undefined;
+  const pitchTrack = usePitchTrack(projectId, asset?.id ?? null, pitchVocalId, visible.pitch);
+  const pitchNotes = pitchTrack.notes;
   const noteAnchors = useMemo(() => visible.pitch ? pitchNoteSnapAnchors(pitchNotes, startMs, endMs, snapAnchors.note) : [], [visible.pitch, pitchNotes, startMs, endMs, snapAnchors.note]);
   const combinedDocumentAnchors = useMemo(() => noteAnchors.length ? [...documentAnchors, ...noteAnchors] : documentAnchors, [documentAnchors, noteAnchors]);
   const combinedSegmentAnchors = useMemo(() => noteAnchors.length ? [...segmentAnchors, ...noteAnchors] : segmentAnchors, [segmentAnchors, noteAnchors]);
-  const pitchVocalId = graphicSelection === 'backing' ? backingId : (vocalId ?? backingId);
-  const pitchVocalLabel = pitchVocalId && pitchVocalId === backingId ? t('media.backing') : pitchVocalId ? t('media.vocals') : undefined;
   const location = sharedSelection?.effective?.kind === 'segments'
     ? (selectedSegments.length ? {beginMs:Math.min(...selectedSegments.map(s=>s.beginMs)),endMs:Math.max(...selectedSegments.map(s=>s.endMs))} : null)
     : projectedDocument && sharedSelection?.effective ? selectionLocation(projectedDocument,sharedSelection.selection,durationMs) : null;
@@ -660,8 +662,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
     const quarterPx = stepMs * division * pxPerMs;
     if (quarterPx < 4) return [];
     const showMinor = stepMs * pxPerMs >= 6;
-    const raw = beatLinesInRange(beatGrid, Math.max(0, drawStartMs), drawEndMs, 600);
-    return showMinor ? raw : raw.filter((line) => line.major);
+    return beatLinesInRange(showMinor ? beatGrid : { ...beatGrid, subdivision: '1/4' }, Math.max(0, drawStartMs), drawEndMs, 600);
   }, [visible.beat, beatGrid, startMs, endMs, drawStartMs, drawEndMs, width]);
   const maxTicks = Math.max(2, Math.floor(width / 82));
   const tickStep = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((value) => span / value <= maxTicks) ?? 600;
@@ -742,7 +743,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
             visible={visible} externalAnchors={combinedSegmentAnchors}
             apply={onTimelineCommand} onLocate={locate} onPan={(nextStartMs) => { setFollow(false); setStart(panViewport({ startMs: 0, spanMs: Math.round(span * 1e3) }, durationMs, nextStartMs).startMs / 1e3); }} onError={setTimelineError} />
         </>}
-        {visible.pitch && <PitchTrack projectId={projectId} assetId={asset?.id ?? null} vocalResultId={pitchVocalId} vocalLabel={pitchVocalLabel} startMs={startMs} endMs={endMs} locked={editingLocked} onNotesChange={setPitchNotes} />}
+        {visible.pitch && <PitchTrack projectId={projectId} assetId={asset?.id ?? null} vocalResultId={pitchVocalId} vocalLabel={pitchVocalLabel} startMs={startMs} endMs={endMs} locked={editingLocked} track={pitchTrack} />}
         {visible.spectrum && asset && audioAvailable && <SpectrogramCanvas pcmRate={graphicVocal ? (graphicResult?.sample_rate ?? 48000) : isBrowserRuntime ? audioSampleRate(projectId) : 48000} vocal={graphicVocal} assetIdentity={`${asset.id}:${asset.asset_hash}:${graphicVocal}`} projectId={projectId} startMs={startMs} endMs={endMs} durationMs={durationMs} />}
       </div>
       </div>

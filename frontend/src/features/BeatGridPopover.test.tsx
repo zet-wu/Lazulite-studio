@@ -130,4 +130,20 @@ describe('BeatGridPopover', () => {
     expect(aborted).toBe(true);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+  it('discards a late fit after editing and supports arrow navigation', async () => {
+    let resolve!: (value: Awaited<ReturnType<typeof beatGridApi.fit>>) => void;
+    const fit = vi.spyOn(beatGridApi, 'fit').mockImplementation(() => new Promise(done => { resolve = done; }));
+    render(<BeatGridPopover projectId="p1" assetId="a1" getPlayheadMs={() => 0} onApply={vi.fn()} onPrepareFit={async () => 'rev'} />);
+    fireEvent.click(screen.getByRole('button', { name: /节拍/ }));
+    fireEvent.click(screen.getByRole('button', { name: '按起唱拟合' }));
+    await waitFor(() => expect(fit).toHaveBeenCalled());
+    fireEvent.change(screen.getByLabelText('相位偏移'), { target: { value: '99' } });
+    resolve({ schema_version: 'studio-beat-fit-v1', asset_id: 'a1', revision: 'rev', bpm: 120, onset_count: 10, phase: { grid_offset_ms: 4, strength: .9 } });
+    await waitFor(() => expect(screen.getByLabelText('相位偏移')).toHaveValue(99));
+    const quarter = screen.getByRole('radio', { name: '1/4' });
+    fireEvent.keyDown(quarter, { key: 'ArrowRight' });
+    expect(screen.getByRole('radio', { name: '1/8' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: '1/8' })).toHaveFocus();
+  });
+
 });

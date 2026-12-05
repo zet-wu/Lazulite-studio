@@ -126,6 +126,7 @@ function ProjectEditor({ projectId, title, initialSnapshot, initialRevision, ass
       void query.invalidateQueries({ queryKey: ['vocal-jobs', projectId] });
       if (['succeeded', 'failed', 'cancelled', 'interrupted'].includes(event.status)) {
         void query.invalidateQueries({ queryKey: ['vocals', projectId] });
+        void query.invalidateQueries({ queryKey: ['pitch-track', projectId] });
       }
     },
     onResync: () => {

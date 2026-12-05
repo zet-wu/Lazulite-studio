@@ -72,7 +72,7 @@ for(const audio of [false,true])test(`native names/ticks and plot gestures retai
  }
  const wave=page.getByRole('slider',{name:'波形进度'});await wave.scrollIntoViewIfNeeded();const box=(await wave.boundingBox())!,to=(await name.boundingBox())!;
  await page.mouse.move(box.x+box.width*.8,box.y+box.height*.5);await page.mouse.down();await page.mouse.move(to.x+to.width/2,to.y+to.height/2,{steps:10});expect(await page.evaluate(()=>getSelection()?.toString())).toBe('');await page.mouse.up();expect(await bounds(page)).not.toEqual(before);expect(await audioElement.evaluate((a:HTMLAudioElement)=>a.currentTime)).toBe(head);
- await page.getByRole('button',{name:/节拍/}).click();
+ await page.getByRole('button',{name:'节拍',exact:true}).click();
  const bpm=page.getByRole('spinbutton',{name:'BPM'});await bpm.fill('135');await expect(bpm).toHaveValue('135');
  await page.getByRole('button',{name:'取消',exact:true}).click();
  await page.getByRole('button',{name:'全曲',exact:true}).click();await item(page,'row-0').focus();expect(await item(page,'row-0').evaluate(node=>{const data=new DataTransfer(),event=new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData:data});node.dispatchEvent(event);return data.getData('application/x-lazulite-lyric');})).not.toBe('');

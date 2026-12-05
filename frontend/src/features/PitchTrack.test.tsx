@@ -3,7 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../adapters/http/client';
 import { pitchApi } from '../adapters/http/pitch';
-import { PitchTrack } from './PitchTrack';
+import { PitchTrack as PitchTrackView } from './PitchTrack';
+import { usePitchTrack } from './usePitchTrack';
+
+function PitchTrack(props: Omit<React.ComponentProps<typeof PitchTrackView>, 'track'>) {
+  const track = usePitchTrack(props.projectId, props.assetId, props.vocalResultId);
+  return <PitchTrackView {...props} track={track} />;
+}
 
 afterEach(() => {
   cleanup();
@@ -78,7 +84,6 @@ describe('PitchTrack', () => {
       notes: [{ onset_ms: 1000, offset_ms: 1500, pitch: 69.25 }],
       presence_ranges: [[100, 150]],
     });
-    const onNotesChange = vi.fn();
 
     renderWithQuery(
       <PitchTrack
@@ -88,13 +93,11 @@ describe('PitchTrack', () => {
         vocalLabel="人声"
         startMs={0}
         endMs={4000}
-        onNotesChange={onNotesChange}
       />,
     );
 
     const noteButton = await screen.findByRole('button', { name: /A4 \+25¢ \(69\.25\) · 1000–1500 ms/ });
     expect(noteButton).toBeInTheDocument();
-    expect(onNotesChange).toHaveBeenCalledWith([{ onset_ms: 1000, offset_ms: 1500, pitch: 69.25 }]);
 
     // Trigger re-analysis, then simulate failure with cpu_retry=true
     vi.spyOn(pitchApi, 'createJob').mockResolvedValue({
