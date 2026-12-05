@@ -86,3 +86,29 @@ for(const theme of ['light','dark'])test(`cached pitch folds without seeking and
  await page.getByRole('button',{name:'编辑',exact:true}).click();await page.getByRole('button',{name:'取消任务',exact:true}).click();
  await expect(page.getByRole('button',{name:'取消任务',exact:true})).toHaveCount(0);
 });
+
+for(const theme of ['light','dark'])test(`reference focus cannot edit a prior lyric selection (${theme})`,async({page})=>{
+ await pitchFixture(page,true);await loadTimeline(page,true);
+ await preference(page,'lazulite-editor-theme',theme);
+ await preference(page,'studio:timeline-layers',JSON.stringify({pitch:true,spectrum:true}));
+ const line=page.locator('[data-assignment-kind="line"] [data-timeline-key]').first();
+ await line.press('Enter');
+ const outline=page.locator('[data-outline-drag]');
+ const before=await outline.allTextContents();
+ const note=page.locator('[aria-label="C4 (60.25) · 1000–2500 ms"]');
+ await note.focus();await expect(page.getByRole('tooltip')).toContainText('60.25');
+ for(const reference of [note,page.getByRole('slider',{name:'波形进度',exact:true})]){
+  await reference.focus();await page.keyboard.press('Delete');await page.keyboard.press('Backspace');
+  const handled=await reference.evaluate(node=>{
+   getSelection()?.removeAllRanges();
+   return ['copy','cut','paste'].map(type=>{
+    const clipboardData=new DataTransfer();clipboardData.setData('text/plain','unexpected paste');
+    return !node.dispatchEvent(new ClipboardEvent(type,{bubbles:true,cancelable:true,clipboardData}));
+   });
+  });
+  expect(handled).toEqual([false,false,false]);
+  expect(await outline.allTextContents()).toEqual(before);
+ }
+ await line.focus();await page.keyboard.press('Delete');await expect(outline).toHaveCount(before.length-1);
+ await page.getByRole('button',{name:'撤销',exact:true}).click();expect(await outline.allTextContents()).toEqual(before);
+});

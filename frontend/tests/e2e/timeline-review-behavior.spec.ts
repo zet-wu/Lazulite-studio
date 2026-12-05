@@ -61,6 +61,11 @@ test('shared keyboard menu clears each child kind, preserving descendants and fi
   if(id==='word-0')await expect(item(page,'ruby-0')).toBeVisible();
   await page.getByRole('button',{name:'撤销',exact:true}).click();await expect(item(page,id)).toBeVisible();
  }
+ await item(page,'roman-unit').press('Shift+F10');await page.getByRole('menuitem',{name:'清空时间',exact:true}).click();
+ const untimed=page.getByRole('button',{name:'未定时音译：在画布补充时间',exact:true});
+ await untimed.click();await untimed.press('Delete');await expect(untimed).toHaveCount(0);await expect(stage(page,'roman-unit')).toHaveCount(0);
+ await page.getByRole('button',{name:'撤销',exact:true}).click();await expect(untimed).toBeVisible();
+ await page.getByRole('button',{name:'撤销',exact:true}).click();await expect(item(page,'roman-unit')).toBeVisible();
  await preference(page,'studio:staging-ignored-characters','歌');await dragIntoStaging(page,'word-0');await expect(stage(page,'word-0')).toHaveCount(0);await expect(item(page,'row-0')).toBeFocused();
 });
 for(const audio of [false,true])test(`native names/ticks and plot gestures retain separate selection and clipboard (${audio})`,async({page})=>{
