@@ -106,3 +106,30 @@ def test_cancellation_during_gpu_failure_does_not_start_cpu(tmp_path):
         assert wait_for(service,job['id'])['status']=='cancelled'
         assert calls==['cuda']
     finally: service.close()
+
+
+@pytest.mark.parametrize('cpu_fails', [False, True])
+def test_alignment_falls_back_once_for_each_gpu_stage(tmp_path, cpu_fails):
+    db=Database(tmp_path/'studio.sqlite3'); seed_project(db, tmp_path)
+    calls=[]
+    class Runner:
+        def run(self, pid, path, request, jid, emit, cancelled):
+            devices={stage:device['actual'] for stage,device in request['devices'].items()}
+            calls.append(devices)
+            for stage in ('vocal','alignment'):
+                if devices[stage] != 'cpu' or stage == 'alignment' and cpu_fails:
+                    raise DeviceFailure(stage,devices[stage])
+            return {'kind':'alignment'}
+        def close(self): pass
+        def clean_unregistered(self,*args): pass
+    devices=RuntimeDevices(manifest={'target':'windows-x64-cuda'},probe_fn=lambda value:{'actual':value,'runtime_ok':True})
+    service=JobService(db,vocal_runner=Runner(),alignment_runner=Runner(),asset_path=lambda pid:'unused',devices=devices)
+    try:
+        with db.connect() as c: revision=c.execute("SELECT current_revision FROM projects WHERE id='p'").fetchone()[0]
+        job=service.create('p','alignment',{'asset_id':'a','revision':revision})
+        result=wait_for(service,job['id'])
+        assert calls == [{'vocal':'cuda','alignment':'cuda'},{'vocal':'cpu','alignment':'cuda'},{'vocal':'cpu','alignment':'cpu'}]
+        assert result['status'] == ('failed' if cpu_fails else 'succeeded')
+        assert all(device['reason_code']=='gpu_fallback' for device in result['request']['devices'].values())
+        if cpu_fails: assert result['error']['stage']=='alignment' and not result['error']['cpu_retry']
+    finally: service.close()

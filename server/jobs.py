@@ -148,7 +148,7 @@ class JobService:
                 for snapshot in request['devices'].values():
                     if not snapshot.get('runtime_ok', True): raise EngineUnavailable(snapshot['reason'])
                 if cancel_event.is_set(): raise VocalCancelled()
-            for attempt in range(2):
+            while True:
                 try:
                     if cancel_event.is_set(): raise VocalCancelled()
                     if kind == "vocal":
@@ -164,7 +164,7 @@ class JobService:
                     break
                 except DeviceFailure as exc:
                     if cancel_event.is_set(): raise VocalCancelled()
-                    if attempt or request['devices'][exc.stage]['actual'] == 'cpu': raise
+                    if request['devices'][exc.stage]['actual'] == 'cpu': raise
                     request['devices'][exc.stage].update(actual='cpu', label='CPU', reason=None, reason_code='gpu_fallback')
                     if exc.stage == 'vocal': request['device'] = 'cpu'
                     with self.db.transaction() as c:
