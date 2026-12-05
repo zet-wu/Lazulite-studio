@@ -18,6 +18,7 @@ export function PitchModels() {
   const selected = ['small','medium','large'].includes(preference) ? `GAME-1.0-${preference}` : preference;
   const directoryId = useId();
   const [catalog, setCatalog] = useState<PitchModelsCatalog | null>(null);
+  const tabStop = selected === 'auto' || catalog?.items.some(item => item.id === selected && item.status === 'ready') ? selected : 'auto';
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -128,7 +129,7 @@ export function PitchModels() {
         event.preventDefault();
         const next=choices[(index+(['ArrowLeft','ArrowUp'].includes(event.key)?-1:1)+choices.length)%choices.length]; next.focus(); next.click();
       }}>
-        {[{id:'auto',name:t('pitch.autoModel'),status:'ready'}, ...(catalog?.items ?? [])].map(item=><button key={item.id} type="button" data-role="secondary" role="radio" aria-checked={selected===item.id} tabIndex={selected===item.id?0:-1} disabled={busy || item.status!=='ready'} className={`${fields.card} ${styles.vocalChoice}`} onClick={()=>select(item.id)}>
+        {[{id:'auto',name:t('pitch.autoModel'),status:'ready'}, ...(catalog?.items ?? [])].map(item=><button key={item.id} type="button" data-role="secondary" role="radio" aria-checked={selected===item.id} tabIndex={tabStop===item.id?0:-1} disabled={busy || item.status!=='ready'} className={`${fields.card} ${styles.vocalChoice}`} onClick={()=>select(item.id)}>
           <strong>{item.name}</strong><small>{t(item.status==='ready'?'alignment.structureReady':'pitch.modelMissing')}</small>
         </button>)}
       </div>

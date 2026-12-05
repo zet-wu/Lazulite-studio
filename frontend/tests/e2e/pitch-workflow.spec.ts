@@ -112,3 +112,15 @@ for(const theme of ['light','dark'])test(`reference focus cannot edit a prior ly
  await line.focus();await page.keyboard.press('Delete');await expect(outline).toHaveCount(before.length-1);
  await page.getByRole('button',{name:'撤销',exact:true}).click();expect(await outline.allTextContents()).toEqual(before);
 });
+
+for(const theme of ['light','dark'])test(`missing pitch preference retains a keyboard entry without rewriting it (${theme})`,async({page})=>{
+ await pitchFixture(page,false);await loadTimeline(page);
+ await preference(page,'lazulite-editor-theme',theme);await preference(page,'studio:pitch-model','medium');
+ await page.locator('[data-settings-button]').click();
+ const settings=page.getByRole('dialog',{name:'设置',exact:true});await settings.getByRole('button',{name:'模型与资源',exact:true}).click();
+ const group=settings.getByRole('radiogroup',{name:'音高与音符模型（GAME）',exact:true});
+ const entry=group.locator('button:enabled[tabindex="0"]');await expect(entry).toHaveCount(1);
+ await entry.focus();await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');await expect(entry).toBeFocused();
+ const selectedBefore=await page.evaluate(async()=>{const path='/src/adapters/preferences.ts';return (await import(path)).preferences.getItem('studio:pitch-model');});expect(selectedBefore).toBe('medium');
+ await page.keyboard.press('ArrowRight');const small=group.getByRole('radio',{name:/GAME-1.0-small/});await expect(small).toBeFocused();await expect(small).toHaveAttribute('aria-checked','true');
+});
