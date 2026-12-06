@@ -488,7 +488,7 @@ export function registerReadingTools(registry: ToolRegistry): void {
   registry.register({
     name: 'analyze_japanese_reading',
     description:
-      'Analyze Japanese lyrics with Sudachi + JmdictFurigana, then use shared desktop kana anchors and word projection. Return only editable kanji ranges with reliable readings, stripping okurigana; ambiguous anchors remain unsuggested. Check pronunciation against the recording.',
+      'Analyze Japanese lyrics with Sudachi + JmdictFurigana, then use shared desktop kana anchors and word projection. Return only editable kanji ranges with reliable readings, stripping okurigana; ambiguous anchors remain unsuggested. ranges contains fresh analysis suggestions independent of saved ruby; words retains current values. Applying over saved ruby requires overwrite_existing=true. Check pronunciation against the recording.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       project_id: z.string().min(1).describe('Target project ID.'),
@@ -514,7 +514,11 @@ export function registerReadingTools(registry: ToolRegistry): void {
         : { ranges: [] };
 
       const byLine = new Map<string, Array<{ base_start: number; base_end: number; base: string; reading: string }>>();
-      const rows = proposeJapaneseRuby(doc.lyrics, selected.map(({ line }) => line.id), analysis.ranges, auto_merge);
+      // Desktop previews preserve existing ruby; analysis projects only the backend suggestions.
+      const analysisLyrics = { ...doc.lyrics, lines: selected.map(({ line }) => ({ ...line,
+        words: line.words.map(word => ({ ...word, rubyUnits: [] })),
+      })) };
+      const rows = proposeJapaneseRuby(analysisLyrics, selected.map(({ line }) => line.id), analysis.ranges, auto_merge);
       for (const row of rows) {
         let offset = 0;
         byLine.set(row.lineId, row.blocks.flatMap(block => {

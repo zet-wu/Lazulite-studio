@@ -61,3 +61,39 @@ it('projects Japanese kana anchors with desktop word boundaries and applies the 
   await registry.call('apply_readings', { project_id: 'p', operations: [{ mode: 'set_line_spans', line_id: 'l', spans: result.lines[0].ranges.map(range => ({ base_start: range.base_start, base_end: range.base_end, readings: [range.reading] })) }] }, f);
   expect(f.doc().lyrics.lines[0].words.map(word => word.text)).toEqual(['伸','ばし','色褪','せ']);
 });
+
+it.each([
+  { text: '伸ばし', existing: null, analyzed: 'のばし', expected: [{ base_start: 0, base_end: 1, base: '伸', reading: 'の' }] },
+  { text: '伸ばし', existing: 'のばし', analyzed: 'のばし', expected: [{ base_start: 0, base_end: 1, base: '伸', reading: 'の' }] },
+  { text: '今日', existing: 'あした', analyzed: 'きょう', expected: [{ base_start: 0, base_end: 2, base: '今日', reading: 'きょう' }] },
+  { text: '今日', existing: 'あした', analyzed: null, expected: [] },
+])('returns analysis suggestions independently of existing ruby: $text / $existing / $analyzed', async ({ text, existing, analyzed, expected }) => {
+  const doc = createProjectDocument(), word = createWord(text, 'w');
+  if (existing) word.rubyUnits = [{ id: 'r', reading: existing, beginMs: 100, endMs: 500 }];
+  doc.lyrics.lines = [{ ...createLine('', 'l'), words: [word] }];
+  const f = projectFixture(doc, () => Response.json({ ranges: analyzed ? [
+    { line_id: 'l', base_start: 0, base_end: Array.from(text).length, base: text, reading: analyzed },
+  ] : [] }));
+  const before = f.doc();
+  const result = await createToolRegistry().call('analyze_japanese_reading', { project_id: 'p' }, f) as {
+    lines: { ranges: unknown[]; words: { ruby: string[] }[] }[];
+  };
+  expect(result.lines[0].ranges).toEqual(expected);
+  expect(result.lines[0].words[0].ruby).toEqual(existing ? [existing] : []);
+  expect(f.doc()).toEqual(before); expect(f.revision()).toBe('r1'); expect(f.writes()).toBe(0);
+});
+
+it('keeps overwrite consent separate from new analysis of an annotated word', async () => {
+  const doc = createProjectDocument();
+  doc.lyrics.lines = [{ ...createLine('', 'l'), words: [{ ...createWord('今日', 'w'),
+    rubyUnits: [{ id: 'old', reading: 'あした', beginMs: 100, endMs: 500 }] }] }];
+  const f = projectFixture(doc, () => Response.json({ ranges: [
+    { line_id: 'l', base_start: 0, base_end: 2, base: '今日', reading: 'きょう' },
+  ] })), registry = createToolRegistry();
+  const analysis = await registry.call('analyze_japanese_reading', { project_id: 'p' }, f) as { lines: { ranges: { reading: string }[] }[] };
+  const operations = [{ mode: 'set_word', line_id: 'l', word_id: 'w', readings: [analysis.lines[0].ranges[0].reading] }];
+  await expect(registry.call('apply_readings', { project_id: 'p', operations }, f)).rejects.toThrow();
+  expect(f.writes()).toBe(0); expect(f.doc().lyrics.lines[0].words[0].rubyUnits[0].reading).toBe('あした');
+  await registry.call('apply_readings', { project_id: 'p', overwrite_existing: true, operations }, f);
+  expect(f.writes()).toBe(1); expect(f.doc().lyrics.lines[0].words[0].rubyUnits.map(unit => unit.reading)).toEqual(['きょう']);
+});
