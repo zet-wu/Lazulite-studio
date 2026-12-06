@@ -212,6 +212,10 @@ function FullAlignmentPanel({
                     ]
                   : []),
                 describeMessage(merged.project === lock.source ? 'alignment.noChanges' : 'alignment.updated'),
+                ...(result.smart_extend?.applied ? [describeMessage(result.smart_extend.source === 'game_chain'
+                  ? 'alignment.extendNotes'
+                  : result.smart_extend.fallback_reason === 'original_audio' ? 'alignment.extendOriginal'
+                    : result.smart_extend.fallback_reason === 'pitch_empty' ? 'alignment.extendEmpty' : 'alignment.extendUnavailable')] : []),
                 ...(merged.mergedGaps ? [describeMessage('alignment.mergedGaps', { count: merged.mergedGaps })] : []),
                 ...(merged.cleared.length ? [describeMessage('alignment.cleared', { count: merged.cleared.length })] : []),
                 ...(merged.retained.length ? [describeMessage('alignment.retained', { count: merged.retained.length })] : []),

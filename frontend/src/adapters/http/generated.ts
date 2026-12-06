@@ -1330,6 +1330,7 @@ export interface components {
             /** @enum {string} */
             model_id?: "GAME-1.0-small" | "GAME-1.0-medium" | "GAME-1.0-large";
             note_count?: number;
+            smart_extend?: components["schemas"]["SmartExtendMetadata"];
         } & {
             [key: string]: unknown;
         };
@@ -2135,6 +2136,15 @@ export interface components {
             backing_vocal_model?: "demucs" | "bs-karaoke";
             backing_stft_mid?: boolean;
             backing_mid_weight?: number;
+        };
+        SmartExtendMetadata: {
+            applied: boolean;
+            /** @enum {unknown} */
+            source: "off" | "game_chain" | "rms_fallback";
+            pitch_job_id: string | null;
+            pitch_model_id: string | null;
+            /** @enum {unknown} */
+            fallback_reason: "original_audio" | "pitch_not_available" | "pitch_empty" | null;
         };
     };
     responses: {

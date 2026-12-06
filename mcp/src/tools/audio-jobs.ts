@@ -9,7 +9,7 @@ import { mutateProjectDocument } from './cas';
 import { z } from 'zod';
 import { parseProject } from '../../../frontend/src/adapters/project-codec';
 import { timeEnvelope } from '../../../frontend/src/domain/lyric-commands';
-import { StudioHttpError, type StudioJob } from '../client';
+import { StudioHttpError, smartExtendSummary, type StudioJob } from '../client';
 import { id, invalid, requireLine, writeSchema, reference, remember } from './editing';
 import { contentPayload, withOperationContext, type ToolRegistry } from './registry';
 const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true };
@@ -302,6 +302,7 @@ export function registerAudioJobTools(registry: ToolRegistry) {
           vocal_result_id:job.request.vocal_result_id??null,
           crop_vocals:job.request.crop_vocals??true,
           smart_extend:job.request.smart_extend_applied ?? job.request.smart_extend === true,
+          ...smartExtendSummary(result.smart_extend),
           clear_unmatched:clearUnmatched,
           merge_short_gaps:mergeShortGaps,
           gap_threshold_ms:mergeShortGaps?gapThresholdMs:null,
@@ -319,7 +320,7 @@ export function registerAudioJobTools(registry: ToolRegistry) {
           merged_gaps:merged.mergedGaps,
         });
       }
-      const comparedConditionKeys=['model','audio_source','vocal_result_id','crop_vocals','smart_extend','clear_unmatched','merge_short_gaps','gap_threshold_ms','use_hints','convert_particles','normalize_input','strip_tone_digits','scope_kind','scope_unit_count','acoustics_updated'] as const;
+      const comparedConditionKeys=['model','audio_source','vocal_result_id','crop_vocals','smart_extend','smart_extend_source','clear_unmatched','merge_short_gaps','gap_threshold_ms','use_hints','convert_particles','normalize_input','strip_tone_digits','scope_kind','scope_unit_count','acoustics_updated'] as const;
       const condition_differences=conditions.length===2
         ? comparedConditionKeys.filter(key=>JSON.stringify(conditions[0][key])!==JSON.stringify(conditions[1][key]))
         : [];

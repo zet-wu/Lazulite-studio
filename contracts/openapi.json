@@ -3582,6 +3582,9 @@
           "note_count": {
             "type": "integer",
             "minimum": 0
+          },
+          "smart_extend": {
+            "$ref": "#/components/schemas/SmartExtendMetadata"
           }
         },
         "additionalProperties": true
@@ -6382,6 +6385,48 @@
           }
         },
         "additionalProperties": false
+      },
+      "SmartExtendMetadata": {
+        "type": "object",
+        "required": [
+          "applied",
+          "source",
+          "pitch_job_id",
+          "pitch_model_id",
+          "fallback_reason"
+        ],
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "source": {
+            "enum": [
+              "off",
+              "game_chain",
+              "rms_fallback"
+            ]
+          },
+          "pitch_job_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pitch_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fallback_reason": {
+            "enum": [
+              "original_audio",
+              "pitch_not_available",
+              "pitch_empty",
+              null
+            ]
+          }
+        }
       }
     }
   }

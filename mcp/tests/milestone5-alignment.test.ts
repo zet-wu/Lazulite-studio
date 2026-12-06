@@ -181,6 +181,7 @@ function createAlignmentServerMock() {
         return Response.json({
           schema_version: 'studio-job-result-v1',
           job_id: activeJob.id,
+          smart_extend: {applied:true,source:'rms_fallback',pitch_job_id:'pitch-empty',pitch_model_id:'GAME-1.0-small',fallback_reason:'pitch_empty'},
           kind: 'alignment',
           binding: {
             project_id: 'p1',
@@ -252,6 +253,17 @@ describe('Milestone 5 alignment tools', () => {
     mock.setJobEngine(null);
     expect(await registry.call('get_job_status', { job_id }, mock)).toMatchObject({ engine: null });
     expect(await registry.call('get_job_status', { job_id, detail: 'full' }, mock)).toMatchObject({ engine: null });
+  });
+
+  it('exposes actual smart extension source and pitch binding on completed jobs', async () => {
+    const mock = createAlignmentServerMock(), registry = createToolRegistry();
+    const { job_id } = await registry.call('start_alignment', { project_id: 'p1', model_id: 'ja-mfa' }, mock) as { job_id: string };
+    mock.markJobSucceeded();
+    expect(await registry.call('get_job_status', { job_id }, mock)).toMatchObject({
+      smart_extend_source:'rms_fallback',pitch_job_id:'pitch-empty',pitch_model_id:'GAME-1.0-small',pitch_fallback_reason:'pitch_empty',
+    });
+    expect(mock.getPutCount()).toBe(0);
+    expect(mock.acknowledgements).toEqual([]);
   });
 
   it('returns stale alignment revision and recovery details through the MCP transport', async () => {

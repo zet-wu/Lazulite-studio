@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { localAlignmentTargets, mergeAlignment, smartExtendModes, type AlignmentResult } from '../../../frontend/src/domain/alignment';
 import { assertAmll } from '../../../frontend/src/domain/amll-compatibility';
 import { validateProjectEditing } from '../../../frontend/src/domain/project-editing';
-import { StudioHttpError, type AlignmentOptions } from '../client';
+import { StudioHttpError, smartExtendSummary, type SmartExtendMetadata, type AlignmentOptions } from '../client';
 import { mutateProjectDocument, type MutationResult } from './cas';
 import type { ToolRegistry } from './registry';
 
@@ -394,7 +394,10 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
     },
     execute: async ({ job_id, detail }, { client }) => {
       const job = await client.getJob(job_id);
+      const result = job.kind === 'alignment' && job.status === 'succeeded' && job.result_available
+        ? await client.getJobResult<{ smart_extend?: SmartExtendMetadata }>(job_id) : null;
       return {
+        ...(result ? smartExtendSummary(result.smart_extend) : {}),
         job_id: job.id,
         project_id: job.project_id,
         kind: job.kind,

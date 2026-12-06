@@ -11996,5 +11996,29 @@
     "parameterNotes": {
       "track": "Track display name"
     }
+  },
+  "alignment.extendNotes": {
+    "context": "Alignment result smart extension source, read-only status",
+    "source": "智能延长：音符分析（无匹配音符时使用能量回退）",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.extendOriginal": {
+    "context": "Alignment result smart extension source, read-only status",
+    "source": "智能延长：能量回退（原曲）",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.extendEmpty": {
+    "context": "Alignment result smart extension source, read-only status",
+    "source": "智能延长：能量回退（音符分析为空）",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.extendUnavailable": {
+    "context": "Alignment result smart extension source, read-only status",
+    "source": "智能延长：能量回退（暂无音符分析）",
+    "params": [],
+    "parameterNotes": {}
   }
 }

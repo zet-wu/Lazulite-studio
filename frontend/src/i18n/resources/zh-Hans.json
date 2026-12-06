@@ -1844,5 +1844,9 @@
   "settings.trackOrderReset": "恢复默认",
   "settings.moveTrackUp": "上移 {{track}}",
   "settings.moveTrackDown": "下移 {{track}}",
-  "settings.reorderTrack": "重排 {{track}}"
+  "settings.reorderTrack": "重排 {{track}}",
+  "alignment.extendNotes": "智能延长：音符分析（无匹配音符时使用能量回退）",
+  "alignment.extendOriginal": "智能延长：能量回退（原曲）",
+  "alignment.extendEmpty": "智能延长：能量回退（音符分析为空）",
+  "alignment.extendUnavailable": "智能延长：能量回退（暂无音符分析）"
 }

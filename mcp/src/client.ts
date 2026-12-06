@@ -4,6 +4,17 @@ import type { ProjectSnapshot } from '../../frontend/src/domain/project-document
 import type { SmartExtendMode } from '../../frontend/src/domain/alignment';
 import type { components } from '../../frontend/src/adapters/http/generated';
 
+export type SmartExtendMetadata = components['schemas']['SmartExtendMetadata'];
+
+export function smartExtendSummary(meta: SmartExtendMetadata | undefined) {
+  return {
+    smart_extend_source: meta?.source ?? null,
+    pitch_job_id: meta?.pitch_job_id ?? null,
+    pitch_model_id: meta?.pitch_model_id ?? null,
+    pitch_fallback_reason: meta?.fallback_reason ?? null,
+  };
+}
+
 export type StudioIdentity = {
   nonce?: string;
   library_id?: string;

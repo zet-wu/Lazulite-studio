@@ -1858,5 +1858,9 @@
   "settings.trackOrderReset": "Restore defaults",
   "settings.moveTrackUp": "Move {{track}} up",
   "settings.moveTrackDown": "Move {{track}} down",
-  "settings.reorderTrack": "Reorder {{track}}"
+  "settings.reorderTrack": "Reorder {{track}}",
+  "alignment.extendNotes": "Smart extension: note analysis (energy fallback for unmatched units)",
+  "alignment.extendOriginal": "Smart extension: energy fallback (original audio)",
+  "alignment.extendEmpty": "Smart extension: energy fallback (empty note analysis)",
+  "alignment.extendUnavailable": "Smart extension: energy fallback (no note analysis available)"
 }

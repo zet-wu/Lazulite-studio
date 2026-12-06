@@ -4,6 +4,7 @@ import { createProjectDocument } from '../../frontend/src/domain/project-documen
 import { createLine, createWord } from '../../frontend/src/domain/lyric-document';
 import { createToolRegistry } from '../src/mcp-server';
 import { excerptPcm, renderTimelineVisual } from '../src/timeline-visual';
+import type { SmartExtendMetadata } from '../src/client';
 import type { McpToolPayload } from '../src/tools/registry';
 import { projectFixture } from './project-fixture';
 
@@ -163,6 +164,7 @@ function alignmentJob(id:string,overrides:{
    },
   },
   result:{
+   smart_extend: undefined as SmartExtendMetadata | undefined,
    kind:'alignment',
    selection,
    binding:{project_id:overrides.projectId??'p',revision,asset_id:overrides.assetId??'asset'},
@@ -245,6 +247,8 @@ it('compares current_saved against 1 or 2 unapplied alignment jobs in memory wit
   gapThresholdMs:100,
   timings:{r1:{begin:1000,end:1260},r2:{begin:1300,end:1820},western:{begin:1820,end:2000}},
  });
+ jobA.result.smart_extend={applied:false,source:'off',pitch_job_id:null,pitch_model_id:null,fallback_reason:null};
+ jobB.result.smart_extend={applied:true,source:'game_chain',pitch_job_id:'pitch-1',pitch_model_id:'GAME-1.0-small',fallback_reason:null};
  const f=fixture(wav(),{jobs:{jobA,jobB}}),registry=createToolRegistry();
  const payload=await registry.call('compare_alignment_results',{project_id:'p',job_ids:['jobA','jobB'],start_ms:1000,end_ms:2000},f) as McpToolPayload;
  expect(payload.content.map(c=>c.type)).toEqual(['text','image']);
@@ -260,7 +264,9 @@ it('compares current_saved against 1 or 2 unapplied alignment jobs in memory wit
   ],
   divergent_unit_indices:[1,2],
  });
- expect(meta.condition_differences).toEqual(expect.arrayContaining(['model','smart_extend','merge_short_gaps','gap_threshold_ms','scope_kind','scope_unit_count']));
+ expect(meta.condition_differences).toEqual(expect.arrayContaining(['model','smart_extend','smart_extend_source','merge_short_gaps','gap_threshold_ms','scope_kind','scope_unit_count']));
+ expect(meta.conditions[0]).toMatchObject({smart_extend_source:'off',pitch_job_id:null,pitch_model_id:null,pitch_fallback_reason:null});
+ expect(meta.conditions[1]).toMatchObject({smart_extend_source:'game_chain',pitch_job_id:'pitch-1',pitch_model_id:'GAME-1.0-small',pitch_fallback_reason:null});
  // jobB has merge_short_gaps=true (threshold 100 ms), so r1.end (1260) merges across the 40 ms gap to r2.begin (1300).
  expect(meta.units[0]).toMatchObject({
   index:1,unit_id:'r1',divergent:true,max_divergence_ms:100,

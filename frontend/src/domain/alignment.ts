@@ -8,9 +8,18 @@ import type { TimeMs } from './lyric-document';
 export const smartExtendModes = ['auto', 'on', 'off'] as const;
 export type SmartExtendMode = typeof smartExtendModes[number];
 
+export type SmartExtendMetadata = {
+  applied: boolean;
+  source: 'off' | 'game_chain' | 'rms_fallback';
+  pitch_job_id: string | null;
+  pitch_model_id: string | null;
+  fallback_reason: 'original_audio' | 'pitch_not_available' | 'pitch_empty' | null;
+};
+
 type Endpoint = { time: number; source: string } | null;
 export type AlignmentResult = {
   kind: 'alignment';
+  smart_extend?: SmartExtendMetadata;
   selection?: string[] | null;
   vocal_result_id?: string | null;
   vocal_segments?: Acoustics['segments'] | null;
