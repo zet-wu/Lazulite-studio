@@ -97,6 +97,8 @@ describe('MCP Server transports', () => {
       'generate_ruby_from_romanization',
       'batch_edit_lyrics',
       'list_vocal_models',
+      'list_pitch_models',
+      'start_pitch_analysis',
       'list_vocal_results',
       'start_vocal_separation',
       'list_jobs',
