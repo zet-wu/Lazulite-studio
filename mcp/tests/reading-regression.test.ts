@@ -41,3 +41,23 @@ it('splits a kana phrase while preserving a partially timed envelope', async () 
   await createToolRegistry().call('apply_readings', { project_id: 'p', overwrite_existing: true, operations: [{ mode: 'split_and_set_word', line_id: 'l', word_id: 'w', parts: ['しゃ','っ','ティ'].map(text => ({ text, readings: [] })) }] }, f);
   expect(f.doc().lyrics.lines[0].words.map(w => [w.text,w.beginMs,w.endMs])).toEqual([['しゃ',100,100],['っ',100,100],['ティ',100,100]]);
 });
+
+it('projects Japanese kana anchors with desktop word boundaries and applies the resulting kanji spans', async () => {
+  const doc = createProjectDocument();
+  doc.lyrics.lines = [{ ...createLine('伸ばし色褪せ', 'l') }, { ...createLine('', 'compound'), words: [createWord('今','w1'),createWord('日','w2')] }];
+  const f = projectFixture(doc, () => Response.json({ ranges: [
+    { line_id: 'l', base_start: 0, base_end: 3, base: '伸ばし', reading: 'のばし' },
+    { line_id: 'l', base_start: 3, base_end: 6, base: '色褪せ', reading: 'いろあせ' },
+    { line_id: 'compound', base_start: 0, base_end: 2, base: '今日', reading: 'きょう' },
+  ] })), registry = createToolRegistry();
+  const result = await registry.call('analyze_japanese_reading', { project_id: 'p' }, f) as { lines: { ranges: { base_start: number; base_end: number; base: string; reading: string }[] }[] };
+  expect(result.lines[0].ranges).toEqual([
+    { base_start: 0, base_end: 1, base: '伸', reading: 'の' },
+    { base_start: 3, base_end: 5, base: '色褪', reading: 'いろあ' },
+  ]);
+  expect(result.lines[1].ranges).toEqual([]); expect(f.writes()).toBe(0);
+  const merged = await registry.call('analyze_japanese_reading', { project_id: 'p', auto_merge: true }, f) as typeof result;
+  expect(merged.lines[1].ranges).toEqual([{ base_start: 0, base_end: 2, base: '今日', reading: 'きょう' }]);
+  await registry.call('apply_readings', { project_id: 'p', operations: [{ mode: 'set_line_spans', line_id: 'l', spans: result.lines[0].ranges.map(range => ({ base_start: range.base_start, base_end: range.base_end, readings: [range.reading] })) }] }, f);
+  expect(f.doc().lyrics.lines[0].words.map(word => word.text)).toEqual(['伸','ばし','色褪','せ']);
+});

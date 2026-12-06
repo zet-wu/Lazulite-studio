@@ -1,3 +1,4 @@
+import { proposeJapaneseRuby } from '../../../frontend/src/domain/japanese-ruby';
 import { z } from 'zod';
 import { parseProject } from '../../../frontend/src/adapters/project-codec';
 import { displayLines, sameAgents, wordAgents } from '../../../frontend/src/domain/amll-compatibility';
@@ -487,7 +488,7 @@ export function registerReadingTools(registry: ToolRegistry): void {
   registry.register({
     name: 'analyze_japanese_reading',
     description:
-      'Analyze Japanese lyric lines with backend Sudachi + JmdictFurigana and return code-point baseline reading ranges alongside existing word segmentation.',
+      'Analyze Japanese lyrics with Sudachi + JmdictFurigana, then use shared desktop kana anchors and word projection. Return only editable kanji ranges with reliable readings, stripping okurigana; ambiguous anchors remain unsuggested. Check pronunciation against the recording.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       project_id: z.string().min(1).describe('Target project ID.'),
@@ -513,15 +514,16 @@ export function registerReadingTools(registry: ToolRegistry): void {
         : { ranges: [] };
 
       const byLine = new Map<string, Array<{ base_start: number; base_end: number; base: string; reading: string }>>();
-      for (const range of analysis.ranges) {
-        const list = byLine.get(range.line_id) ?? [];
-        list.push({
-          base_start: range.base_start,
-          base_end: range.base_end,
-          base: range.base,
-          reading: range.reading,
-        });
-        byLine.set(range.line_id, list);
+      const rows = proposeJapaneseRuby(doc.lyrics, selected.map(({ line }) => line.id), analysis.ranges, auto_merge);
+      for (const row of rows) {
+        let offset = 0;
+        byLine.set(row.lineId, row.blocks.flatMap(block => {
+          const base_start = offset;
+          offset += Array.from(block.text).length;
+          return block.editable && block.reading.trim()
+            ? [{ base_start, base_end: offset, base: block.text, reading: block.reading }]
+            : [];
+        }));
       }
 
       return {
