@@ -159,7 +159,7 @@ function AssetSpectrum({ pcmRate = PROXY_SAMPLE_RATE, vocal, projectId, startMs,
     if (element.height !== pixelHeight) element.height = pixelHeight;
     const context = element.getContext('2d');
     if (!context) return;
-    context.fillStyle = '#071113'; context.fillRect(0, 0, element.width, element.height);
+    context.fillStyle = '#0b132b'; context.fillRect(0, 0, element.width, element.height);
     const x = (time: number) => (time - drawStart) / (drawEnd - drawStart) * element.width;
     const runs: { startMs: number; endMs: number; bitmaps: HTMLCanvasElement[] }[] = [];
     let run: typeof runs[number] | null = null;
@@ -173,7 +173,7 @@ function AssetSpectrum({ pcmRate = PROXY_SAMPLE_RATE, vocal, projectId, startMs,
       if (!tile?.bitmap) {
         run = null;
         const left = Math.round(x(first)), right = Math.round(x(last));
-        context.fillStyle = failed.current.has(first) ? '#4a2229' : '#132a2e';
+        context.fillStyle = failed.current.has(first) ? '#4a2229' : '#182942';
         if (right > left) context.fillRect(left, 0, right - left, element.height);
         continue;
       }

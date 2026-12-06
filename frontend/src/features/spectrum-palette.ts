@@ -1,12 +1,11 @@
-// Fixed display-only Teal ramp (deep teal-black -> teal -> ice cyan -> soft warm-white peak).
+// Fixed display-only ramp shared with MCP timeline visual: deep navy -> cobalt -> teal -> warm yellow -> cream.
 // Keep the acoustic intensity range and tile cache independent of display colors.
 const stops = [
-  [7, 17, 19],
-  [11, 41, 43],
-  [13, 92, 92],
-  [18, 165, 148],
-  [94, 234, 212],
-  [242, 250, 224],
+  [11, 19, 43],
+  [21, 63, 110],
+  [20, 167, 182],
+  [230, 207, 86],
+  [255, 252, 223],
 ];
 export const spectrumPalette = Array.from({ length: 256 }, (_, intensity) => {
   const position = intensity / 255 * (stops.length - 1);

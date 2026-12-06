@@ -32,8 +32,11 @@ export function PitchTrack({ assetId, vocalResultId, vocalLabel, startMs, endMs,
     observer.observe(node);setWidth(node.getBoundingClientRect().width);
     return ()=>observer.disconnect();
   }, []);
-  const visibleNotes = useMemo(() => notes.filter(note => note.offset_ms >= startMs - paddingMs && note.onset_ms <= endMs + paddingMs), [notes, startMs, endMs, paddingMs]);
-  const { minMidi, maxMidi } = useMemo(() => pitchRange(visibleNotes.length ? visibleNotes : notes), [notes, visibleNotes]);
+  const visibleNotes = useMemo(
+    () => notes.flatMap((note, index) => (note.offset_ms >= startMs - paddingMs && note.onset_ms <= endMs + paddingMs ? [{ note, index }] : [])),
+    [notes, startMs, endMs, paddingMs],
+  );
+  const { minMidi, maxMidi } = useMemo(() => pitchRange(visibleNotes.length ? visibleNotes.map(item => item.note) : notes), [notes, visibleNotes]);
   const timeSpan = Math.max(1, endMs - startMs);
   const expanded = view === 'expanded';
   const status = isBrowserRuntime ? t('demo.desktopOnly') : !assetId ? t('pitch.noAudio') : !vocalResultId ? t('pitch.noVocal') : track.error ? formatMessage(errorMessage(track.error)) : track.isLoading ? t('pitch.loadingCache') : track.data ? t('pitch.emptyNotes') : t('pitch.noCache');
@@ -45,7 +48,7 @@ export function PitchTrack({ assetId, vocalResultId, vocalLabel, startMs, endMs,
         <span className={`${styles.rangeLabel} ${styles.rangeBottom}`} aria-hidden="true">{midiToNoteName(Math.round(minMidi))}</span>
         {[25, 50, 75].map(top => <span key={top} className={styles.gridLine} style={{top: `${top}%`}} aria-hidden="true" />)}
       </>}
-      <TimelineContent>{visibleNotes.map((note, index) => {
+      <TimelineContent>{visibleNotes.map(({ note, index }) => {
         const noteWidth=(note.offset_ms-note.onset_ms)/timeSpan*width;
         const narrow=!expanded && noteWidth<16;
         const label = `${midiToNoteName(Math.round(note.pitch))} (${note.pitch.toFixed(2)}) · ${note.onset_ms}–${note.offset_ms} ms`;

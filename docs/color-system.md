@@ -33,7 +33,7 @@ Lazulite Studio 采用基于 **Radix Colors v3**（`@radix-ui/colors`）的两�
 
 ## 4. 恒定深色画布与 Canvas 联动约定
 
-- **声谱图（`SpectrogramCanvas` / `spectrum-palette.ts`）**：声谱强度始终绘制在深色青碧画布上，采用同主题青碧梯度（极深青黑 `#071113` → 深海青 `#0b292b` → 深青碧 `#0d5c5c` → 主青碧 `#12a594` → 冰青 `#5eead4` → 峰值柔暖白 `#f2fae0`）。其内部节拍线使用恒定浅色半透明令牌 `--spectrum-beat-major` / `--spectrum-beat-minor`。
+- **声谱图（`SpectrogramCanvas` / `spectrum-palette.ts`）**：声谱强度始终绘制在深色画布上，与 MCP 视觉工具共用深海蓝 → 钴蓝 → 青碧 → 暖黄 → 柔乳白五阶梯度（`#0b132b → #153f6e → #14a7b6 → #e6cf56 → #fffcdf`）。其内部节拍线使用恒定浅色半透明令牌 `--spectrum-beat-major` / `--spectrum-beat-minor`。
 - **AMLL 预览舞台（`.previewPlayer`）**：作为独立深色歌词预览舞台，明暗主题下均保持深海蓝黑渐变背板与白色歌词，使用恒定令牌 `--preview-stage-start`、`--preview-stage-end` 与 `--preview-stage-ink`。
 - **Canvas 动态读取令牌**：波形等随主题变化的 Canvas 绘制通过 `getComputedStyle` 读取语义令牌（如 `--acoustic-stroke`），并在主题变化时触发重绘。
 - **扩展与维护**：新增界面元素优先复用现有 Layer 2 语义令牌；确需新增语义角色时在 `tokens.css` 中从已导入的 Radix 12 阶派生，保持业务样式表与组件中直接引用语义变量。

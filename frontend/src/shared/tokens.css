@@ -46,6 +46,7 @@
   --ink: var(--slate-12);
   --muted: var(--slate-11);
   --blue: var(--blue-9);
+  --brand-ink: var(--blue-11);
   --interactive-ink: var(--blue-12);
   --blue-hover: var(--blue-10);
   --blue-soft: var(--blue-3);
