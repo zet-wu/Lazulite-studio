@@ -83,7 +83,7 @@ class JobService:
             active = c.execute("SELECT id,kind FROM jobs WHERE project_id=? AND status IN ('queued','running','cancel_requested')", (project_id,)).fetchone()
             if queue_after is not None:
                 parent = c.execute('SELECT project_id,kind FROM jobs WHERE id=?', (queue_after,)).fetchone()
-                if kind != 'pitch' or not parent or parent['project_id'] != project_id or parent['kind'] not in {'vocal', 'pitch'}:
+                if kind != 'pitch' or not parent or parent['project_id'] != project_id or parent['kind'] not in {'vocal', 'pitch', 'alignment'}:
                     raise ValueError('音符续接任务绑定无效')
                 request['parent_job_id'] = queue_after
                 active = None
@@ -200,6 +200,15 @@ class JobService:
                         self.create_pitch_batch(record[1], requests, queue_after=jid)
                     except Exception:
                         logger.exception('音符续接入队失败：%s', jid)
+                if (final_status == 'succeeded' and kind == 'alignment' and result.get('acoustics')
+                        and result.get('vocal_result_id') and self.pitch_runner is not None):
+                    try:
+                        requests = self.pitch_runner.automatic_requests(
+                            record[1], request['asset_id'], {'analysis_id': result['vocal_result_id']})
+                        if requests:
+                            self.create_pitch_batch(record[1], requests, queue_after=jid)
+                    except Exception:
+                        logger.exception('对齐后音符续接入队失败：%s', jid)
             if final_status == "cancelled":
                 return
         except DeviceFailure as exc:

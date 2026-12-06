@@ -70,7 +70,7 @@ def test_pitch_job_binding_cache_cancel_replace_and_delete(tmp_path, catalog, mo
         return {'notes': [{'onset_ms': 120, 'offset_ms': 500, 'pitch': 63.125},
                           {'onset_ms': 600, 'offset_ms': 900, 'pitch': 65.5}]}
 
-    client, _ = setup(tmp_path)
+    client, db = setup(tmp_path)
     with client:
         vocal_id = ready_vocal(client)
         monkeypatch.setattr('server.pitch.WorkerProcess.run', calculate)
@@ -94,6 +94,18 @@ def test_pitch_job_binding_cache_cancel_replace_and_delete(tmp_path, catalog, mo
         assert track['notes'] == [{'onset_ms': 120, 'offset_ms': 500, 'pitch': 63.125}]
         assert track['presence_ranges'] == [[22, 45]]
         assert client.get(base + '/pitch', params={**lookup, 'start_ms': 100}).status_code == 422
+
+        import json
+        from server.pitch import load_cached_pitch
+        path = tmp_path / 'projects' / 'p' / 'pitch' / (jid + '.json')
+        cached = path.read_text()
+        # Corrupt, mismatched and invalid notes caches are optional reads, never 500s.
+        for value in ('{broken', '[]', json.dumps({**json.loads(cached), 'notes':None}),
+                      json.dumps({**json.loads(cached), 'binding':{**json.loads(cached)['binding'], 'asset_id':'foreign'}})):
+            path.write_text(value)
+            assert client.get(base + '/pitch', params=lookup).status_code == 404
+        path.write_text(cached)
+        assert load_cached_pitch(db, 'p', 'p', 'foreign') is None
 
         block.set()
         second = client.post(base + '/jobs/pitch', json={'params': args}, headers=HEADERS).json()['id']
@@ -224,3 +236,60 @@ def test_uploaded_vocal_continues_pitch_only_with_ready_model(tmp_path,catalog,m
             assert wait(client,pitch[0]['id'])['status']=='succeeded'
             assert pitch[0]['request']['parent_job_id']==jid
             assert pitch[0]['request']['vocal_result_id']==client.get('/api/v1/jobs/'+jid+'/result').json()['analysis_id']
+
+
+@pytest.mark.parametrize('model_ready,enqueue_error', [(True,False),(False,False),(True,True)])
+def test_inline_alignment_separation_continues_pitch_once(tmp_path,catalog,monkeypatch,model_ready,enqueue_error):
+    from lazulite.audio import separation
+    from lazulite.alignment.japanese import backend
+    from server.tests.test_alignment import prepare
+    from server.tests.test_alignment_compute import AcousticBackend
+    from server.tests.test_vocals import Separator
+    from server.alignment import AlignmentRunner, run_alignment
+    from server.revisions import RevisionStore
+    if not model_ready: catalog.unlink()
+    client, db, revision = prepare(tmp_path,monkeypatch)
+    monkeypatch.setattr(separation,'DemucsSeparator',lambda config:Separator())
+    monkeypatch.setattr(backend,'open_backend',lambda path,device:AcousticBackend(None))
+    monkeypatch.setattr(AlignmentRunner,'run',lambda self,pid,asset_path,params,jid,emit,cancelled:
+        run_alignment({'database':str(db.path),'root':str(tmp_path/'projects'),'project_id':pid,
+                       'asset_path':str(asset_path),'params':params,'job_id':jid},emit,cancelled))
+    calls=[]
+    monkeypatch.setattr('server.pitch.WorkerProcess.run',lambda self,request,*args: calls.append(request['vocal_result_id']) or {'notes':[]})
+    if enqueue_error:
+        def unavailable(*args): raise RuntimeError('injected enqueue failure')
+        monkeypatch.setattr('server.pitch.PitchRunner.automatic_requests',unavailable)
+    with client:
+        def align(revision):
+            model=client.get('/api/v1/alignment-models').json()['items'][0]['id']
+            preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'smart_extend':'on'}).json()
+            params={'revision':revision,'model_preview':preview['model_preview'],'convert_particles':True,
+                    'normalize_input':True,'strip_tone_digits':False,'smart_extend':'on',
+                    'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,
+                    'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}
+            reply=client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers=HEADERS)
+            assert reply.status_code==202,reply.text
+            jid=reply.json()['id'];assert wait(client,jid)['status']=='succeeded'
+            return jid,client.get('/api/v1/jobs/'+jid+'/result').json()
+        jid,result=align(revision)
+        assert result['acoustics'] and result['vocal_result_id']
+        assert result['smart_extend']['fallback_reason']=='pitch_not_available'
+        # JobService.close waits for automatic continuations too; poll while it runs.
+        deadline=time.monotonic()+3
+        while True:
+            jobs=client.get('/api/v1/projects/p/jobs').json()['items']
+            children=[job for job in jobs if job['kind']=='pitch']
+            if children or not model_ready or enqueue_error or time.monotonic()>=deadline: break
+            time.sleep(.01)
+        assert len(children)==int(model_ready and not enqueue_error)
+        if children:
+            assert wait(client,children[0]['id'])['status']=='succeeded'
+            assert children[0]['request']['parent_job_id']==jid
+            assert calls==[result['vocal_result_id']]
+        # Adopt the separated resource and re-align: no duplicate continuation.
+        snapshot,_=AlignmentRunner(db,tmp_path/'projects').snapshot('p',revision)
+        snapshot['acoustics']=result['acoustics']
+        revision=RevisionStore(db,tmp_path/'projects').create('p',snapshot,revision)['id']
+        _,second=align(revision)
+        assert second['acoustics'] is None
+        assert len([job for job in client.get('/api/v1/projects/p/jobs').json()['items'] if job['kind']=='pitch'])==len(children)
