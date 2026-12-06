@@ -1,5 +1,6 @@
 """Object envelopes and optional end extension on the complete vocal waveform."""
 from bisect import bisect_left
+from math import inf, nextafter
 import numpy as np
 
 
@@ -39,7 +40,8 @@ def build_note_chains(notes, gap_s=0.04):
 
 
 def _active_chain_end(chains, start, end, limit, tol_s=0.10):
-    max_start = min(limit, end + tol_s)
+    # Include the closed tolerance edge when addition rounds one float step down.
+    max_start = min(limit, nextafter(end + tol_s, inf))
     active_end = None
     for chain_start, chain_end in chains:
         if chain_start > max_start or chain_start >= limit:

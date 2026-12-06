@@ -99,3 +99,15 @@ def test_track_fallback_matches_rms_and_disabled_ignores_notes(notes):
     pairs = [(.1,.3),(2,2.1)]
     assert run(pairs,wave,notes=notes) == run(pairs,wave)
     assert run(pairs,wave,smart_extend=False,notes=[{'onset_ms':100,'offset_ms':900}]) == run(pairs,wave,smart_extend=False)
+
+
+@pytest.mark.parametrize('end,onset', [(.3,400),(.7,800),(4.6,4700)])
+def test_closed_forward_tolerance_handles_float_rounding_without_crossing_next_start(end,onset):
+    from server.alignment_postprocessing import _active_chain_end
+    tail = (onset + 300) / 1000
+    notes = [{'onset_ms':onset,'offset_ms':onset + 300}]
+    wave = np.ones(6000)*.1
+    assert run([(end - .02,end)],wave,notes=notes)['0']['end']['time'] == tail
+    # A real 1 us excess stays outside the tolerance; only float rounding is allowed.
+    assert run([(end - .02,end - .000001)],wave,notes=notes)['0']['end']['time'] == 6
+    assert _active_chain_end([(onset/1000,tail)],end - .02,end,onset/1000) is None
