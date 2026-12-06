@@ -181,12 +181,12 @@ export function registerReadTools(registry: ToolRegistry): void {
   registry.register({
     name: 'get_lyrics',
     description:
-      'Read paginated compact lyric lines in display order (line_id, text, words with ruby units, timestamps, agent refs, translations/romanizations, and editing flags).',
+      'Read lyric lines in display order. JSON defaults to pages of 50 lines. TTML exports the whole song when start_line, limit and line_ids are omitted; explicit selectors export a partial view with counts and parent context.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       project_id: z.string().min(1).describe('Target project ID.'),
-      start_line: z.number().int().min(1).default(1).describe('1-based starting display line number.'),
-      limit: z.number().int().min(1).max(200).default(50).describe('Maximum number of lines to return (1-200).'),
+      start_line: z.number().int().min(1).optional().describe('1-based starting display line number; defaults to 1.'),
+      limit: z.number().int().min(1).max(200).optional().describe('Maximum page size (1-200); JSON or explicit TTML pagination defaults to 50. Omit all selectors for full TTML.'),
       line_ids: z.array(z.string().min(1)).min(1).optional(),
       detail: z.enum(['summary', 'compact', 'full']).default('full'),
       format: z.enum(['json', 'editable_ttml', 'exchange_ttml']).default('json'),
@@ -199,9 +199,11 @@ export function registerReadTools(registry: ToolRegistry): void {
       const envelope = await client.getDocumentEnvelope(project_id);
       const doc = parseProject(envelope.document);
       const ordered = displayLines(doc.lyrics, doc.lineOrder);
-      const offset = start_line - 1;
+      const offset = (start_line ?? 1) - 1;
+      const fullExport = format !== 'json' && start_line === undefined && limit === undefined && line_ids === undefined;
+      const pageLimit = limit ?? 50;
       if (line_ids?.some(id => !ordered.some(line => line.id === id))) throw new StudioHttpError(422, { code: 'line_not_found', message: 'A requested line ID does not exist.', retryable: false });
-      const slice = line_ids ? ordered.filter(line => line_ids.includes(line.id)) : ordered.slice(offset, offset + limit);
+      const slice = line_ids ? ordered.filter(line => line_ids.includes(line.id)) : fullExport ? ordered : ordered.slice(offset, offset + pageLimit);
       if (format !== 'json') {
         const selected = new Set(slice.map(line => line.id));
         const context = slice.flatMap(line => line.backgroundOf && !selected.has(line.backgroundOf) ? [line.backgroundOf] : []);
@@ -222,8 +224,8 @@ export function registerReadTools(registry: ToolRegistry): void {
           romanizationTracks: include_sublyrics ? doc.lyrics.romanizationTracks.map(track => ({ ...track, contents: track.contents.filter(content => included.has(content.lineId)) })).filter(track => track.contents.length) : [],
         };
         const partial = selected.size !== ordered.length || !include_sublyrics;
-        return contentPayload([{ type: 'text', text: JSON.stringify({ project_id, revision: envelope.revision, profile: format, partial,
-          roundtrip_safe: false, range: { ...(!line_ids ? { start_line } : {}), line_ids: slice.map(line => line.id) }, context_only_line_ids: [...new Set(context)],
+        return contentPayload([{ type: 'text', text: JSON.stringify({ project_id, revision: envelope.revision, profile: format, partial, total_lines: ordered.length, returned_lines: lines.length,
+          roundtrip_safe: false, range: { ...(!line_ids ? { start_line: start_line ?? 1 } : {}), line_ids: slice.map(line => line.id) }, context_only_line_ids: [...new Set(context)],
           omitted_fields: ['karaoke', 'acoustics', 'amll', 'lineOrder', ...(!include_sublyrics ? ['sublyrics'] : [])],
           sidecar: { editing }, warning: 'This is a lyric view; do not import a sliced or filtered view with replace_all.' }) },
           { type: 'text', text: serializeLyricTtml(lyrics, { draft: format === 'editable_ttml', editing }) }]);
@@ -321,7 +323,7 @@ export function registerReadTools(registry: ToolRegistry): void {
         project_id,
         revision: envelope.revision,
         total_lines: ordered.length,
-        start_line,
+        start_line: start_line ?? 1,
         returned_lines: lines.length,
         has_more: !line_ids && offset + lines.length < ordered.length,
         lines,
