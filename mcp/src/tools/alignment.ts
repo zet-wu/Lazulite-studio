@@ -304,7 +304,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
 
       const activeCheck = await client.listJobs(args.project_id, 10);
       const blocking = activeCheck.items.find(
-        (job) => ['vocal', 'alignment'].includes(job.kind) && ACTIVE_JOB_STATUSES.has(job.status),
+        (job) => ['vocal', 'alignment', 'pitch'].includes(job.kind) && ACTIVE_JOB_STATUSES.has(job.status),
       );
       if (blocking) {
         throw toolError(
@@ -360,7 +360,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
         if (err instanceof StudioHttpError && err.status === 409) {
           const jobs = await client.listJobs(args.project_id, 10);
           const busyJob = jobs.items.find(
-            (job) => ['vocal', 'alignment'].includes(job.kind) && ACTIVE_JOB_STATUSES.has(job.status),
+            (job) => ['vocal', 'alignment', 'pitch'].includes(job.kind) && ACTIVE_JOB_STATUSES.has(job.status),
           );
           if (busyJob) {
             throw toolError(

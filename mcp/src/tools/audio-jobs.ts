@@ -97,6 +97,25 @@ export function registerAudioJobTools(registry: ToolRegistry) {
   registry.register({ name: 'list_vocal_models', description: 'List installed vocal separation models, availability, selected model and usable devices from the desktop backend catalog. Use the returned ID as start_vocal_separation.model_id.', annotations: read,
     inputSchema: { refresh: z.boolean().default(false) }, execute: async ({ refresh }, { client }) => client.json(`/vocal-models?refresh=${refresh}`),
   });
+  registry.register({ name: 'list_pitch_models', description: 'List installed GAME note-analysis models, readiness, supported languages and compute device. Use a ready model ID with start_pitch_analysis.', annotations: read,
+    inputSchema: { refresh: z.boolean().default(false) }, execute: async ({ refresh }, { client }) => client.json(`/pitch-models?refresh=${refresh}`),
+  });
+  registry.register({ name: 'start_pitch_analysis', description: 'Queue GAME note analysis for one or two explicit ready vocal/backing results of the current source. Preserves saved acoustic slots. Poll list_jobs(kind=pitch) or get_job_status until all chained tracks finish before smart-extend alignment or include_game_notes views.', annotations: write,
+    inputSchema: { project_id: id(), vocal_result_ids: z.array(id()).min(1).max(2), model_id: id().optional(), language: z.enum(['en','ja','yue','zh']).optional(), device: z.enum(['auto','cpu']).default('auto'), idempotency_key: id().optional() },
+    execute: async ({ project_id, idempotency_key, ...params }, { client }) => {
+      if (new Set(params.vocal_result_ids).size !== params.vocal_result_ids.length) invalid('Select distinct vocal result IDs.');
+      const project = await client.getProject(project_id);
+      if (!project.asset) invalid('Upload source audio before analyzing notes.');
+      try { return jobSummary(await client.json<StudioJob>(`${projectPath(project_id)}/jobs/pitch`, post({ params: { asset_id: project.asset.id, ...params } }, idempotency_key))); }
+      catch (error) {
+        if (error instanceof StudioHttpError && error.status === 409) {
+          const active = (await client.listJobs(project_id)).items.find(job => ['queued','running','cancel_requested'].includes(job.status));
+          if (active) throw new StudioHttpError(409, { code: 'job_slot_busy', message: `Wait for or cancel active job ${active.id} before analyzing notes.`, retryable: true, params: { active_job_id: active.id } });
+        }
+        throw error;
+      }
+    },
+  });
   registry.register({ name: 'list_vocal_results', description: 'List project vocal results. Default summary includes model name and segment count; detail=full includes configuration and segments. audio_state=current means audio is available; is_active_in_project identifies the project selection.', annotations: read,
     inputSchema: { project_id: id(), detail: z.enum(['summary', 'full']).default('summary') },
     execute: async ({ project_id, detail }, { client }) => {
@@ -121,8 +140,8 @@ export function registerAudioJobTools(registry: ToolRegistry) {
       }) };
     },
   });
-  registry.register({ name: 'start_vocal_separation', description: 'Start independent vocal separation using optional model_id (demucs or bs-karaoke), otherwise the desktop preference. Explicit model selection only reuses results from the same model. Reuses existing audio unless force_separation=true. Use demucs for speed or ready bs-karaoke for strong lead/backing overlap. Returns a background job immediately; poll status, then list_vocal_results(detail=full) and edit_acoustics(analysis_id,replace_segments) to select it before alignment. Set extract_backing=true for reverse lead→karaoke→vocal cascade; backing_stft_mid/weight reuse raw backing audio. Adopt backing with edit_acoustics(track=backing), and pass its vocal_result_id explicitly for local alignment. A busy queue is retryable.', annotations: write,
-    inputSchema: { project_id: id(), force_separation: z.boolean().default(false), model_id: z.enum(['demucs','bs-karaoke']).optional(), extract_backing:z.boolean().default(false),backing_lead_model:z.enum(['bs-karaoke','demucs']).default('bs-karaoke'),backing_vocal_model:z.enum(['demucs','bs-karaoke']).default('demucs'),backing_stft_mid:z.boolean().default(true),backing_mid_weight:z.number().finite().min(0).max(3).default(1), idempotency_key: id().optional() },
+  registry.register({ name: 'start_vocal_separation', description: 'Start independent vocal separation using optional model_id (demucs or bs-karaoke), otherwise the desktop preference. Explicit model selection only reuses results from the same model. Reuses existing audio unless force_separation=true. Use demucs for speed or ready bs-karaoke for strong lead/backing overlap. Returns a background job immediately; poll status, then list_vocal_results(detail=full) and edit_acoustics(analysis_id,replace_segments) to select it before alignment. Set extract_backing=true for reverse lead→karaoke→vocal cascade; backing_stft_mid/weight reuse raw backing audio. Adopt backing with edit_acoustics(track=backing), and pass its vocal_result_id explicitly for local alignment. auto_analyze_pitch defaults to true and queues GAME analysis for ready lead/backing results when a GAME model is available. Wait for pitch jobs before alignment to use game_chain. A busy queue is retryable.', annotations: write,
+    inputSchema: { project_id: id(), auto_analyze_pitch: z.boolean().default(true), force_separation: z.boolean().default(false), model_id: z.enum(['demucs','bs-karaoke']).optional(), extract_backing:z.boolean().default(false),backing_lead_model:z.enum(['bs-karaoke','demucs']).default('bs-karaoke'),backing_vocal_model:z.enum(['demucs','bs-karaoke']).default('demucs'),backing_stft_mid:z.boolean().default(true),backing_mid_weight:z.number().finite().min(0).max(3).default(1), idempotency_key: id().optional() },
     execute: async ({ project_id, force_separation, model_id, idempotency_key, ...backing }, { client }) => {
       const project = await client.getProject(project_id); if (!project.asset) invalid('Upload source audio before separating vocals.');
       try { return jobSummary(await client.json<StudioJob>(`${projectPath(project_id)}/jobs/vocal`, post({ params: { asset_id: project.asset.id, force_separation, ...backing, ...(model_id ? { model_id } : {}) } }, idempotency_key))); }
@@ -130,7 +149,7 @@ export function registerAudioJobTools(registry: ToolRegistry) {
     },
   });
   registry.register({ name: 'list_jobs', description: 'List project background jobs, optionally filtered by kind/status. limit bounds the backend history fetched before filtering.', annotations: read,
-    inputSchema: { project_id: id(), limit: z.number().int().positive().max(100).default(50), kind: z.enum(['vocal','alignment']).optional(), status: z.enum(['queued','running','cancel_requested','succeeded','failed','cancelled','interrupted']).optional() },
+    inputSchema: { project_id: id(), limit: z.number().int().positive().max(100).default(50), kind: z.enum(['vocal','alignment','pitch']).optional(), status: z.enum(['queued','running','cancel_requested','succeeded','failed','cancelled','interrupted']).optional() },
     execute: async ({ project_id, limit, kind, status }, { client }) => ({ items: (await client.listJobs(project_id, limit)).items.filter(job => (!kind || job.kind === kind) && (!status || job.status === status)).map(jobSummary) }),
   });
   registry.register({ name: 'retry_job_cpu', description: 'Retry a failed CPU-retryable job against its bound project revision and source. revision is required; the backend validates it atomically before creating the retry.', annotations: write,

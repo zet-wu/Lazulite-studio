@@ -2,9 +2,11 @@
 
 `mcp/` 为外部大语言模型与支持 MCP（Model Context Protocol）的客户端提供语义工具层与 MCP Server，直接复用 `frontend/src/domain/` 与无浏览器依赖的 `frontend/src/adapters/`，通过 `/api/v1` 与 Lazulite Studio 后端通信。
 
-当前共注册 43 个工具、3 个工作流 Prompt（`full_lyric_workflow`、`refine_alignment_anomalies`、`visual_refine_song`）与 1 份参数说明资源（`lazulite://guides/alignment-and-segmentation`），覆盖项目与歌词读取、结构／时间／附属轨道编辑、分词与自动注音、人声分离、全局与局部自动对齐、声学读音核对、异常行筛查、局部声谱图生成及音频切片听审。所有写入与结果应用均复用前端领域命令并通过 `If-Match` 乐观锁（CAS）提交保存，浏览器工作台可通过 SSE 实时同步并支持一步撤销。
+当前共注册 45 个工具、3 个工作流 Prompt（`full_lyric_workflow`、`refine_alignment_anomalies`、`visual_refine_song`）与 1 份参数说明资源（`lazulite://guides/alignment-and-segmentation`），覆盖项目与歌词读取、结构／时间／附属轨道编辑、分词与自动注音、人声分离、全局与局部自动对齐、声学读音核对、异常行筛查、局部声谱图生成及音频切片听审。所有写入与结果应用均复用前端领域命令并通过 `If-Match` 乐观锁（CAS）提交保存，浏览器工作台可通过 SSE 实时同步并支持一步撤销。
 
 默认工作流按异常与重点风险行复核；`visual_refine_song` 供用户显式选择较高 token 成本的全曲视觉精调。参数资源包含短间隙建议、长音／促音声学定界、读音核对、背景人声回退及 AMLL 纯空白正文词说明。
+
+独立人声分离默认 `auto_analyze_pitch=true`，存在就绪 GAME 模型时按主唱／背景结果续接音符分析；关闭时可通过 `start_pitch_analysis(vocal_result_ids=[...])` 为一至两条已有轨道补跑。先等待所有 `pitch` 任务完成，再启动对齐，智能延长即可读取相同人声绑定的音符缓存。首次对齐内联分离仍在对齐完成后续接音符任务，后续对齐可使用缓存。
 
 ## 模块划分
 
@@ -21,7 +23,7 @@
 | `src/tools/editing.ts`、`src/tools/timing.ts` | 正文与行结构编辑、时间端点与空拍/终止点编辑（支持同批次内通过 `client_ref` 引用新建对象） |
 | `src/tools/sublyrics.ts` | 翻译与音译轨道、行内容及逐词计时单元的读取与编辑 |
 | `src/tools/transforms.ts` | 分词、罗马字音译生成、从音译反推注音与批处理（默认 `dry_run=true` 先返回预览，确认后落盘） |
-| `src/tools/audio-jobs.ts` | 人声分离启动与模型选择（`demucs` / `bs-karaoke`）、任务查询/取消/CPU 重试、声学片段编辑与选用、能量查询及最多 30 秒的音频切片听审（`get_audio_excerpt`） |
+| `src/tools/audio-jobs.ts` | 人声分离启动与模型选择（`demucs` / `bs-karaoke`）、GAME 模型查询与显式音符任务启动、任务查询/取消/CPU 重试、声学片段编辑与选用、能量查询及最多 30 秒的音频切片听审（`get_audio_excerpt`） |
 | `src/tools/alignment.ts` | 对齐模型查询、全局/局部对齐预览与启动（`preview_alignment`、`start_alignment`）、结果应用及异常行筛查（`inspect_alignment_anomalies`） |
 | `src/timeline-visual.ts` | 局部时间轴与声谱可视化（`get_timeline_visual`、`compare_alignment_results`）：复用领域 FFT 与桌面同源 `main_rms` 能量生成最多 15 秒窗口的人声能量曲线、80–8000 Hz 对数声谱、当前保存时间轴与 1–2 路未应用候选对比及分歧标记 PNG 与 JSON 映射 |
 | `src/tools/karaoke.ts` | 导唱符读取、合法空隙查询与增删改 |

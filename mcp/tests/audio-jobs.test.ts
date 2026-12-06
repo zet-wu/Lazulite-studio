@@ -87,11 +87,41 @@ it('adapts job management calls with bound revision, idempotency and filtered hi
   const registry = createToolRegistry();
   expect(await registry.call('list_jobs', { project_id: 'p', kind: 'vocal' }, { client })).toMatchObject({ items: [{ job_id: 'j', reused_vocal: true }] });
   await registry.call('start_vocal_separation', { project_id: 'p', force_separation: true, idempotency_key: 'separate' }, { client });
-  expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({ params: { asset_id: 'a', force_separation: true,extract_backing:false,backing_lead_model:'bs-karaoke',backing_vocal_model:'demucs',backing_stft_mid:true,backing_mid_weight:1 } });
+  expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({ params: { asset_id: 'a', auto_analyze_pitch: true, force_separation: true,extract_backing:false,backing_lead_model:'bs-karaoke',backing_vocal_model:'demucs',backing_stft_mid:true,backing_mid_weight:1 } });
   expect(new Headers(calls.at(-1)?.init?.headers).get('Idempotency-Key')).toBe('separate');
   await registry.call('start_vocal_separation', { project_id:'p', model_id:'bs-karaoke' }, {client});
-  expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({params:{asset_id:'a',force_separation:false,model_id:'bs-karaoke',extract_backing:false,backing_lead_model:'bs-karaoke',backing_vocal_model:'demucs',backing_stft_mid:true,backing_mid_weight:1}});
+  expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({params:{asset_id:'a',auto_analyze_pitch:true,force_separation:false,model_id:'bs-karaoke',extract_backing:false,backing_lead_model:'bs-karaoke',backing_vocal_model:'demucs',backing_stft_mid:true,backing_mid_weight:1}});
   await registry.call('retry_job_cpu', { job_id: 'j', revision: 'r1', idempotency_key: 'retry' }, { client });
   expect(calls.at(-1)?.path).toBe('/api/v1/jobs/j/retry-cpu'); expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({ revision: 'r1' });
   await registry.call('acknowledge_job', { job_id: 'j', state: 'dismissed' }, { client }); expect(JSON.parse(String(calls.at(-1)?.init?.body))).toEqual({ state: 'dismissed' });
+});
+
+it('queues explicit GAME tracks and lists pitch jobs with idempotency', async () => {
+  const calls: { url: URL; init?: RequestInit }[] = [];
+  const job = { id: 'pitch-j', project_id: 'p', kind: 'pitch', status: 'queued', request: {} };
+  const client = new StudioClient({ baseUrl: 'http://localhost:15173', fetchImpl: async (input, init) => {
+    const url = new URL(String(input)); calls.push({ url, init });
+    if (url.pathname === '/api/v1/projects/p') return Response.json({ asset: { id: 'a' } });
+    if (url.pathname.endsWith('/jobs')) return Response.json({ items: [job, { ...job, kind: 'vocal' }] });
+    if (url.pathname.endsWith('/pitch-models')) return Response.json({ items: [{ id: 'game', status: 'ready' }] });
+    return Response.json(job);
+  } }), registry = createToolRegistry();
+  expect(await registry.call('list_pitch_models', {}, { client })).toMatchObject({ items: [{ id: 'game' }] });
+  expect(await registry.call('list_jobs', { project_id: 'p', kind: 'pitch' }, { client })).toMatchObject({ items: [{ job_id: 'pitch-j' }] });
+  await registry.call('start_pitch_analysis', { project_id: 'p', vocal_result_ids: ['lead','backing'], model_id: 'game', idempotency_key: 'notes' }, { client });
+  expect(calls.at(-1)!.url.pathname).toBe('/api/v1/projects/p/jobs/pitch');
+  expect(JSON.parse(String(calls.at(-1)!.init?.body))).toEqual({ params: { asset_id: 'a', vocal_result_ids: ['lead','backing'], model_id: 'game', device: 'auto' } });
+  expect(new Headers(calls.at(-1)!.init?.headers).get('Idempotency-Key')).toBe('notes');
+  await registry.call('start_vocal_separation', { project_id: 'p', auto_analyze_pitch: false }, { client });
+  expect(JSON.parse(String(calls.at(-1)!.init?.body)).params.auto_analyze_pitch).toBe(false);
+});
+
+it.each([false, true])('reports a pitch slot busy before submit or after a submit race (%s)', async race => {
+  let lists = 0;
+  const client = new StudioClient({ baseUrl: 'http://localhost:15173', fetchImpl: async input => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/jobs')) return Response.json({ items: ++lists === 1 && race ? [] : [{ id: 'notes', kind: 'pitch', status: 'running', request: {} }] });
+    return Response.json({ code: 'conflict', message: 'busy', retryable: true }, { status: 409 });
+  } });
+  await expect(createToolRegistry().call('start_alignment', { project_id: 'p', revision: 'r1', model_preview: 'token' }, { client })).rejects.toMatchObject({ status: 409, body: { code: 'job_slot_busy', retryable: true, params: { active_job_id: 'notes', active_job_kind: 'pitch' } } });
 });
