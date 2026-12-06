@@ -99,11 +99,21 @@ def test_pitch_job_binding_cache_cancel_replace_and_delete(tmp_path, catalog, mo
         from server.pitch import load_cached_pitch
         path = tmp_path / 'projects' / 'p' / 'pitch' / (jid + '.json')
         cached = path.read_text()
-        # Corrupt, mismatched and invalid notes caches are optional reads, never 500s.
-        for value in ('{broken', '[]', json.dumps({**json.loads(cached), 'notes':None}),
-                      json.dumps({**json.loads(cached), 'binding':{**json.loads(cached)['binding'], 'asset_id':'foreign'}})):
-            path.write_text(value)
-            assert client.get(base + '/pitch', params=lookup).status_code == 404
+        # Validate damaged cache data once, at the shared read boundary.
+        payload = json.loads(cached)
+        damaged = ['{broken', '[]', {**payload, 'notes':None},
+                   {**payload, 'binding':{**payload['binding'], 'asset_id':'foreign'}},
+                   {**payload, 'job_id':'foreign'}, {**payload, 'model_id':''},
+                   {**payload, 'model_id':123}]
+        for note in ({}, None, {'onset_ms':'120','offset_ms':500},
+                     {'onset_ms':True,'offset_ms':500}, {'onset_ms':120,'offset_ms':None},
+                     {'onset_ms':120,'offset_ms':float('nan')}, {'onset_ms':120,'offset_ms':float('inf')},
+                     {'onset_ms':-1,'offset_ms':500}, {'onset_ms':500,'offset_ms':120},
+                     {'onset_ms':120,'offset_ms':120}):
+            damaged.append({**payload, 'notes':[note]})
+        for value in damaged:
+            path.write_text(value if isinstance(value, str) else json.dumps(value))
+            assert client.get(base + '/pitch', params={**lookup,'start_ms':0,'end_ms':1000}).status_code == 404
         path.write_text(cached)
         assert load_cached_pitch(db, 'p', 'p', 'foreign') is None
 

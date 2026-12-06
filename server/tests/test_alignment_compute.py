@@ -91,9 +91,11 @@ def test_independent_run_and_manual_resource_reuse(tmp_path,monkeypatch):
         consumed_notes.append(notes)
         return original_timings(*args, notes=notes, **kwargs)
     monkeypatch.setattr(alignment_postprocessing, 'object_timings', capture_notes)
-    for mode in ('valid','empty','wrong_asset','wrong_vocal','wrong_project','broken','missing','original','off'):
+    for mode in ('valid','empty','wrong_asset','wrong_vocal','wrong_project','broken','missing','missing_job_id','missing_model_id','invalid_note','original','off'):
         payload = json.loads(json.dumps(pitch))
         if mode == 'empty': payload['notes'] = []
+        if mode in ('missing_job_id', 'missing_model_id'): payload.pop(mode.removeprefix('missing_'))
+        if mode == 'invalid_note': payload['notes'] = [{}]
         if mode.startswith('wrong_'):
             payload['binding'][{'wrong_asset':'asset_id','wrong_vocal':'vocal_result_id','wrong_project':'project_id'}[mode]] = 'foreign'
         path.write_text('{broken' if mode == 'broken' else json.dumps(payload))

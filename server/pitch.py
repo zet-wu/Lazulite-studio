@@ -52,8 +52,15 @@ def load_cached_pitch(db, pid, asset_id, vocal_result_id):
             except (OSError, ValueError):
                 return None
             if (not isinstance(payload, dict) or payload.get('binding') != binding
+                    or payload.get('job_id') != job['id']
+                    or not isinstance(payload.get('model_id'), str) or not payload['model_id']
                     or not isinstance(payload.get('notes'), list)):
                 return None
+            for note in payload['notes']:
+                if (not isinstance(note, dict)
+                        or type(note.get('onset_ms')) is not int or type(note.get('offset_ms')) is not int
+                        or not 0 <= note['onset_ms'] < note['offset_ms']):
+                    return None
             return payload
     return None
 
