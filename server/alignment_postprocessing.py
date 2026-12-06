@@ -27,7 +27,29 @@ def non_silent_ends(audio):
     return np.unique(np.ceil(ends * 100) / 100).tolist()
 
 
-def object_timings(result, mapping, audio, smart_extend=False, *, segments):
+def build_note_chains(notes, gap_s=0.04):
+    chains = []
+    for note in sorted(notes, key=lambda note: (note['onset_ms'], note['offset_ms'])):
+        start, end = note['onset_ms'], note['offset_ms']
+        if chains and start - chains[-1][1] <= gap_s * 1000:
+            chains[-1] = (chains[-1][0], max(chains[-1][1], end))
+        else:
+            chains.append((start, end))
+    return [(start / 1000, end / 1000) for start, end in chains]
+
+
+def _active_chain_end(chains, start, end, limit, tol_s=0.10):
+    max_start = min(limit, end + tol_s)
+    active_end = None
+    for chain_start, chain_end in chains:
+        if chain_start > max_start or chain_start >= limit:
+            break
+        if chain_end >= start:
+            active_end = chain_end
+    return active_end
+
+
+def object_timings(result, mapping, audio, smart_extend=False, *, segments, notes=None):
     units = {unit.unit_id:unit for unit in result.units}
     groups = {}
     for item in mapping:
@@ -42,6 +64,7 @@ def object_timings(result, mapping, audio, smart_extend=False, *, segments):
         return timings
     silence_ends = non_silent_ends(audio)
     boundaries = sorted({segment.core_end for segment in segments})
+    chains = build_note_chains(notes) if notes else []
     ordered = list(timings.values())
     for index, timing in enumerate(ordered):
         if timing['start'] is None or timing['end'] is None: continue
@@ -49,10 +72,14 @@ def object_timings(result, mapping, audio, smart_extend=False, *, segments):
         if not 0 <= start < end <= audio.duration: continue
         limit = min(audio.duration, next((t['start']['time'] for t in ordered[index+1:] if t['start'] is not None), audio.duration))
         if limit <= end: continue
-        extended = limit
-        for candidates in (silence_ends, boundaries):
-            candidate = bisect_left(candidates, end)
-            if candidate < len(candidates):
-                extended = min(extended, candidates[candidate])
+        core_index = bisect_left(boundaries, end)
+        core_cap = boundaries[core_index] if core_index < len(boundaries) else limit
+        chain_end = _active_chain_end(chains, start, end, limit)
+        if chain_end is not None:
+            extended = max(end, min(limit, chain_end, core_cap))
+        else:
+            rms_index = bisect_left(silence_ends, end)
+            rms_cap = silence_ends[rms_index] if rms_index < len(silence_ends) else limit
+            extended = min(limit, rms_cap, core_cap)
         timing['end'] = {'time':extended,'source':'smart_end_extension'}
     return timings

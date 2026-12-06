@@ -74,6 +74,41 @@ def test_independent_run_and_manual_resource_reuse(tmp_path,monkeypatch):
     reopened,_=AlignmentRunner(db,root).snapshot('p',params['revision'])
     assert reopened['acoustics']['segments'][0]['endMs']==999999
 
+    # Read actual job cache files through the same binding lookup as the pitch API.
+    import json
+    from server.pitch import cache_directory
+    rid = first['vocal_result_id']
+    notes = [{'onset_ms': 600, 'offset_ms': 1000, 'pitch': 60}]
+    pitch = {'job_id':'pitch-cache', 'model_id':'GAME-1.0-small', 'notes':notes,
+             'binding':{'project_id':'p', 'asset_id':asset, 'vocal_result_id':rid}}
+    with db.transaction() as conn:
+        conn.execute("INSERT INTO jobs(id,project_id,kind,status,request_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                     ('pitch-cache','p','pitch','succeeded',json.dumps({'vocal_result_id':rid}),'now','now'))
+    path = cache_directory(db, 'p') / 'pitch-cache.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    consumed_notes = []
+    def capture_notes(*args, notes=None, **kwargs):
+        consumed_notes.append(notes)
+        return original_timings(*args, notes=notes, **kwargs)
+    monkeypatch.setattr(alignment_postprocessing, 'object_timings', capture_notes)
+    for mode in ('valid','empty','wrong_asset','wrong_vocal','wrong_project','broken','missing','original','off'):
+        payload = json.loads(json.dumps(pitch))
+        if mode == 'empty': payload['notes'] = []
+        if mode.startswith('wrong_'):
+            payload['binding'][{'wrong_asset':'asset_id','wrong_vocal':'vocal_result_id','wrong_project':'project_id'}[mode]] = 'foreign'
+        path.write_text('{broken' if mode == 'broken' else json.dumps(payload))
+        if mode == 'missing': path.unlink()
+        params.update(audio_source='original' if mode == 'original' else 'vocals', smart_extend_applied=mode != 'off')
+        result = run_alignment({**request,'job_id':mode},lambda *args:None,lambda:False)
+        meta = result['smart_extend']
+        assert meta['source'] == ('game_chain' if mode == 'valid' else 'off' if mode == 'off' else 'rms_fallback')
+        assert meta['fallback_reason'] == (None if mode in ('valid','off') else 'pitch_empty' if mode == 'empty' else 'original_audio' if mode == 'original' else 'pitch_not_available')
+        assert meta['pitch_job_id'] == ('pitch-cache' if mode in ('valid','empty') else None)
+        assert meta['pitch_model_id'] == ('GAME-1.0-small' if mode in ('valid','empty') else None)
+        assert consumed_notes[-1] == (notes if mode == 'valid' else None)
+    assert first['smart_extend'] == {'applied':False,'source':'off','pitch_job_id':None,'pitch_model_id':None,'fallback_reason':None}
+    assert second['smart_extend']['fallback_reason'] == 'pitch_not_available'
+
 
 
 def test_backend_is_released_on_decode_failure(tmp_path,monkeypatch):

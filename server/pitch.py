@@ -39,6 +39,25 @@ def _successful_cache_jobs(conn, pid):
     )
 
 
+def load_cached_pitch(db, pid, asset_id, vocal_result_id):
+    """Read the latest successful cache for an exact media binding."""
+    binding = {'project_id': pid, 'asset_id': asset_id, 'vocal_result_id': vocal_result_id}
+    with db.project_read(pid), db.connect() as conn:
+        for job in _successful_cache_jobs(conn, pid):
+            if job['vocal_id'] != vocal_result_id:
+                continue
+            path = cache_directory(db, pid) / (job['id'] + '.json')
+            try:
+                payload = json.loads(path.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                return None
+            if (not isinstance(payload, dict) or payload.get('binding') != binding
+                    or not isinstance(payload.get('notes'), list)):
+                return None
+            return payload
+    return None
+
+
 def collect_pitch(db, pid):
     with db.project_write(pid), db.connect() as conn:
         directory = cache_directory(db, pid)
@@ -159,16 +178,12 @@ def pitch_router(db, models, devices, *, auth, project_exists):
               end_ms: int | None = Query(default=None, ge=1), _=Depends(auth)):
         if (start_ms is None) != (end_ms is None) or start_ms is not None and start_ms >= end_ms:
             fail('pitch_window_invalid', '需要成对的起止时间，且结束须晚于开始', 422)
-        with db.project_read(pid), db.connect() as conn:
+        with db.project_read(pid):
             project = project_exists(pid)
             if project['source_asset_id'] != asset_id:
                 fail('source_conflict', '源音频已改变，请重新加载项目', 409)
-            for job in _successful_cache_jobs(conn, pid):
-                path = cache_directory(db, pid) / (job['id'] + '.json')
-                if job['vocal_id'] == vocal_result_id and path.is_file():
-                    payload = json.loads(path.read_text(encoding='utf-8'))
-                    break
-            else:
+            payload = load_cached_pitch(db, pid, asset_id, vocal_result_id)
+            if payload is None:
                 fail('pitch_not_available', '此人声音轨暂无已完成的音符分析', 404)
         if start_ms is not None:
             payload['notes'] = [note for note in payload['notes']

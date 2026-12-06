@@ -190,7 +190,26 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     backend_info.pop('model_path', None)
     backend_info['model_name'] = params['_model']['name']
     from .alignment_postprocessing import object_timings
-    timings = object_timings(result, projection['mapping'], audio, params['smart_extend_applied'], segments=prepared.segments)
+    from .pitch import load_cached_pitch
+    notes = None
+    smart_extend_meta = {'applied': params['smart_extend_applied'], 'source': 'off',
+                         'pitch_job_id': None, 'pitch_model_id': None, 'fallback_reason': None}
+    if params['smart_extend_applied']:
+        smart_extend_meta['source'] = 'rms_fallback'
+        if params['audio_source'] != 'vocals' or metadata is None:
+            smart_extend_meta['fallback_reason'] = 'original_audio'
+        else:
+            pitch = load_cached_pitch(db, pid, asset, metadata['id'])
+            if pitch is None:
+                smart_extend_meta['fallback_reason'] = 'pitch_not_available'
+            else:
+                smart_extend_meta.update(pitch_job_id=pitch['job_id'], pitch_model_id=pitch['model_id'])
+                if pitch['notes']:
+                    notes = pitch['notes']
+                    smart_extend_meta['source'] = 'game_chain'
+                else:
+                    smart_extend_meta['fallback_reason'] = 'pitch_empty'
+    timings = object_timings(result, projection['mapping'], audio, params['smart_extend_applied'], segments=prepared.segments, notes=notes)
     from .alignment_phonetics import persist_phonetics
     with db.project_read(pid):
         with db.connect() as c:
@@ -199,4 +218,4 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
             raise ValueError('项目版本已改变，请重新运行')
         if cancelled(): raise VocalCancelled()
         persist_phonetics(root, pid, request['job_id'], acoustic, decoded, result, snapshot)
-    return {'kind':'alignment', 'selection':params.get('scope_ids'), 'vocal_result_id': metadata['id'] if metadata and params['audio_source'] == 'vocals' else None, 'vocal_segments': intersect_segments(selected_segments or metadata['segments'], duration_ms)[0] if metadata else None, 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}
+    return {'kind':'alignment', 'smart_extend':smart_extend_meta, 'selection':params.get('scope_ids'), 'vocal_result_id': metadata['id'] if metadata and params['audio_source'] == 'vocals' else None, 'vocal_segments': intersect_segments(selected_segments or metadata['segments'], duration_ms)[0] if metadata else None, 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}

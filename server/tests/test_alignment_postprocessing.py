@@ -6,11 +6,11 @@ from lazulite.models.japanese import Timing,Endpoint
 from server.alignment_postprocessing import object_timings
 
 
-def run(pairs, wave, groups=None, boundaries=(), smart_extend=True):
+def run(pairs, wave, groups=None, boundaries=(), smart_extend=True, notes=None):
     units=[SimpleNamespace(unit_id=str(i),proposed_timing=Timing(Endpoint(a,'acoustic_path') if a is not None else None,Endpoint(b,'acoustic_path') if b is not None else None)) for i,(a,b) in enumerate(pairs)]
     mapping=[{'unit_id':str(i),'object_id':str(groups[i] if groups else i)} for i in range(len(pairs))]
     audio=AudioBuffer(wave[None].astype(np.float32),1000,'vocals')
-    return object_timings(SimpleNamespace(units=units),mapping,audio,smart_extend, segments=[SimpleNamespace(core_end=end) for end in boundaries])
+    return object_timings(SimpleNamespace(units=units),mapping,audio,smart_extend, segments=[SimpleNamespace(core_end=end) for end in boundaries], notes=notes)
 
 
 def test_complete_original_waveform_quiet_start_and_partial_envelope():
@@ -51,3 +51,51 @@ def test_disabled_extension_preserves_envelopes():
 def test_silent_audio_and_short_tail_use_duration_cap():
     assert run([(.001,.004)],np.zeros(15))['0']['end']['time']==.015
     assert run([(.001,.004)],np.ones(15))['0']['end']['time']==.01
+
+
+def test_note_chains_sort_merge_exact_gap_and_keep_larger_gaps():
+    from server.alignment_postprocessing import build_note_chains
+    assert build_note_chains([
+        {'onset_ms': 441, 'offset_ms': 600}, {'onset_ms': 0, 'offset_ms': 200},
+        {'onset_ms': 240, 'offset_ms': 400}, {'onset_ms': 100, 'offset_ms': 150},
+    ]) == [(0, .4), (.441, .6)]
+
+
+def test_chain_replaces_rms_and_respects_core_duration_and_next_start():
+    wave = np.r_[np.ones(350)*.1, np.zeros(2650)]
+    notes = [{'onset_ms': 390, 'offset_ms': 2900}]
+    assert run([(.1,.3)], wave, notes=notes)['0']['end']['time'] == 2.9
+    assert run([(.1,.3)], wave, notes=notes, boundaries=[.8])['0']['end']['time'] == .8
+    assert run([(.1,.3),(1,1.2)], wave, notes=notes)['0']['end']['time'] == 1
+    assert run([(.1,.3)], wave, notes=[{'onset_ms':390,'offset_ms':4000}])['0']['end']['time'] == 3
+
+
+def test_chain_selection_uses_latest_match_and_never_shortens_raw_end():
+    from server.alignment_postprocessing import _active_chain_end
+    assert _active_chain_end([(.1,.25),(.35,.9)], .1,.3,2) == .9
+    notes = [{'onset_ms': 100, 'offset_ms': 250}]
+    assert run([(.1,.3)], np.ones(3000), notes=notes)['0']['end']['time'] == .3
+
+
+@pytest.mark.parametrize('onset', [400, 401])
+def test_chain_at_next_start_is_excluded_and_unit_falls_back(onset):
+    from server.alignment_postprocessing import _active_chain_end
+    assert _active_chain_end([(onset/1000,.8)], .1,.3,.4) is None
+
+
+def test_per_unit_rms_fallback_and_forward_tolerance():
+    wave = np.ones(3000)*.1
+    notes = [{'onset_ms': 390, 'offset_ms': 800}]
+    times = run([(.1,.3),(1,1.2)], wave, notes=notes)
+    assert times['0']['end']['time'] == .8
+    assert times['1']['end']['time'] == 3
+    assert run([(.1,.3)], wave, notes=[{'onset_ms':401,'offset_ms':800}])['0']['end']['time'] == 3
+    assert run([(.1,.3)], wave, notes=[{'onset_ms':400,'offset_ms':800}])['0']['end']['time'] == .8
+
+
+@pytest.mark.parametrize('notes', [None, []])
+def test_track_fallback_matches_rms_and_disabled_ignores_notes(notes):
+    wave = np.r_[np.ones(1000)*.1, np.zeros(2000)]
+    pairs = [(.1,.3),(2,2.1)]
+    assert run(pairs,wave,notes=notes) == run(pairs,wave)
+    assert run(pairs,wave,smart_extend=False,notes=[{'onset_ms':100,'offset_ms':900}]) == run(pairs,wave,smart_extend=False)
