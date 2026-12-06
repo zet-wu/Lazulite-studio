@@ -84,7 +84,9 @@ function tokenizeRaw(text: string, options: SegmentOptions, divide?: (text: stri
     }
     let run = first;
     for (const part of graphemes(remainder.slice(first.length))) {
-      const same = category === 'space' ? isSpace(part) : category === 'cjk' ? isCjk(part) : isWestern(part) && !(mora && part === 'ー');
+      const innerApostrophe = category === 'western' && (part === "'" || part === '’') &&
+        isWestern(graphemes(run).at(-1)!) && isWestern(graphemes(remainder.slice(run.length + part.length))[0] ?? '');
+      const same = category === 'space' ? isSpace(part) : category === 'cjk' ? isCjk(part) : innerApostrophe || isWestern(part) && !(mora && part === 'ー');
       if (!same || protectedTerms.some((term) => remainder.startsWith(term, run.length))) break;
       run += part;
     }

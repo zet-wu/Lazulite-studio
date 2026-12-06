@@ -161,3 +161,11 @@ it('shares mora boundaries with reading splits while retaining protected terms',
   expect(segmentText('しゃきょ', { ...options, splitCjk: false })).toEqual(['しゃきょ']);
   expect(segmentText('しゃきょ', DEFAULT_SEGMENT_OPTIONS)).toEqual(['し','ゃ','き','ょ']);
 });
+
+it('keeps internal straight and curly apostrophes while respecting punctuation and custom boundaries', () => {
+  const options = { ...DEFAULT_SEGMENT_OPTIONS, western: 'word' as const, punctuation: 'separate' as const };
+  const text = "I'll don't it’s you’re 'word' rock''n 世界";
+  expect(segmentText(text, options)).toEqual(["I'll", ' ', "don't", ' ', 'it’s', ' ', 'you’re', ' ', "'", 'word', "'", ' ', 'rock', "'", "'", 'n', ' ', '世', '界']);
+  expect(segmentText("I'll never die, I'll never die!", DEFAULT_SEGMENT_OPTIONS)).toEqual(["I'll", ' ', 'never', ' ', 'die,', ' ', "I'll", ' ', 'never', ' ', 'die!']);
+  expect(segmentText("I'll", { ...options, rules: [{ source: 'll', parts: ['l','l'] }] })).toEqual(["I'", 'l', 'l']);
+});
