@@ -2063,6 +2063,8 @@ export interface components {
             side_ratio: number;
             left_right_balance: number;
             coherence: number;
+            /** @description True when spatial measurements use underlying stereo before backing STFT mid extraction. */
+            stft_mid_bypassed: boolean;
         };
         /** @enum {string} */
         AlignmentInputUnit: "char" | "mora_token";

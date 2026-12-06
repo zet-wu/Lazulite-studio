@@ -110,7 +110,7 @@ export const handlers = [
   http.get(`${root}/projects/:projectId/spatial-acoustics`, ({ params, request }) => {
     if (params.projectId !== 'sample-project') return error(404, 'project_not_found', '项目不存在');
     const query = new URL(request.url).searchParams;
-    return response({ schema_version:'studio-spatial-acoustics-v1', asset_id:'sample-asset', source:'original',
+    return response({ schema_version:'studio-spatial-acoustics-v1', asset_id:'sample-asset', source:'original', stft_mid_bypassed:false,
       vocal_result_id:null, actual_range_ms:[Number(query.get('start_ms')),Number(query.get('end_ms'))], band_hz:[150,4000],
       center_ratio:1, side_ratio:0, left_right_balance:0, coherence:1 });
   }),

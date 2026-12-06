@@ -159,7 +159,7 @@ export function registerAudioJobTools(registry: ToolRegistry) {
   registry.register({ name: 'acknowledge_job', description: 'Explicitly mark a completed job result as applied or dismissed for desktop recovery/notification state.', annotations: write,
     inputSchema: { job_id: id(), state: z.enum(['applied','dismissed']) }, execute: async ({ job_id, state }, { client }) => jobSummary(await client.acknowledgeJob(job_id, state)),
   });
-  registry.register({ name: 'get_acoustics', description: 'Read saved vocal acoustic segments, silent gaps and optional energy. Set include_spatial on an explicit window up to 30 seconds for vocal-band center/side, stereo balance and coherence. Use the original mix or select a vocal/backing result for comparison.', annotations: read,
+  registry.register({ name: 'get_acoustics', description: 'Read saved vocal acoustic segments, silent gaps and optional energy. Set include_spatial on an explicit window up to 30 seconds for vocal-band center/side, stereo balance and coherence. Use the original mix or select a vocal/backing result for comparison. Spatial views use the underlying stereo before backing mid extraction; spatial.stft_mid_bypassed reports this explicitly.', annotations: read,
     inputSchema: { project_id: id(), track:z.enum(['vocal','backing']).default('vocal'), start_ms: z.number().int().nonnegative().optional(), end_ms: z.number().int().positive().optional(), include_energy: z.boolean().default(false), vocal_result_id: id().optional(), energy_buckets: z.number().int().positive().max(500).default(100),
       include_spatial: z.boolean().default(false), spatial_source: z.enum(['original', 'vocal']).default('original'),
     },

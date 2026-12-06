@@ -38,6 +38,7 @@ def test_spatial_views_and_metrics_share_bound_source_window(tmp_path):
         assert result.status_code == 200, result.text
         metrics = result.json()
         assert metrics['asset_id'] == 'p' and metrics['actual_range_ms'] == [250, 1250]
+        assert metrics['stft_mid_bypassed'] is False
         assert metrics['left_right_balance'] == -1 and metrics['center_ratio'] == 0
         assert client.get('/api/v1/projects/p/spatial-acoustics', params={**query, 'source_asset_id': 'old'}).status_code == 409
         assert client.get('/api/v1/projects/p/spatial-acoustics', params={**query, 'end_ms': 40000}).status_code == 422

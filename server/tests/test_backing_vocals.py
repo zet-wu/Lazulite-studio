@@ -46,6 +46,9 @@ def test_reverse_cascade_reuses_lead_raw_audio_and_releases_mid_cache(tmp_path, 
         assert updated['audio_result_id'] == rid
         assert before == (raw.stat().st_mtime_ns, raw.read_bytes())
         assert not (tmp_path/'projects/p/vocals'/updated['id']/'vocals.m4a').exists()
+        spatial = client.get(pid+'/spatial-acoustics', params={'start_ms':0,'end_ms':1000,'vocal':updated['id'],'source_asset_id':asset})
+        assert spatial.status_code == 200, spatial.text
+        assert spatial.json()['stft_mid_bypassed'] is True
         # HTTP listening, PCM/spectrogram and forced alignment all resolve identical PCM.
         data = client.get(pid+f"/vocals/{updated['id']}/audio").content
         assert data[:4] == b'RIFF'

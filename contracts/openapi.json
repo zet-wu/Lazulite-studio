@@ -6058,7 +6058,8 @@
           "center_ratio",
           "side_ratio",
           "left_right_balance",
-          "coherence"
+          "coherence",
+          "stft_mid_bypassed"
         ],
         "properties": {
           "schema_version": {
@@ -6115,6 +6116,10 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1
+          },
+          "stft_mid_bypassed": {
+            "type": "boolean",
+            "description": "True when spatial measurements use underlying stereo before backing STFT mid extraction."
           }
         }
       },

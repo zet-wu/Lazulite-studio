@@ -660,7 +660,8 @@ def create_app(
             except MediaError as exc:
                 fail('spatial_window_invalid', str(exc), 422)
         return {'schema_version': 'studio-spatial-acoustics-v1', 'asset_id': asset_id,
-                'source': 'vocal' if vocal else 'original', 'vocal_result_id': vocal, **measurements}
+                'source': 'vocal' if vocal else 'original', 'vocal_result_id': vocal,
+                'stft_mid_bypassed': asset.mid_weight is not None, **measurements}
 
     def job_project_exists(pid):
         try:
