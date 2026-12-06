@@ -1,8 +1,12 @@
-// Fixed display-only ramp: near-black purple → red-orange → pale yellow.
+// Fixed display-only Teal ramp (deep teal-black -> teal -> ice cyan -> soft warm-white peak).
 // Keep the acoustic intensity range and tile cache independent of display colors.
 const stops = [
-  [4, 2, 12], [48, 18, 75], [112, 35, 96], [184, 65, 82],
-  [235, 121, 56], [250, 187, 78], [252, 249, 191],
+  [7, 17, 19],
+  [11, 41, 43],
+  [13, 92, 92],
+  [18, 165, 148],
+  [94, 234, 212],
+  [242, 250, 224],
 ];
 export const spectrumPalette = Array.from({ length: 256 }, (_, intensity) => {
   const position = intensity / 255 * (stops.length - 1);

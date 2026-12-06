@@ -159,7 +159,7 @@ function AssetSpectrum({ pcmRate = PROXY_SAMPLE_RATE, vocal, projectId, startMs,
     if (element.height !== pixelHeight) element.height = pixelHeight;
     const context = element.getContext('2d');
     if (!context) return;
-    context.fillStyle = '#101622'; context.fillRect(0, 0, element.width, element.height);
+    context.fillStyle = '#071113'; context.fillRect(0, 0, element.width, element.height);
     const x = (time: number) => (time - drawStart) / (drawEnd - drawStart) * element.width;
     const runs: { startMs: number; endMs: number; bitmaps: HTMLCanvasElement[] }[] = [];
     let run: typeof runs[number] | null = null;
@@ -173,7 +173,7 @@ function AssetSpectrum({ pcmRate = PROXY_SAMPLE_RATE, vocal, projectId, startMs,
       if (!tile?.bitmap) {
         run = null;
         const left = Math.round(x(first)), right = Math.round(x(last));
-        context.fillStyle = failed.current.has(first) ? '#502933' : '#24354b';
+        context.fillStyle = failed.current.has(first) ? '#4a2229' : '#132a2e';
         if (right > left) context.fillRect(left, 0, right - left, element.height);
         continue;
       }
@@ -204,7 +204,7 @@ function AssetSpectrum({ pcmRate = PROXY_SAMPLE_RATE, vocal, projectId, startMs,
   const ready = wanted.current.filter(first => cache.current.get(first)).length;
   return <div className={styles.spectrogram} data-spectrum-ready={ready} data-spectrum-wanted={wanted.current.length}
     data-spectrum-stats={stats.current ? JSON.stringify({ ...stats.current, cacheSize: cache.current.size, evictions: cache.current.evictions, pending: pending.current.size }) : undefined}>
-    <div data-wheel-zoom className={styles.spectrumPlot} data-timeline-pan="seek" tabIndex={-1} style={{height:displayHeight}}><TimelineContent><canvas style={paddingMs?{width:"150%",marginLeft:"-25%"}:undefined} ref={observeCanvas} aria-label={t('spectrum.title')} /></TimelineContent><TimelineIndicators playback /></div>
+    <div data-wheel-zoom className={styles.spectrumPlot} data-timeline-pan="seek" tabIndex={-1} style={{height:displayHeight}}><TimelineContent><canvas style={paddingMs?{width:"150%",marginLeft:"-25%"}:undefined} ref={observeCanvas} aria-label={t('spectrum.title')} /></TimelineContent><TimelineIndicators playback beats="spectrum" /></div>
     {ready < wanted.current.length && !displayError && <small role="status">{t('spectrum.loading')}</small>}
     {displayError && <small role="alert">{displayError} <IconButton icon="refresh" label={t('spectrum.retry')} data-role="secondary" onClick={() => { failed.current.clear(); setError(''); setRetry(value => value + 1); }}/></small>}
   </div>;

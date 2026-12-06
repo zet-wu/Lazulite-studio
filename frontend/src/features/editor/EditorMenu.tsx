@@ -49,7 +49,7 @@ export function EditorMenu(props: Props) {
   const [display]=usePreference('studio:editor-display','advanced');
   useEffect(()=>{applyTheme(theme);},[theme]);
   const content = <header ref={header} className={styles.header}>
-    <Link to="/projects" className={styles.brand}>Lazulite Studio</Link>
+    {props.title !== undefined ? <Link to="/projects" data-role="inline" className="icon-button" aria-label={t('workspace.back')} title={t('workspace.back')}><Icon name="back"/></Link> : <span className={styles.brand}>Lazulite Studio</span>}
     {isBrowserRuntime && <span className={demoStyles.badge} title={t('demo.local')}>{t('demo.badge')}</span>}
     {props.title !== undefined && <><strong>{props.title}</strong>
     <span>{props.saving ? t('menu.saving') : props.dirty ? t('menu.unsaved') : t('menu.saved')}</span></>}

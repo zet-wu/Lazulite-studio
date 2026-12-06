@@ -51,7 +51,7 @@ for(const theme of ['light','dark'])test(`pitch navigation and ordered reference
  await page.screenshot({path:test.info().outputPath(`audio-${theme}.png`)});
  await page.getByRole('button',{name:'编辑',exact:true}).click();await page.screenshot({path:test.info().outputPath(`editor-${theme}.png`)});
  await page.getByRole('button',{name:'卡拉 OK',exact:true}).click();await page.screenshot({path:test.info().outputPath(`karaoke-${theme}.png`)});
- await page.getByRole('link',{name:'Lazulite Studio',exact:true}).click();
+ await page.getByRole('link',{name:'返回项目列表',exact:true}).click();
  await expect(page).toHaveURL(/\/projects$/);
  await page.screenshot({path:test.info().outputPath(`projects-${theme}.png`)});
 });

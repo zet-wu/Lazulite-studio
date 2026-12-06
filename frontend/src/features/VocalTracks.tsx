@@ -150,7 +150,7 @@ function VocalTrackContent(props: Props) {
   const upper=energyView?.upper??null;
   const trackSlots = {energy: (showEnergy && <div className={styles.segmentRow} data-acoustic-track data-vocal-focus tabIndex={-1}><strong data-timeline-text>{t('vocal.energy')}</strong><div className={styles.energyFrame} data-wheel-zoom data-timeline-pan="seek" tabIndex={-1}>
       <TimelineContent><svg className={styles.energy} viewBox="0 0 1000 55" preserveAspectRatio="none" aria-label={t('vocal.energyLabel')}><polyline fill="none" stroke="currentColor" strokeWidth="1" points={upper?energyView!.values.map((v,i)=>`${pct(energyView!.start_ms+i*energyView!.step_ms)*10},${54-v/upper*52}`).join(' '):''}/></svg></TimelineContent>
-      {!energy.isError && <TimelineIndicators playback />}
+      {!energy.isError && <TimelineIndicators playback beats />}
       {upper!==null && <small className={styles.scale}>{upper}</small>}
       {energy.isError && <span className={styles.energyError} role="alert">{t('vocal.energyFailed')}<IconButton icon="refresh" label={t('vocal.retryEnergy')} onClick={()=>void energy.refetch()}/></span>}
     </div></div>), segments: (showSegments && <div className={styles.segmentRow} data-acoustic-track data-vocal-focus tabIndex={-1}><strong data-timeline-text>{t('vocal.segment')}</strong><div data-wheel-zoom data-vocal-lane data-timeline-pan="pan" tabIndex={-1} className={styles.lane} style={{height:`calc(${Math.max(1,frozen.current.laneCount)} * var(--timeline-lane-height))`}} onPointerDown={e=>begin(e)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={clearDrag}>

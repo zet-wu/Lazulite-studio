@@ -688,7 +688,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
           </div>
         </TopMenu>
 </>);
-  const rulerPlot = (<div data-wheel-zoom className={styles.ruler} aria-label={t('media.ruler')} data-timeline-pan="seek" tabIndex={-1}><TimelineIndicators /><TimelineContent>{ticks.map((time) => <span data-timeline-text data-tick-ms={Math.round(time * 1e3)} key={time} style={{ left: `${(time - start) / span * 100}%` }}>{fmt(time)}</span>)}</TimelineContent></div>);
+  const rulerPlot = (<div data-wheel-zoom className={styles.ruler} aria-label={t('media.ruler')} data-timeline-pan="seek" tabIndex={-1}><TimelineContent>{ticks.map((time) => <span data-timeline-text data-tick-ms={Math.round(time * 1e3)} key={time} style={{ left: `${(time - start) / span * 100}%` }}>{fmt(time)}</span>)}</TimelineContent></div>);
   const wavePlot = (
       <div className={styles.waveRow} data-acoustic-track data-vocal-focus tabIndex={-1}>
         <div className={styles.sourceLabel}><Select aria-label={t('media.graphicSource')} title={t('media.graphicSource')} value={graphicSelection} onChange={e=>setGraphicChoice(e.target.value as 'original'|'vocal'|'backing')}><option value="original">{t('media.original')}</option>{vocalId && <option value="vocal">{t('media.vocals')}</option>}{canSelectBacking && <option value="backing">{t('media.backing')}</option>}</Select></div>
@@ -709,7 +709,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
           ref={observeCanvas}
           className={styles.wave}
         />
-        </TimelineContent><TimelineIndicators playback />
+        </TimelineContent><TimelineIndicators playback beats />
         <TimelineContent>
         {bandA != null && bandB != null && bandB > bandA && bandB >= start && bandA <= end && (
           <span
@@ -731,14 +731,14 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
     return <>
       {rulerPlot}
       {trackOrder.map(id=><Fragment key={id}>{tracks[id]}</Fragment>)}
-      <div className={styles.referenceOverlay} aria-hidden="true"><TimelineContent>{beatLines.map((line,index)=><span key={index} className={line.major?styles.beatLine:styles.beatSubLine} style={{left:`${(line.timeMs-startMs)/(endMs-startMs)*100}%`}} />)}</TimelineContent><span data-playhead className={styles.playhead}/></div>
+      <div className={styles.referenceOverlay} aria-hidden="true"><span data-playhead className={styles.playhead}/></div>
     </>;
   };
   const renderLyrics = (vocalTracks: Partial<Record<'energy'|'segments',ReactNode>> = {}) => document && onTimelineCommand ? (<TimelineTracks playbackFrame={timelinePlaybackFrame} follow={follow} locked={editingLocked} durationMs={asset?.source_duration_ms ?? null} document={document} selectedLineId={selectedLineId ?? null} startMs={startMs} endMs={endMs} positionMs={Math.round(position * 1e3)} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap}
             visible={visible} externalAnchors={combinedSegmentAnchors}
             apply={onTimelineCommand} onLocate={locate} onPan={(nextStartMs) => { setFollow(false); setStart(panViewport({ startMs: 0, spanMs: Math.round(span * 1e3) }, durationMs, nextStartMs).startMs / 1e3); }} onError={setTimelineError} renderTracks={tracks=>renderAll(tracks, vocalTracks)} />) : <div className={styles.plotArea}>{renderAll({},vocalTracks)}</div>;
   const plots = (
-    <TimelineIndicatorContext.Provider value={{ paddingMs, startMs, endMs, preview: timelinePreview, publish: publishTimelinePreview }}>
+    <TimelineIndicatorContext.Provider value={{ paddingMs, startMs, endMs, preview: timelinePreview, publish: publishTimelinePreview, beatLines }}>
       <div id="timeline-plots" tabIndex={-1} aria-label={t('media.timeline')} ref={setPlotsRef} className={styles.timelinePlots}
         onPointerDown={event => {
           const plot = (event.target as Element).closest<HTMLElement>('[data-timeline-pan]');

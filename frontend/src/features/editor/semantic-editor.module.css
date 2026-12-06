@@ -122,7 +122,7 @@
 .previewSettings { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 7px 16px; font-size: 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .previewBody { flex: 1; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; }
 .previewSettings label { display: inline-flex; align-items: center; gap: 5px; }
-.previewPlayer { height: min(62dvh, 620px); min-height: 300px; border-radius: 10px; overflow: hidden; color: var(--panel); background: radial-gradient(circle at 25% 15%, var(--lyric-ink), var(--canvas) 65%); }
+.previewPlayer { height: min(62dvh, 620px); min-height: 300px; border-radius: 10px; overflow: hidden; color: var(--preview-stage-ink); background: radial-gradient(circle at 25% 15%, var(--preview-stage-start), var(--preview-stage-end) 70%); }
 .previewPlayer > div { height: 100%; }
 .syncPanel { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .syncPanel button { border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; background: var(--canvas); color: var(--ink); cursor: pointer; }

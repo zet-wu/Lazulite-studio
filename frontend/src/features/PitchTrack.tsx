@@ -56,7 +56,7 @@ export function PitchTrack({ assetId, vocalResultId, vocalLabel, startMs, endMs,
           </span>
         </Tooltip>;
       })}</TimelineContent>
-      <TimelineIndicators playback />
+      <TimelineIndicators playback beats />
       {!notes.length && <div className={styles.overlay}><span role={track.error ? 'alert' : 'status'}>{status}</span></div>}
     </div>
   </div>;

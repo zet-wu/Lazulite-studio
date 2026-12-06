@@ -110,7 +110,7 @@ test('audio-edit-export-persistence', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: '词 hello demo ', exact: true })).toHaveValue('hello demo ');
   await expect.poll(() => audio.evaluate((element: HTMLAudioElement) => element.readyState)).toBeGreaterThanOrEqual(1);
   expect(await audio.evaluate((element: HTMLAudioElement) => element.duration)).toBeCloseTo(12, 1);
-  await page.getByRole('link', { name: 'Lazulite Studio', exact: true }).click();
+  await page.getByRole('link', { name: '返回项目列表', exact: true }).click();
   await expect(page.getByRole('link', { name: /本地演示/ })).toBeVisible();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: '删除项目 本地演示', exact: true }).click();
@@ -164,7 +164,7 @@ test('desktop-guidance-and-settings', async ({ page }) => {
   await screenshot(page, '04-desktop-guidance-settings.png');
   await page.keyboard.press('Escape');
   await save(page);
-  await page.getByRole('link', { name: 'Lazulite Studio', exact: true }).click();
+  await page.getByRole('link', { name: '返回项目列表', exact: true }).click();
   await page.getByRole('button', { name: /导出项目 本地演示/ }).click();
   await expect(notice).toBeVisible();
 });
@@ -254,7 +254,7 @@ test('audio-formats-replacement-and-release', async ({ page }) => {
   await page.locator('input[aria-label="导入音频文件"]').setInputFiles({ name: 'broken.wav', mimeType: 'audio/wav', buffer: Buffer.from('broken audio') });
   await expect(page.getByRole('alert').filter({ hasText: /浏览器无法解码此音频/ })).toBeVisible();
   await expect(page.locator('audio')).toHaveAttribute('src', current!);
-  await page.getByRole('link', { name: 'Lazulite Studio', exact: true }).click();
+  await page.getByRole('link', { name: '返回项目列表', exact: true }).click();
   await expect.poll(() => page.evaluate(url => (window as Window & { demoRevoked?: string[] }).demoRevoked?.includes(url!), current)).toBe(true);
   await writeFile(path.join(evidence, 'audio-formats.json'), JSON.stringify(formats, null, 2));
 });

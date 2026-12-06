@@ -80,8 +80,8 @@
 .loopHandle { position: absolute; z-index: 4; top: 0; bottom: 0; width: 12px; transform: translateX(-50%); border-inline: 2px solid var(--blue); background: var(--loop-handle); cursor: ew-resize; touch-action: none; }
 .beatLine { position: absolute; inset-block: 0; width: 1px; background: var(--beat-major); pointer-events: none; }
 .beatSubLine { position: absolute; inset-block: 0; width: 1px; border-left: 1px dashed var(--beat-minor); pointer-events: none; }
-:global([data-theme='dark']) .beatLine { background: var(--beat-major); }
-:global([data-theme='dark']) .beatSubLine { border-left-color: var(--beat-minor); }
+.spectrumBeatLine { position: absolute; inset-block: 0; width: 1px; background: var(--spectrum-beat-major); pointer-events: none; }
+.spectrumBeatSubLine { position: absolute; inset-block: 0; width: 1px; border-left: 1px dashed var(--spectrum-beat-minor); pointer-events: none; }
 .spectrogram canvas { display: block; width: 100%; height: 100%; border-radius: 3px; }
 .spectrogram small, .spectrumHint { color: var(--muted); font-size: 11px; margin: 0; }
 .timelineTools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 11px; color: var(--muted); }
@@ -109,7 +109,7 @@
 .trackBar[data-reversed].trackSelected .narrowColor { background: var(--overlap-selected); }
 .gapBar.gapBar[data-role] { height: var(--timeline-bar-height); min-height: var(--timeline-bar-height); border: 1px solid var(--gap-border); border-radius: 3px; justify-content: center; min-width: 12px; padding: 0 2px; border-color: var(--gap-border); background: var(--gap-surface); color: var(--gap-ink); font-size: 9px; }
 .gapBar.overlap[data-role] { border-color: var(--overlap-border); background: var(--overlap-surface); color: var(--overlap-ink); }
-.dragGuide { position: absolute; z-index: 3; inset-block: 0; width: 0; border-left: 2px dashed var(--timeline-guide); box-shadow: 1px 0 0 var(--playhead-halo); pointer-events: none; }
+.dragGuide { position: absolute; z-index: 3; inset-block: 0; width: 0; border-left: 2px solid var(--timeline-guide); box-shadow: 1px 0 0 var(--playhead-halo); pointer-events: none; }
 .dragGuide[data-valid="false"] { border-color: var(--danger); }
 .spectrumPlot { position: relative; height: 72px; overflow: hidden; }
 .play {
@@ -168,8 +168,6 @@
 
 .spectrogram, .spectrumHint { background: var(--timeline-surface); box-shadow: inset 0 0 0 1px var(--line); border-radius: 3px; }
 
-.ruler [data-drag-guide] { transform: none; }
-
 .expandedTracks { max-height: 240px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 .expandedGroup { display: flex; flex-direction: column; gap: var(--timeline-row-gap); padding-bottom: var(--timeline-row-gap); }
 .expandedGroup .trackRow > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -212,7 +210,7 @@
 
 .dragError { position: fixed; z-index: var(--z-tooltip); pointer-events: none; max-width: 320px; margin: 0; padding: 4px 8px; border: 1px solid var(--danger); border-radius: 4px; background: var(--panel); color: var(--danger); font-size: 11px; }
 
-.referenceOverlay { position:absolute; inset:0 0 0 calc(var(--timeline-label-width) + var(--timeline-gap)); pointer-events:none; overflow:hidden; z-index:2; }
+.referenceOverlay { position:absolute; inset:calc(14px + var(--timeline-row-gap)) 0 0 calc(var(--timeline-label-width) + var(--timeline-gap)); pointer-events:none; overflow:hidden; z-index:2; }
 .plotArea [data-playhead] { display:none; }
 .plotArea > .referenceOverlay [data-playhead] { display:var(--playhead-display,none); }
 .layerMenu { position:relative; font-size:11px; }
