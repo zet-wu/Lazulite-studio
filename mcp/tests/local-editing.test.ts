@@ -61,3 +61,18 @@ it.each(['translation', 'romanization'] as const)('counts cascaded %s content de
   expect(kind === 'translation' ? f.doc().lyrics.translationTracks : f.doc().lyrics.romanizationTracks).toEqual([]);
   expect(f.writes()).toBe(1);
 });
+
+it('inserts a background line with a client-ref parent in one CAS and rolls back invalid parents', async () => {
+  const f = fixture(), registry = createToolRegistry();
+  const result = await registry.call('edit_lyrics', { project_id: 'p', operations: [
+    { op: 'insert_line', after_line_id: 'l', text: '主唱', client_ref: 'parent' },
+    { op: 'insert_line', after_line_id: 'parent', text: '叠唱', background_of: 'parent', client_ref: 'bg' },
+  ] }, f) as { created_refs: Record<string,string> };
+  expect(f.writes()).toBe(1);
+  expect(f.doc().lyrics.lines.find(line => line.id === result.created_refs.bg)).toMatchObject({ backgroundOf: result.created_refs.parent, words: [{ text: '叠唱' }] });
+  const before = f.doc();
+  await expect(registry.call('edit_lyrics', { project_id: 'p', operations: [
+    { op: 'insert_line', after_line_id: 'l', text: 'invalid', background_of: 'missing' },
+  ] }, f)).rejects.toThrow();
+  expect(f.doc()).toEqual(before); expect(f.writes()).toBe(1);
+});

@@ -65,8 +65,12 @@ export function registerEditingTools(registry: ToolRegistry) {
           }
           case 'move_word': affected.add(resolve(operation.to_line_id)); command = { type: 'move-word', lineId: lineId!, wordId: wordId!, toLineId: resolve(operation.to_line_id), afterWordId: nullable(operation.after_word_id) }; break;
           case 'insert_line': {
-            const line = { ...createLine(operation.text), backgroundOf: operation.background_of ? resolve(operation.background_of) : null };
-            remember(refs, operation.client_ref, line.id); affected.add(line.id); command = { type: 'insert-line', afterLineId: nullable(operation.after_line_id), line }; break;
+            const line = createLine(operation.text);
+            remember(refs, operation.client_ref, line.id); affected.add(line.id);
+            const insert: LyricCommand = { type: 'insert-line', afterLineId: nullable(operation.after_line_id), line };
+            command = operation.background_of ? { type: 'batch', commands: [insert,
+              { type: 'set-background-of', lineId: line.id, parentLineId: resolve(operation.background_of) },
+            ] } : insert; break;
           }
           case 'delete_line': command = { type: 'delete-line', lineId: lineId! }; break;
           case 'move_line': command = { type: 'move-line', lineId: lineId!, afterLineId: nullable(operation.after_line_id) }; break;
