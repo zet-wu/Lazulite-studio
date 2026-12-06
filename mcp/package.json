@@ -7,7 +7,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "node scripts/build.mjs",
-    "start": "pnpm build && node dist/server.mjs"
+    "start": "node scripts/start.mjs"
   },
   "dependencies": {
     "@applemusic-like-lyrics/lyric": "1.0.2",

@@ -39,7 +39,7 @@ pnpm --dir mcp test
 pnpm --dir mcp build
 ```
 
-源码变更验证包含 MCP 类型检查、相关行为测试和 bundle 重建。开发启动使用 `pnpm --dir mcp start`，每次先从当前源码构建 `dist/server.mjs` 再启动；更改已运行服务的源码后需重启该进程。`dist/` 是本地构建产物，由 Git 忽略。
+源码变更验证包含 MCP 类型检查、相关行为测试和 bundle 重建。开发启动使用 `pnpm --dir mcp start`，每次先从当前源码构建 `dist/server.mjs` 再启动；更改已运行服务的源码后需重启该进程。`dist/` 是本地构建产物，由 Git 忽略。stdio 客户端使用下面的 Node 入口，构建信息输出到 stderr，stdout 保留给 MCP 消息。
 
 ## 连接方式
 
@@ -47,7 +47,7 @@ pnpm --dir mcp build
 - **独立 `stdio` 模式**：
 
 ```sh
-pnpm --dir mcp start --transport stdio --data-dir path/to/data
+node mcp/scripts/start.mjs --transport stdio --data-dir path/to/data
 ```
 
 ## 核心工具工作流说明

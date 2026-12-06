@@ -22,4 +22,4 @@ await esbuild.build({
   sourcemap: false,
 });
 
-console.log(`Built ${outfile}`);
+console.error(`Built ${outfile}`);
