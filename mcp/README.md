@@ -39,13 +39,15 @@ pnpm --dir mcp test
 pnpm --dir mcp build
 ```
 
+源码变更验证包含 MCP 类型检查、相关行为测试和 bundle 重建。开发启动使用 `pnpm --dir mcp start`，每次先从当前源码构建 `dist/server.mjs` 再启动；更改已运行服务的源码后需重启该进程。`dist/` 是本地构建产物，由 Git 忽略。
+
 ## 连接方式
 
 - **本地打包版默认 Streamable HTTP**：`portable.py` 启动时会自动拉起内置 Node 22 与 `app/mcp/server.mjs`，在同端口回环地址暴露 `http://127.0.0.1:15173/mcp`（校验回环 Host/Origin）。
 - **独立 `stdio` 模式**：
 
 ```sh
-node mcp/dist/server.mjs --transport stdio --data-dir path/to/data
+pnpm --dir mcp start --transport stdio --data-dir path/to/data
 ```
 
 ## 核心工具工作流说明
