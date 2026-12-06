@@ -1,7 +1,7 @@
 import { apiJson } from './client';
 import type { AlignmentResult, SmartExtendMode } from '../../domain/alignment';
 import type { Job } from './jobs';
-export type AlignmentOptions = {vocal_result_id?:string|null;audio_source:'vocals'|'original'; crop_vocals:boolean; scope_ids:string[]|null;scope_envelope_ids:string[]|null;convert_particles:boolean; normalize_input:boolean; strip_tone_digits:boolean; model_preview:string; use_hints:boolean; line_blank:boolean; rest_blank:boolean; rest_token:boolean; clear_unmatched:boolean; smart_extend:SmartExtendMode; merge_short_gaps:boolean; gap_threshold_ms:number};
+export type AlignmentOptions = {line_role?:'all'|'main'|'background';vocal_result_id?:string|null;audio_source:'vocals'|'original'; crop_vocals:boolean; scope_ids:string[]|null;scope_envelope_ids:string[]|null;convert_particles:boolean; normalize_input:boolean; strip_tone_digits:boolean; model_preview:string; use_hints:boolean; line_blank:boolean; rest_blank:boolean; rest_token:boolean; clear_unmatched:boolean; smart_extend:SmartExtendMode; merge_short_gaps:boolean; gap_threshold_ms:number};
 export const defaultAlignmentOptions = (): AlignmentOptions => ({audio_source:'vocals',crop_vocals:true,scope_ids:null,scope_envelope_ids:null,convert_particles:true, normalize_input:true, strip_tone_digits:false, model_preview:'', use_hints:false, line_blank:false, rest_blank:false, rest_token:false, clear_unmatched:false, smart_extend:'auto', merge_short_gaps:false, gap_threshold_ms:500});
 export type AlignmentCatalog = {directory:string;source:string;editable:boolean;error:string|null;items:{id:string|null;name:string;type:string|null;status:string;reason?:string;input_unit?:'char'|'mora_token';supports_tone_digits?:boolean;recommended_smart_extend?:boolean}[]};
 export type AlignmentSummary = {model_preview:string; line_count:number; skipped_count:number; unknown_count:number; hint_count:number; emitting_count:number; input_unit?: 'char'|'mora_token'; smart_extend_applied?:boolean};
@@ -14,6 +14,7 @@ export const alignmentApi = {
   directory: (path:string|null) => postJson<AlignmentCatalog>('/alignment-models/directory',{path}),
   preview: (pid:string, revision:string, model:string, options:AlignmentOptions) => {
     const query = new URLSearchParams({revision,model,convert_particles:String(options.convert_particles),normalize_input:String(options.normalize_input),strip_tone_digits:String(options.strip_tone_digits),smart_extend:options.smart_extend});
+    if (options.line_role) query.set('line_role',options.line_role);
     if (options.vocal_result_id) query.set('vocal_result_id',options.vocal_result_id);
     for (const id of options.scope_ids ?? []) query.append('scope_ids',id);
     for (const id of options.scope_envelope_ids ?? []) query.append('scope_envelope_ids',id);

@@ -431,6 +431,7 @@ export interface paths {
                     scope_envelope_ids?: string[];
                     /** @description Ready vocal or backing analysis result on the current source. */
                     vocal_result_id?: string;
+                    line_role?: components["schemas"]["AlignmentLineRole"];
                 };
                 header?: never;
                 path: {
@@ -1331,6 +1332,7 @@ export interface components {
             model_id?: "GAME-1.0-small" | "GAME-1.0-medium" | "GAME-1.0-large";
             note_count?: number;
             smart_extend?: components["schemas"]["SmartExtendMetadata"];
+            line_role?: components["schemas"]["AlignmentLineRole"];
         } & {
             [key: string]: unknown;
         };
@@ -2118,6 +2120,7 @@ export interface components {
             vocal_result_id?: string | null;
             scope_ids?: string[] | null;
             scope_envelope_ids?: string[] | null;
+            line_role?: components["schemas"]["AlignmentLineRole"];
         };
         VocalInput: {
             asset_id: string;
@@ -2148,6 +2151,12 @@ export interface components {
             /** @enum {unknown} */
             fallback_reason: "original_audio" | "pitch_not_available" | "pitch_empty" | null;
         };
+        /**
+         * @description Whole-song role filter; respects skip flags and cannot combine with local scope IDs.
+         * @default all
+         * @enum {string}
+         */
+        AlignmentLineRole: "all" | "main" | "background";
     };
     responses: {
         /** @description Session expired */

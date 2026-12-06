@@ -51,7 +51,7 @@ class AlignmentRunner:
         flags = {'use_hints', 'line_blank', 'rest_blank', 'rest_token', 'clear_unmatched',
                  'merge_short_gaps', 'normalize_input', 'strip_tone_digits', 'convert_particles'}
         expected = flags | {'revision', 'model_preview', 'smart_extend', 'gap_threshold_ms'}
-        if (set(params) - {'audio_source', 'crop_vocals', 'scope_ids', 'scope_envelope_ids', 'vocal_result_id'} != expected
+        if (set(params) - {'audio_source', 'crop_vocals', 'scope_ids', 'scope_envelope_ids', 'vocal_result_id', 'line_role'} != expected
                 or not isinstance(params['revision'], str) or any(type(params[k]) is not bool for k in flags)
                 or params['smart_extend'] not in ('auto', 'on', 'off')):
             raise ValueError('自动对齐参数无效，智能延长接受 auto、on 或 off')
@@ -62,6 +62,7 @@ class AlignmentRunner:
         params.setdefault('audio_source', 'vocals')
         params.setdefault('crop_vocals', True)
         params.setdefault('scope_ids', None)
+        params.setdefault('line_role', 'all')
         if params['audio_source'] not in ('vocals', 'original') or type(params['crop_vocals']) is not bool: raise ValueError('音频来源或人声片段裁切选项无效')
         if params['scope_ids'] is not None and (not isinstance(params['scope_ids'], list) or any(not isinstance(value, str) for value in params['scope_ids'])): raise ValueError('局部对齐范围无效')
         if params.get('scope_envelope_ids') is not None and not params['scope_ids']: raise ValueError('局部对齐包络需要读音范围')
@@ -71,9 +72,9 @@ class AlignmentRunner:
         if params.get('vocal_result_id'):
             self.validate_vocal(pid, params['vocal_result_id'], asset)
         if not isinstance(params['model_preview'], str): raise ValueError('需要有效模型预览')
-        model = self.models.capture(params['model_preview'], {k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles','smart_extend','revision','scope_ids')})
+        model = self.models.capture(params['model_preview'], {k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles','smart_extend','revision','scope_ids','line_role')})
         effective = reading_options(params, model)
-        projection = project_alignment(snapshot, params['use_hints'], model=model, scope_ids=params['scope_ids'],
+        projection = project_alignment(snapshot, params['use_hints'], model=model, scope_ids=params['scope_ids'], line_role=params['line_role'],
                                        particle_analyzer=self.particle_analyzer, **effective)
         if params['scope_ids'] is not None: alignment_envelope(snapshot, params['scope_ids'], params.get('scope_envelope_ids'))
         params['_model'] = model
@@ -122,7 +123,7 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     duration_ms = source_duration(db, pid, asset)
     if cancelled(): raise VocalCancelled()
     check_snapshot(params['_model'])
-    projection = build_alignment_projection(snapshot, params['use_hints'], model=params['_model'], scope_ids=params.get('scope_ids'), **{k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles')})
+    projection = build_alignment_projection(snapshot, params['use_hints'], model=params['_model'], scope_ids=params.get('scope_ids'), line_role=params.get('line_role', 'all'), **{k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles')})
     vocal = VocalRunner(db, root, cleanup=False, media_lifetime=media_lifetime)
     acoustics = snapshot['acoustics']; new_acoustics = None
     selected_id = params.get('vocal_result_id') or acoustics['analysisId']
@@ -218,4 +219,4 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
             raise ValueError('项目版本已改变，请重新运行')
         if cancelled(): raise VocalCancelled()
         persist_phonetics(root, pid, request['job_id'], acoustic, decoded, result, snapshot)
-    return {'kind':'alignment', 'smart_extend':smart_extend_meta, 'selection':params.get('scope_ids'), 'vocal_result_id': metadata['id'] if metadata and params['audio_source'] == 'vocals' else None, 'vocal_segments': intersect_segments(selected_segments or metadata['segments'], duration_ms)[0] if metadata else None, 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}
+    return {'kind':'alignment', 'smart_extend':smart_extend_meta, 'selection':params.get('scope_ids'), 'line_role':params.get('line_role', 'all'), 'vocal_result_id': metadata['id'] if metadata and params['audio_source'] == 'vocals' else None, 'vocal_segments': intersect_segments(selected_segments or metadata['segments'], duration_ms)[0] if metadata else None, 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}

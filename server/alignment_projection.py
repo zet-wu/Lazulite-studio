@@ -8,7 +8,7 @@ from .amll_compatibility import TT, TM, XML, ST, RUBY
 from .time_units import parse_ttml_seconds
 
 
-def build_alignment_projection(snapshot, use_hints=False, *, model=None, normalize_input=True, strip_tone_digits=False, convert_particles=False, particle_analyzer=None, scope_ids=None):
+def build_alignment_projection(snapshot, use_hints=False, *, model=None, normalize_input=True, strip_tone_digits=False, convert_particles=False, particle_analyzer=None, scope_ids=None, line_role='all'):
     root = ET.fromstring(snapshot['lyrics']['draftTtml'])
     rows = []
     for parent in root.iter(TT+'p'):
@@ -28,7 +28,7 @@ def build_alignment_projection(snapshot, use_hints=False, *, model=None, normali
     scope = []
     for row in rows:
         line_id = identity(row)
-        if line_id in skipped: continue
+        if line_id in skipped or line_role == 'main' and row.get(TM+'role') == 'x-bg' or line_role == 'background' and row.get(TM+'role') != 'x-bg': continue
         words = [child for child in row if child.tag == TT+'span' and not any(role != 'expletive' for role in child.get(TM+'role', '').split())]
         text, units = '', []
         for wi, word in enumerate(words):
@@ -95,10 +95,13 @@ def build_alignment_projection(snapshot, use_hints=False, *, model=None, normali
 
 def project_alignment(snapshot, use_hints=False, **options):
     """Validate an external selection while projecting a preview or a submitted run."""
+    line_role = options.get('line_role', 'all')
+    if line_role not in ('all', 'main', 'background'): raise ValueError('对齐行角色无效')
     scope_ids = options.get('scope_ids')
+    if scope_ids is not None and line_role != 'all': raise ValueError('行角色过滤仅用于整曲对齐')
     selected = set(scope_ids) if scope_ids is not None else None
-    if selected is not None and (len(selected) != len(scope_ids) or len(selected) < 2):
-        raise ValueError('局部对齐至少需要两个不同读音单元')
+    if selected is not None and (len(selected) != len(scope_ids) or len(selected) < 1):
+        raise ValueError('局部对齐至少需要一个读音单元')
     projection = build_alignment_projection(snapshot, use_hints, **options)
     if selected is not None and {item['object_id'] for item in projection['scope']} != selected:
         raise ValueError('局部对齐范围与当前读音单元不匹配')

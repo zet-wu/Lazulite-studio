@@ -110,3 +110,21 @@ test('row-only timing opens local alignment and previews its row envelope',async
  expect(new URL(preview.url()).searchParams.getAll('scope_envelope_ids')).toEqual(['selected']);
  await expect(dialog.getByRole('button',{name:'开始对齐',exact:true})).toBeEnabled();
 });
+
+
+test('single-word row uses its valid envelope for local alignment',async({page})=>{
+ const url='/api/v1/projects/music-packaging/document';
+ const before=await(await page.request.get(url)).json();
+ before.document.lyrics.draftTtml=before.document.lyrics.draftTtml.replace(/<span studio:id="b"[^>]*>b<\/span>/,'').replace('>a</span>','>Attack</span>');
+ expect((await page.request.put(url,{headers:{origin:'http://127.0.0.1:5175','if-match':before.revision},data:before})).ok()).toBeTruthy();
+ await page.route('**/api/v1/capabilities',route=>route.fulfill({json:{schema_version:'studio-capabilities-v1',items:[{id:'job.alignment',enabled:true,reason:null}]}}));
+ await page.goto('/projects/music-packaging/edit');
+ await page.locator('[data-outline-drag]').first().click({button:'right'});
+ const action=page.getByRole('menuitem',{name:'局部对齐',exact:true});await expect(action).toBeEnabled();await action.click();
+ const dialog=page.getByRole('dialog',{name:'局部对齐',exact:true});
+ const response=page.waitForResponse(r=>r.url().includes('/alignment-preview?'));
+ await dialog.getByRole('combobox',{name:'对齐模型',exact:true}).selectOption({label:'model · torchaudio-mms-fa'});
+ const preview=await response;expect(preview.ok()).toBeTruthy();
+ expect(new URL(preview.url()).searchParams.getAll('scope_ids')).toEqual(['a']);
+ await expect(dialog.getByRole('button',{name:'开始对齐',exact:true})).toBeEnabled();
+});

@@ -21,6 +21,7 @@ export type AlignmentResult = {
   kind: 'alignment';
   smart_extend?: SmartExtendMetadata;
   selection?: string[] | null;
+  line_role?: 'all' | 'main' | 'background';
   vocal_result_id?: string | null;
   vocal_segments?: Acoustics['segments'] | null;
   normalization?: { clipped: number; dropped: number };
@@ -36,8 +37,11 @@ export function mergeAlignment(project: ProjectDocument, result: AlignmentResult
   if (gapThresholdMs !== null && (!Number.isSafeInteger(gapThresholdMs) || gapThresholdMs <= 0)) throw new MessageError(message('alignment.gapThreshold'));
   if (result.alignment.schema !== 'lazulite-japanese-result-v1') throw new MessageError(message('alignment.resultVersion'));
   const selection = result.selection ? new Set(result.selection) : null;
-  if (selection && (selection.size < 2 || selection.size !== result.selection!.length)) throw new MessageError(message('alignment.rangeMismatch'));
+  if (selection && (selection.size < 1 || selection.size !== result.selection!.length)) throw new MessageError(message('alignment.rangeMismatch'));
   const next = structuredClone(project), skipped = new Set(selection ? [] : project.editing.skippedAlignmentLineIds);
+  for (const line of project.lyrics.lines) {
+    if (result.line_role === 'main' && line.backgroundOf || result.line_role === 'background' && !line.backgroundOf) skipped.add(line.id);
+  }
   const units = new Map(result.alignment.units.map(unit => [unit.unit_id, unit]));
   if (units.size !== result.alignment.units.length) throw new MessageError(message('alignment.duplicateIds'));
   const groups = new Map<string, string[]>();

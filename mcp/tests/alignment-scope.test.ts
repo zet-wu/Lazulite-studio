@@ -72,3 +72,21 @@ it('reports discontiguous pronounceable targets without rejecting and keeps meta
  expect(await registry.call('preview_alignment',{...base,scope_line_ids:['l','middle']},f)).not.toHaveProperty('warnings');
  expect(await registry.call('preview_alignment',base,f)).not.toHaveProperty('envelope_ms');
 });
+
+it('passes whole-song role filters without local envelopes or document edits and allows one local leaf',async()=>{
+ const calls:{url:URL;init?:RequestInit}[]=[];
+ const f=projectFixture(fixture(),(url,init)=>{calls.push({url,init});return Response.json(url.pathname.endsWith('/jobs')?{items:[]}:url.pathname.endsWith('/alignment-preview')?{model_preview:'token',emitting_count:1}:{id:'j',project_id:'p',kind:'alignment',status:'queued'});});
+ const registry=createToolRegistry(),base={project_id:'p',model_id:'m'};
+ for(const role of ['main','background']){
+  const preview=await registry.call('preview_alignment',{...base,line_role:role},f);
+  expect(preview).toMatchObject({line_role:role,scope_ids:null});expect(preview).not.toHaveProperty('envelope_ms');
+  expect(calls.at(-1)!.url.searchParams.get('line_role')).toBe(role);
+  await registry.call('start_alignment',{...base,line_role:role},f);
+  expect(JSON.parse(String(calls.at(-1)!.init?.body)).params).toMatchObject({line_role:role,scope_ids:null,scope_envelope_ids:null});
+ }
+ for(const tool of ['preview_alignment','start_alignment']){
+  await expect(registry.call(tool,{...base,line_role:'main',scope_ids:['r1']},f)).rejects.toMatchObject({status:422});
+  await registry.call(tool,{...base,scope_ids:['r1']},f);
+ }
+ expect(f.writes()).toBe(0);
+});

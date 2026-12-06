@@ -112,7 +112,7 @@ def test_local_projection_overrides_skip_flags_and_only_projects_selected_leaves
     assert [item['object_id'] for item in result['scope']]==['r1','r3']
     assert result['summary']['skipped_count']==0
     assert alignment_envelope(snapshot,['r1','r3'])==(200,800)
-    for ids in [['r1'],['r1','r1'],['r1','missing']]:
+    for ids in [[],['r1','r1'],['r1','missing']]:
         with pytest.raises(ValueError):project_alignment(snapshot,scope_ids=ids)
     with pytest.raises(ValueError,match='时间包络'):alignment_envelope(snapshot,['mixed','space'])
 
@@ -129,3 +129,18 @@ def test_local_envelope_includes_related_rows_words_and_leaves_without_padding()
     with pytest.raises(ValueError): alignment_envelope(snapshot, [], ['main'])
     snapshot['lyrics']['draftTtml'] = snapshot['lyrics']['draftTtml'].replace('begin="0.05" end="2.2"', 'begin="0.05" end="2.2" studio:null="begin end"')
     assert alignment_envelope(snapshot, ['r1', 'r3'], ['main']) == (100, 2000)
+
+
+def test_role_filter_is_read_only_and_keeps_skip_flags():
+    from copy import deepcopy
+    import pytest
+    snapshot = fixture()
+    before = deepcopy(snapshot)
+    assert [line['line_id'] for line in project_alignment(snapshot, line_role='main')['request']['lines']] == ['main']
+    assert [line['line_id'] for line in project_alignment(snapshot, line_role='background')['request']['lines']] == ['bg']
+    assert snapshot == before
+    snapshot['editing']['skippedAlignmentLineIds'] = ['bg']
+    assert project_alignment(snapshot, line_role='background')['summary']['line_count'] == 0
+    with pytest.raises(ValueError, match='角色'): project_alignment(snapshot, line_role='invalid')
+    with pytest.raises(ValueError, match='整曲'): project_alignment(snapshot, line_role='main', scope_ids=['r1'])
+    assert [item['object_id'] for item in project_alignment(snapshot, scope_ids=['r1'])['scope']] == ['r1']

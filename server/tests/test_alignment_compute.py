@@ -171,3 +171,25 @@ def test_audio_source_crop_and_scope_are_independent(tmp_path,monkeypatch,audio_
         for unit in result['alignment']['units']:
             for point in unit['proposed_timing'].values():
                 if point is not None:assert lower<=point['time']<=upper
+
+
+@pytest.mark.parametrize('role,expected', [('main','lead'),('background','back')])
+def test_role_projection_uses_full_audio_for_untimed_rows(tmp_path, monkeypatch, role, expected):
+    from lazulite.alignment.japanese import backend, run
+    from server.alignment_models import model_snapshot
+    from server.project_document import initial_project
+    _,db,revision=prepare(tmp_path,monkeypatch)
+    snapshot=initial_project('<tt xmlns="http://www.w3.org/ns/ttml" xmlns:studio="urn:lazulite:studio:draft" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><p xml:id="lead"><span studio:id="a">a</span><span studio:id="back" ttm:role="x-bg"><span studio:id="b">(b)</span></span></p></body></tt>')
+    revision=RevisionStore(db,tmp_path/'projects').create('p',snapshot,revision)['id']
+    monkeypatch.setattr(backend,'open_backend',lambda path,device:AcousticBackend(None))
+    captured=[]; original=run.compute_acoustics
+    def compute(prepared,*args,**kwargs):
+        captured.append([(s.core_start,s.core_end) for s in prepared.segments])
+        return original(prepared,*args,**kwargs)
+    monkeypatch.setattr(run,'compute_acoustics',compute)
+    with db.connect() as c: asset=c.execute("SELECT source_asset_id FROM projects WHERE id='p'").fetchone()[0]
+    params={'revision':revision,'asset_id':asset,'_model':model_snapshot(tmp_path/'models/model'),'convert_particles':False,'normalize_input':True,'strip_tone_digits':False,'smart_extend_applied':False,'use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'audio_source':'original','crop_vocals':False,'scope_ids':None,'line_role':role}
+    result=run_alignment({'database':str(db.path),'root':str(tmp_path/'projects'),'project_id':'p','params':params,'asset_path':str(tmp_path/'projects/p/source/original'),'job_id':'role'},lambda *args:None,lambda:False)
+    assert captured == [[(0,2)]]
+    assert result['selection'] is None and result['line_role'] == role
+    assert {item['line_id'] for item in result['scope']} == {expected}

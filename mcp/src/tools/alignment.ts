@@ -26,13 +26,15 @@ function toolError(status: number, code: string, message: string, extra: Partial
 
 const continuousWindow = 'A local alignment uses one continuous [min, max] audio window. Split discontiguous targets into independent tasks; preview, submit and apply each in turn.';
 const scopeSchema = () => ({
-  scope_ids: z.array(id()).min(2).optional().describe(`Reading leaf IDs; mutually exclusive with scope_line_ids and scope_word_ids. ${continuousWindow}`),
+  line_role: z.enum(['all','main','background']).default('all').describe('Whole-song role filter; respects skip_alignment, keeps the full audio range and preserves document flags. Non-all roles cannot combine with local scopes.'),
+  scope_ids: z.array(id()).min(1).optional().describe(`Reading leaf IDs; mutually exclusive with scope_line_ids and scope_word_ids. ${continuousWindow}`),
   scope_line_ids: z.array(id()).min(1).optional().describe(`Single or consecutive adjacent rows, using row/word/ruby union envelope without padding. ${continuousWindow}`),
   scope_word_ids: z.array(id()).min(1).optional().describe(`Adjacent words, using word/ruby union envelope without padding. ${continuousWindow}`),
 });
-async function resolveScope(client: import('../client').StudioClient, projectId: string, revision: string, args: {scope_ids?:string[];scope_line_ids?:string[];scope_word_ids?:string[]}) {
+async function resolveScope(client: import('../client').StudioClient, projectId: string, revision: string, args: {scope_ids?:string[];scope_line_ids?:string[];scope_word_ids?:string[];line_role?:'all'|'main'|'background'}) {
   if ([args.scope_ids,args.scope_line_ids,args.scope_word_ids].filter(value => value !== undefined).length > 1) invalid('scope_ids, scope_line_ids and scope_word_ids are mutually exclusive.');
   const ids = args.scope_line_ids ?? args.scope_word_ids ?? args.scope_ids;
+  if (ids && args.line_role && args.line_role !== 'all') invalid('line_role filtering is only available for whole-song alignment.');
   if (!ids) return { options: {scope_ids:null,scope_envelope_ids:null}, envelope_ms: null, warnings: [] as string[] };
   const envelope = await client.getDocumentEnvelope(projectId);
   if (envelope.revision !== revision) throw toolError(412,'revision_conflict','Selection revision changed; read and preview again.');
@@ -46,7 +48,7 @@ async function resolveScope(client: import('../client').StudioClient, projectId:
   const scope = args.scope_ids
     ? { ids, envelopeIds: null, ...timeEnvelope(leaves.filter(unit => ids.includes(unit.id))) }
     : localAlignmentTargets(doc.lyrics, kind, ids);
-  if (scope.ids.length < 2) invalid('Local alignment requires at least two reading leaves.');
+  if (scope.ids.length < 1) invalid('Local alignment requires at least one reading leaf.');
   if (scope.beginMs === null || scope.endMs === null || scope.beginMs >= scope.endMs) invalid('Selected units have no valid time envelope; set row/word timing first.');
   const warnings: string[] = [];
   const pronounceable = (word: typeof words[number]['word']) => /[\p{L}\p{N}]/u.test(word.rubyUnits.length ? word.rubyUnits.map(unit => unit.reading).join('') : word.text);
@@ -201,16 +203,17 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       smart_extend: z.enum(smartExtendModes).default('auto').describe('Use the model recommendation, or explicitly turn end extension on or off.'),
     },
     execute: async (
-      { project_id, model_id, revision, convert_particles, normalize_input, strip_tone_digits, smart_extend, detail, line_ids, vocal_result_id, ...selection },
+      { project_id, model_id, revision, convert_particles, normalize_input, strip_tone_digits, smart_extend, detail, line_ids, vocal_result_id, line_role, ...selection },
       { client },
     ) => {
       const targetRevision = revision ?? (await client.getDocumentEnvelope(project_id)).revision;
-      const { options: scope, envelope_ms, warnings } = await resolveScope(client,project_id,targetRevision,selection);
+      const { options: scope, envelope_ms, warnings } = await resolveScope(client,project_id,targetRevision,{...selection,line_role});
       const summary = await client.previewAlignment(project_id, targetRevision, model_id, {
         convert_particles,
         normalize_input,
         strip_tone_digits,
         smart_extend,
+        line_role,
         ...scope,
         ...(vocal_result_id ? {vocal_result_id} : {}),
       });
@@ -224,7 +227,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
         allowed = new Set(doc.lyrics.lines.filter(line => line_ids.includes(line.id)).flatMap(line => line.words.flatMap(word => [word.id, ...word.rubyUnits.map(unit => unit.id)])));
       }
       const issues = inputs.filter(input => input.problem || input.unknown_characters?.length);
-      return { project_id, revision: targetRevision, model_id, ...scope, ...counts, ...(vocal_result_id ? {vocal_result_id} : {}),
+      return { project_id, revision: targetRevision, model_id, line_role, ...scope, ...counts, ...(vocal_result_id ? {vocal_result_id} : {}),
         ...(scope.scope_ids ? {envelope_ms, ...(warnings.length ? {warnings} : {})} : {}),
         ...(detail === 'summary' ? { issues: issues.map(({ object_id, problem, unknown_characters }) => ({ object_id, problem, unknown_characters })) }
           : { inputs: (detail === 'full' ? inputs : issues).filter(input => !allowed || allowed.has(input.object_id)) }),
@@ -288,6 +291,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
           convert_particles: args.convert_particles,
           normalize_input: args.normalize_input,
           strip_tone_digits: args.strip_tone_digits,
+          line_role: args.line_role,
           smart_extend: args.smart_extend,
           ...scope,
           ...(args.vocal_result_id ? {vocal_result_id:args.vocal_result_id} : {}),
@@ -324,7 +328,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       }
 
       const options: AlignmentOptions = {
-        audio_source:args.audio_source, crop_vocals:args.crop_vocals,...scope,
+        line_role:args.line_role, audio_source:args.audio_source, crop_vocals:args.crop_vocals,...scope,
         ...(args.vocal_result_id ? {vocal_result_id:args.vocal_result_id} : {}),
         convert_particles: args.convert_particles,
         normalize_input: args.normalize_input,

@@ -761,6 +761,7 @@ def create_app(
     @api.get('/projects/{pid}/alignment-preview')
     def alignment_preview(pid: str, revision: str, model: str, vocal_result_id: str | None = None,
                           normalize_input: bool = True, strip_tone_digits: bool = False, convert_particles: bool = True,
+                          line_role: Literal['all', 'main', 'background'] = 'all',
                           smart_extend: Literal['auto', 'on', 'off'] = 'auto', scope_ids: list[str] | None = Query(default=None),
                           scope_envelope_ids: list[str] | None = Query(default=None), _=Depends(auth)):
         project(pid)
@@ -769,9 +770,9 @@ def create_app(
             if vocal_result_id is not None: alignment_runner.validate_vocal(pid, vocal_result_id, asset)
             options = {'normalize_input':normalize_input, 'strip_tone_digits':strip_tone_digits, 'convert_particles':convert_particles}
             if scope_envelope_ids is not None or scope_ids is not None: alignment_envelope(snapshot, scope_ids or [], scope_envelope_ids)
-            key, selected = model_catalog.preview(model, {**options, 'smart_extend':smart_extend, 'revision':revision, 'scope_ids':scope_ids})
+            key, selected = model_catalog.preview(model, {**options, 'smart_extend':smart_extend, 'revision':revision, 'scope_ids':scope_ids, 'line_role':line_role})
             summary = project_alignment(snapshot, model=selected, particle_analyzer=configured_reading_proposer,
-                                        scope_ids=scope_ids, **reading_options(options, selected))['summary']
+                                        scope_ids=scope_ids, line_role=line_role, **reading_options(options, selected))['summary']
             return {**summary, 'model_preview':key, 'input_unit': selected['input_unit'],
                     'smart_extend_applied': resolve_smart_extend(smart_extend, selected)}
         except AlignmentRevisionMismatchError as exc: alignment_revision_mismatch(exc)

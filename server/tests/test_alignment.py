@@ -204,3 +204,36 @@ def test_cpu_retry_requests_a_new_preview_for_previous_alignment_input(tmp_path)
         assert reply.status_code == 409
         assert reply.json()['code'] == 'alignment_input_version_changed'
         assert len(client.get('/api/v1/projects/p/jobs').json()['items']) == 1
+
+
+def test_whole_song_role_filter_and_single_leaf_local_contract(tmp_path, monkeypatch):
+ client,db,revision=prepare(tmp_path,monkeypatch)
+ with client:
+  snapshot = initial_project('''<tt xmlns="http://www.w3.org/ns/ttml" xmlns:studio="urn:lazulite:studio:draft" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><p xml:id="main"><span studio:id="lead">あ</span><span studio:id="bg" ttm:role="x-bg" begin="0.1" end="1.2"><span studio:id="attack">(Attack)</span></span></p></body></tt>''')
+  revision=RevisionStore(db,tmp_path/'projects').create('p',snapshot,revision)['id']
+  model=client.get('/api/v1/alignment-models').json()['items'][0]['id']
+  original=client.get('/api/v1/projects/p/document').json()
+  headers={'origin':'http://studio'}
+  for role,expected in [('main','main'),('background','bg')]:
+   preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'line_role':role})
+   assert preview.status_code == 200,preview.text
+   assert preview.json()['line_count'] == 1
+   params={'revision':revision,'model_preview':preview.json()['model_preview'],'line_role':role,'convert_particles':True,'normalize_input':True,'strip_tone_digits':False,'smart_extend':'auto','use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':True,'merge_short_gaps':False,'gap_threshold_ms':500,'audio_source':'original','crop_vocals':False}
+   # A token previewed for one role cannot be submitted for another role.
+   mismatch=client.post('/api/v1/projects/p/jobs/alignment',json={'params':{**params,'line_role':'all'}},headers=headers)
+   assert mismatch.status_code == 422,mismatch.text
+   submitted=client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers=headers)
+   assert submitted.status_code == 202,submitted.text
+   jid=submitted.json()['id']; assert wait(client,jid)['status'] == 'succeeded'
+   result=client.get(f'/api/v1/jobs/{jid}/result').json()
+   assert result['line_role'] == role
+   assert {item['line_id'] for item in result['scope']} == {expected}
+  local=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'scope_ids':['attack'],'scope_envelope_ids':['bg']})
+  assert local.status_code == 200,local.text
+  params.update(line_role='all',model_preview=local.json()['model_preview'],scope_ids=['attack'],scope_envelope_ids=['bg'])
+  submitted=client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers=headers)
+  assert submitted.status_code == 202,submitted.text
+  assert wait(client,submitted.json()['id'])['status'] == 'succeeded'
+  invalid=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'scope_ids':['lead']})
+  assert invalid.status_code == 409 # Untimed selection still requires an envelope.
+  assert client.get('/api/v1/projects/p/document').json() == original

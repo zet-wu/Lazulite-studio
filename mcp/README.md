@@ -16,7 +16,7 @@
 | `src/client.ts` | Studio HTTP 客户端：自动发现 `data/runtime/identity.json`（或读取 `STUDIO_URL`），处理会话/CSRF、`If-Match` 与 `Idempotency-Key` |
 | `src/tools/registry.ts` | 协议无关的工具注册表与统一错误映射 |
 | `src/tools/cas.ts` | 乐观锁写入封装（读取最新修订 → 执行领域事务 → 序列化校验 → `If-Match` 保存） |
-| `src/tools/read.ts` | 只读查询：`list_projects`、`get_project_summary`、`get_source_metadata`、`get_lyrics`（支持分级 JSON 与分页 TTML） |
+| `src/tools/read.ts` | 只读查询：`list_projects`、`get_project_summary`、`get_source_metadata`、`get_lyrics`（支持分级 JSON、默认全曲 TTML 与显式分页视图） |
 | `src/tools/metadata-singers.ts` | 元数据与歌手管理：`update_metadata`、`manage_singers` |
 | `src/tools/lyrics-acquisition.ts` | 歌词检索与导入：`search_online_lyrics`、`fetch_online_lyrics`、`get_embedded_lyrics`、`import_lyrics` |
 | `src/tools/reading.ts` | 自动注音分析与写入：`analyze_japanese_reading`、`list_dictionaries`、`analyze_dictionary_reading`、`apply_readings` |
@@ -50,7 +50,7 @@ node mcp/dist/server.mjs --transport stdio --data-dir path/to/data
 
 ## 核心工具工作流说明
 
-- **全局与局部自动对齐**：`preview_alignment` 与 `start_alignment` 除了全曲对齐外，还支持传入互斥的 `scope_line_ids`、`scope_word_ids` 或 `scope_ids` 执行局部对齐，并可分别指定 `audio_source`（`vocals` / `original`）与 `crop_vocals`。局部对齐会截取所选目标的最小起点到最大终点作为连续音频窗口；因此重算不相邻的多处异常行时，应按单行或连续相邻行拆分为独立任务逐个预览、运行并应用。
+- **全局与局部自动对齐**：`preview_alignment` 与 `start_alignment` 整曲可通过 `line_role=all|main|background` 按角色过滤并保持项目跳过标记；局部至少一个读音叶且具备有效时间包络，还支持传入互斥的 `scope_line_ids`、`scope_word_ids` 或 `scope_ids` 执行局部对齐，并可分别指定 `audio_source`（`vocals` / `original`）与 `crop_vocals`。局部对齐会截取所选目标的最小起点到最大终点作为连续音频窗口；因此重算不相邻的多处异常行时，应按单行或连续相邻行拆分为独立任务逐个预览、运行并应用。
 - **异常筛查与声谱/多候选对比复核**：`inspect_alignment_anomalies` 用于快速筛查极短音节、同行同元音时长失衡或缺失时间轴的候选行；筛出候选后，可配合 `get_timeline_visual` 查看人声能量曲线、局部声谱与编号读音条（检查长拖音尾音提前结束、间奏边界吸引或相邻词滑移），或调用 `get_audio_excerpt` 获取对应时间窗的音频切片复核；局部换模型重算后，可先不应用结果，使用 `compare_alignment_results` 在同一当前修订上对比“当前保存时间轴”与 1–2 个候选任务的时间轴与分歧边界（默认阈值 80 ms），确认后再调用 `apply_alignment_result` 或直接 `edit_timing` 微调端点。
 - **批处理闭合短空隙**：`batch_edit_lyrics` 的 `smooth` 操作会沿着同一行内的连续读音单元（有注音的词按各个注音、无注音的词按正文词）消除短于阈值的微小空隙或轻微重叠，并自动同步父词与父行的时间包络；`include_non_cjk` 默认关闭，开启后可一并处理拉丁字母等非中日韩读音（纯空白与标点始终跳过）。
 

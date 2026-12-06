@@ -153,3 +153,25 @@ it('uses row/word and leaf union envelopes even before leaf timing exists', () =
  Object.assign(word.rubyUnits[0],{beginMs:300,endMs:800});
  expect(localAlignmentTargets(p.lyrics,'lines',[line.id])).toMatchObject({beginMs:300,endMs:800});
 });
+
+it.each(['main','background'] as const)('applies whole-song %s results preserving the other role, flags and undo history', role => {
+ const p=fixture();p.lyrics.lines[1].backgroundOf='a';
+ Object.assign(p.lyrics.lines[0].words[0],{beginMs:100,endMs:500});Object.assign(p.lyrics.lines[1].words[0],{beginMs:200,endMs:400});
+ const r=result(p,[[1,2],[3,4]]);r.line_role=role;
+ const lineId=role==='main'?'a':'b';
+ r.mapping=r.mapping.filter(item=>item.line_id===lineId);r.scope=r.scope.filter(item=>item.line_id===lineId);r.alignment.units=r.alignment.units.filter(item=>item.line_id===lineId);
+ const next=mergeAlignment(p,r,5000,true).project;
+ expect(next.lyrics.lines[role==='main'?1:0]).toEqual(p.lyrics.lines[role==='main'?1:0]);
+ expect(next.editing).toEqual(p.editing);
+ const state=executeProjectCommand(createProjectEditorState(p),{type:'alignment',source:p,project:next});
+ expect(undoProjectCommand(state).present).toEqual(p);expect(redoProjectCommand(undoProjectCommand(state)).present).toEqual(next);
+ expect(parseProject(serializeProject(next))).toEqual(next);
+ // A stale/mismatched role cannot consume the scope for the other role.
+ expect(()=>mergeAlignment(p,{...r,line_role:role==='main'?'background':'main'},5000)).toThrow();
+});
+it('applies a single selected leaf and retains unselected timings',()=>{
+ const p=fixture(),r=result(p,[[1,2],[3,4]]);
+ r.mapping=r.mapping.slice(0,1);r.scope=r.scope.slice(0,1);r.alignment.units=r.alignment.units.slice(0,1);r.selection=[p.lyrics.lines[0].words[0].id];
+ const next=mergeAlignment(p,r,5000).project;
+ expect(next.lyrics.lines[0].words[0]).toMatchObject({beginMs:1000,endMs:2000});expect(next.lyrics.lines[1]).toEqual(p.lyrics.lines[1]);
+});

@@ -1359,7 +1359,7 @@
               "items": {
                 "type": "string"
               },
-              "minItems": 2
+              "minItems": 1
             },
             "description": "Selected reading leaf IDs; overrides global skip flags. Repeated query parameter."
           },
@@ -1371,7 +1371,7 @@
               "items": {
                 "type": "string"
               },
-              "minItems": 2
+              "minItems": 1
             },
             "description": "所选读音所属行/词的时间包络标识，严格无缓冲"
           },
@@ -1383,6 +1383,13 @@
               "type": "string"
             },
             "description": "Ready vocal or backing analysis result on the current source."
+          },
+          {
+            "name": "line_role",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AlignmentLineRole"
+            }
           }
         ],
         "responses": {
@@ -3585,6 +3592,9 @@
           },
           "smart_extend": {
             "$ref": "#/components/schemas/SmartExtendMetadata"
+          },
+          "line_role": {
+            "$ref": "#/components/schemas/AlignmentLineRole"
           }
         },
         "additionalProperties": true
@@ -6320,6 +6330,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "line_role": {
+            "$ref": "#/components/schemas/AlignmentLineRole"
           }
         },
         "additionalProperties": false
@@ -6432,6 +6445,16 @@
             ]
           }
         }
+      },
+      "AlignmentLineRole": {
+        "type": "string",
+        "enum": [
+          "all",
+          "main",
+          "background"
+        ],
+        "default": "all",
+        "description": "Whole-song role filter; respects skip flags and cannot combine with local scope IDs."
       }
     }
   }

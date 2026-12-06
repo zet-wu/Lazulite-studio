@@ -136,6 +136,7 @@ export type AlignmentPreviewSummary = {
 };
 
 export type AlignmentOptions = {
+  line_role?: 'all' | 'main' | 'background';
   vocal_result_id?: string;
   audio_source: 'vocals' | 'original';
   crop_vocals: boolean;
@@ -574,7 +575,7 @@ export class StudioClient {
     projectId: string,
     revision: string,
     model: string,
-    options: Pick<AlignmentOptions, 'convert_particles' | 'normalize_input' | 'strip_tone_digits' | 'smart_extend'> & {scope_ids?:string[]|null;scope_envelope_ids?:string[]|null;vocal_result_id?:string},
+    options: Pick<AlignmentOptions, 'convert_particles' | 'normalize_input' | 'strip_tone_digits' | 'smart_extend'> & {line_role?:'all'|'main'|'background';scope_ids?:string[]|null;scope_envelope_ids?:string[]|null;vocal_result_id?:string},
   ): Promise<AlignmentPreviewSummary> {
     const query = new URLSearchParams({
       revision,
@@ -584,6 +585,7 @@ export class StudioClient {
       strip_tone_digits: String(options.strip_tone_digits),
       smart_extend: options.smart_extend,
     });
+    if (options.line_role) query.set('line_role',options.line_role);
     if (options.vocal_result_id) query.set('vocal_result_id',options.vocal_result_id);
     for (const id of options.scope_ids ?? []) query.append('scope_ids',id);
     for (const id of options.scope_envelope_ids ?? []) query.append('scope_envelope_ids',id);

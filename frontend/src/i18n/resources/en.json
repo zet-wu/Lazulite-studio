@@ -1730,7 +1730,7 @@
   "sync.singleKey": "Time lyrics",
   "search.score": "Match {{score}}%",
   "alignment.local": "Align selection",
-  "alignment.localRangeRequired": "Select at least two reading units and set a valid time range first",
+  "alignment.localRangeRequired": "Select at least one reading unit and set a valid time range first",
   "alignment.audioSource": "Alignment audio source",
   "alignment.vocals": "Vocals",
   "alignment.cropVocals": "Crop to vocal segments",

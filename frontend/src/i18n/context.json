@@ -11234,7 +11234,7 @@
     "params": []
   },
   "alignment.localRangeRequired": {
-    "source": "选择至少两个读音单元，并先设置有效起止时间",
+    "source": "选择至少一个读音单元，并先设置有效起止时间",
     "context": "局部与全局对齐共用选项；原曲和人声均可独立切换片段裁切。",
     "params": []
   },
