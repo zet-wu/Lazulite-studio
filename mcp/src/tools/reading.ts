@@ -1,4 +1,4 @@
-import { proposeJapaneseRuby } from '../../../frontend/src/domain/japanese-ruby';
+import { japaneseRubySuggestions } from '../../../frontend/src/domain/japanese-ruby';
 import { z } from 'zod';
 import { parseProject } from '../../../frontend/src/adapters/project-codec';
 import { displayLines, sameAgents, wordAgents } from '../../../frontend/src/domain/amll-compatibility';
@@ -488,7 +488,7 @@ export function registerReadingTools(registry: ToolRegistry): void {
   registry.register({
     name: 'analyze_japanese_reading',
     description:
-      'Analyze Japanese lyrics with Sudachi + JmdictFurigana, then use shared desktop kana anchors and word projection. Return only editable kanji ranges with reliable readings, stripping okurigana; ambiguous anchors remain unsuggested. ranges contains fresh analysis suggestions independent of saved ruby; words retains current values. Applying over saved ruby requires overwrite_existing=true. Check pronunciation against the recording.',
+      'Analyze Japanese lyrics with Sudachi + JmdictFurigana, then use shared desktop kana anchors and word projection. Return only editable kanji ranges with reliable readings, stripping okurigana; ambiguous anchors remain unsuggested. ranges contains fresh analysis suggestions independent of saved ruby; words retains current values. Applying over saved ruby requires overwrite_existing=true. Cross-word candidates retain their full code-point range and crosses_word_boundary=true; choose per-character spans or an explicit merge when applying. Dictionary token grouping permits per-character annotation: 部屋 → 部(へ)+屋(や), 景色 → 景(け)+色(し,き); merge whole-word ruby for true jukujikun such as 今日(きょう), 大人(おとな), 風邪(かぜ). Check pronunciation against the recording.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       project_id: z.string().min(1).describe('Target project ID.'),
@@ -497,7 +497,7 @@ export function registerReadingTools(registry: ToolRegistry): void {
         .min(1)
         .optional()
         .describe('Optional specific line IDs to analyze. When omitted, paginates using start_line and limit.'),
-      auto_merge: z.boolean().default(false).describe('Merge Arabic numbers with Japanese counters when proposing readings.'),
+      auto_merge: z.boolean().default(false).describe('Controls backend grouping of Arabic numbers with Japanese counters. Cross-word kanji suggestions are returned in either mode; analysis is read-only and word merging is chosen in apply_readings.'),
       start_line: z.number().int().min(1).default(1).describe('1-based starting line number when line_ids is omitted.'),
       limit: z.number().int().min(1).max(100).default(50).describe('Maximum number of lines to analyze (1-100).'),
     },
@@ -513,22 +513,13 @@ export function registerReadingTools(registry: ToolRegistry): void {
         ? await client.analyzeJapaneseReading(snapshotLines, auto_merge)
         : { ranges: [] };
 
-      const byLine = new Map<string, Array<{ base_start: number; base_end: number; base: string; reading: string }>>();
+      const byLine = new Map<string, Array<{ base_start: number; base_end: number; base: string; reading: string; crosses_word_boundary?: true }>>();
       // Desktop previews preserve existing ruby; analysis projects only the backend suggestions.
       const analysisLyrics = { ...doc.lyrics, lines: selected.map(({ line }) => ({ ...line,
         words: line.words.map(word => ({ ...word, rubyUnits: [] })),
       })) };
-      const rows = proposeJapaneseRuby(analysisLyrics, selected.map(({ line }) => line.id), analysis.ranges, auto_merge);
-      for (const row of rows) {
-        let offset = 0;
-        byLine.set(row.lineId, row.blocks.flatMap(block => {
-          const base_start = offset;
-          offset += Array.from(block.text).length;
-          return block.editable && block.reading.trim()
-            ? [{ base_start, base_end: offset, base: block.text, reading: block.reading }]
-            : [];
-        }));
-      }
+      const rows = japaneseRubySuggestions(analysisLyrics, selected.map(({ line }) => line.id), analysis.ranges);
+      for (const row of rows) byLine.set(row.lineId, row.ranges);
 
       return {
         project_id,
@@ -653,7 +644,7 @@ export function registerReadingTools(registry: ToolRegistry): void {
   registry.register({
     name: 'apply_readings',
     description:
-      'Apply readings after body segmentation. Japanese must separate kanji/okurigana and splittable compounds (景色→景(け)+色(し,き), 世界→世(せ)+界(か,い)); retain inseparable 今日/大人 bodies with mora ruby. Prefer set_line_spans/split_and_set_word for explicit correspondence. Batch apply ruby pronunciation annotations by word_id (set_word, split_and_set_word, merge_words) or code-point line spans (set_line_spans). Preserves existing word/ruby timestamps, maintains emptyBeats, validates AMLL compatibility, and saves with optimistic concurrency CAS.',
+      'Apply readings after body segmentation. Dictionary multi-character readings express token grouping; annotate splittable compounds per character: 部屋→部(へ)+屋(や), 景色→景(け)+色(し,き). Merge whole-word ruby for true jukujikun 今日(きょう)/大人(おとな)/風邪(かぜ). Keep independent punctuation outside kanji ruby spans. Separate kanji and okurigana, retaining the full body with mora ruby for jukujikun. Prefer set_line_spans/split_and_set_word for explicit correspondence. Batch apply ruby pronunciation annotations by word_id (set_word, split_and_set_word, merge_words) or code-point line spans (set_line_spans). Preserves existing word/ruby timestamps, maintains emptyBeats, validates AMLL compatibility, and saves with optimistic concurrency CAS.',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     inputSchema: {
       project_id: z.string().min(1).describe('Target project ID.'),

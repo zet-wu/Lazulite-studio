@@ -122,6 +122,21 @@ export function proposeJapaneseRuby(source: LyricDocument, ids: string[], ranges
   });
 }
 
+/** Read-only analysis keeps dictionary compounds across existing word boundaries. */
+export function japaneseRubySuggestions(source: LyricDocument, ids: string[], ranges: ReadingRange[]) {
+  return proposeJapaneseRuby(source, ids, ranges, true).map(row => {
+    let offset = 0;
+    return { lineId: row.lineId, ranges: row.blocks.flatMap(block => {
+      const base_start = offset;
+      offset += length(block.text);
+      return block.editable && block.reading.trim()
+        ? [{ base_start, base_end: offset, base: block.text, reading: block.reading,
+          ...(block.spans && block.spans.length > 1 ? { crosses_word_boundary: true as const } : {}) }]
+        : [];
+    }) };
+  });
+}
+
 export function hasJapaneseRubyChanges(rows: ReadingRow[], source: LyricDocument): boolean {
   const words = new Map(source.lines.flatMap(line => line.words.map(word => [word.id, word] as const)));
   return rows.some(row => row.blocks.some(b => b.editable && b.reading.trim() && (!b.existing || b.reading !== rubyReading(words.get(b.wordId)!))));

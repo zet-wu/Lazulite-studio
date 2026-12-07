@@ -55,9 +55,9 @@ it('projects Japanese kana anchors with desktop word boundaries and applies the 
     { base_start: 0, base_end: 1, base: '伸', reading: 'の' },
     { base_start: 3, base_end: 5, base: '色褪', reading: 'いろあ' },
   ]);
-  expect(result.lines[1].ranges).toEqual([]); expect(f.writes()).toBe(0);
+  expect(result.lines[1].ranges).toEqual([{ base_start: 0, base_end: 2, base: '今日', reading: 'きょう', crosses_word_boundary: true }]); expect(f.writes()).toBe(0);
   const merged = await registry.call('analyze_japanese_reading', { project_id: 'p', auto_merge: true }, f) as typeof result;
-  expect(merged.lines[1].ranges).toEqual([{ base_start: 0, base_end: 2, base: '今日', reading: 'きょう' }]);
+  expect(merged.lines[1].ranges).toEqual(result.lines[1].ranges);
   await registry.call('apply_readings', { project_id: 'p', operations: [{ mode: 'set_line_spans', line_id: 'l', spans: result.lines[0].ranges.map(range => ({ base_start: range.base_start, base_end: range.base_end, readings: [range.reading] })) }] }, f);
   expect(f.doc().lyrics.lines[0].words.map(word => word.text)).toEqual(['伸','ばし','色褪','せ']);
 });
@@ -96,4 +96,27 @@ it('keeps overwrite consent separate from new analysis of an annotated word', as
   expect(f.writes()).toBe(0); expect(f.doc().lyrics.lines[0].words[0].rubyUnits[0].reading).toBe('あした');
   await registry.call('apply_readings', { project_id: 'p', overwrite_existing: true, operations }, f);
   expect(f.writes()).toBe(1); expect(f.doc().lyrics.lines[0].words[0].rubyUnits.map(unit => unit.reading)).toEqual(['きょう']);
+});
+
+
+it('retains compound suggestions after single-character segmentation and applies explicit character spans', async () => {
+  const doc = createProjectDocument();
+  doc.lyrics.lines = [{ ...createLine('', 'l'), words: Array.from('「部屋景色」').map((text, i) => createWord(text, `w${i}`)) }];
+  const f = projectFixture(doc, () => Response.json({ ranges: [
+    { line_id: 'l', base_start: 1, base_end: 3, base: '部屋', reading: 'へや' },
+    { line_id: 'l', base_start: 3, base_end: 5, base: '景色', reading: 'けしき' },
+  ] })), registry = createToolRegistry();
+  expect(await registry.call('analyze_japanese_reading', { project_id: 'p' }, f)).toMatchObject({ lines: [{ ranges: [
+    { base_start: 1, base_end: 3, base: '部屋', reading: 'へや', crosses_word_boundary: true },
+    { base_start: 3, base_end: 5, base: '景色', reading: 'けしき', crosses_word_boundary: true },
+  ] }] });
+  expect(f.writes()).toBe(0);
+  await registry.call('apply_readings', { project_id: 'p', operations: [{ mode: 'set_line_spans', line_id: 'l', spans:
+    [['へ'], ['や'], ['け'], ['し','き']].map((readings, i) => ({ base_start: i + 1, base_end: i + 2, readings }))
+  }] }, f);
+  const words = f.doc().lyrics.lines[0].words;
+  expect(words.map(word => [word.text, word.rubyUnits.map(unit => unit.reading)])).toEqual([
+    ['「', []], ['部', ['へ']], ['屋', ['や']], ['景', ['け']], ['色', ['し','き']], ['」', []],
+  ]);
+  expect(words[0].beginMs).toBeNull(); expect(words.at(-1)!.endMs).toBeNull();
 });
