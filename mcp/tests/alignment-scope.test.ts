@@ -90,3 +90,18 @@ it('passes whole-song role filters without local envelopes or document edits and
  }
  expect(f.writes()).toBe(0);
 });
+
+
+it('skips independent punctuation while retaining long-vowel marks and explicit ruby readings', async () => {
+ const doc=createProjectDocument();
+ doc.lyrics.lines=[{...createLine('','l'),words:[
+  ...['「','」','…','！？','（ ）','  '].map((text,i)=>createWord(text,`p${i}`)),
+  {...createWord('声','timed'),beginMs:100,endMs:1000},
+  ...['ー','〜','～','~','☆'].map((text,i)=>createWord(text,`v${i}`)),
+  {...createWord('！','ruby'),rubyUnits:[{id:'spoken',reading:'あ',beginMs:null,endMs:null}]},
+ ]}];
+ const f=projectFixture(doc);
+ const result=await createToolRegistry().call('inspect_alignment_anomalies',{project_id:'p'},f) as {anomalies:{flagged_units:{unit_id:string}[]}[]};
+ expect(result.anomalies[0].flagged_units.map(unit=>unit.unit_id)).toEqual(['v0','v1','v2','v3','v4','spoken']);
+ expect(f.writes()).toBe(0);
+});

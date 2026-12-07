@@ -116,7 +116,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       const ordered=displayLines(doc.lyrics,doc.lineOrder);
       const lines=ordered.filter(line=>args.line_ids ? args.line_ids.includes(line.id) : !doc.editing.skippedAlignmentLineIds.includes(line.id));
       const anomalies=lines.flatMap(line=>{
-        const leaves=line.words.flatMap<{id:string;text:string;beginMs:number|null;endMs:number|null}>(word=>word.rubyUnits.length ? word.rubyUnits.filter(u=>u.reading.trim()).map(u=>({...u,text:u.reading})) : word.text.trim() ? [word] : []);
+        const leaves=line.words.flatMap<{id:string;text:string;beginMs:number|null;endMs:number|null}>(word=>word.rubyUnits.length ? word.rubyUnits.filter(u=>u.reading.trim()).map(u=>({...u,text:u.reading})) : word.text.trim() && !(/^[\s\p{P}]+$/u.test(word.text) && !/[ー〜～~]/u.test(word.text)) ? [word] : []);
         const reasons=new Set<string>(),flags=new Map<string, {unit_id:string;text:string;begin_ms:number|null;end_ms:number|null;duration_ms:number|null;reasons:string[]}>();
         const flag=(unit:typeof leaves[number],reason:string)=>{
           reasons.add(reason);
