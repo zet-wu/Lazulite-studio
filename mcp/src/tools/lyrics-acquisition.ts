@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { lyricCapabilities } from '../../../frontend/src/adapters/lyric-capabilities';
 import { importLyricFile, type LyricFormat } from '../../../frontend/src/adapters/lyric-formats';
 import { attachSidecar } from '../../../frontend/src/adapters/source-codec';
+import { identityScore, searchKeywords } from '../../../frontend/src/domain/lyric-search';
 import { lineText, type LyricDocument } from '../../../frontend/src/domain/lyric-document';
 import { createProjectEditorState, executeProjectCommand } from '../../../frontend/src/domain/project-document';
 import { applyBackgroundDefaults, createProjectEditing, defaultBackgroundDefaults } from '../../../frontend/src/domain/project-editing';
@@ -50,42 +51,59 @@ export function registerLyricAcquisitionTools(registry: ToolRegistry): void {
   registry.register({
     name: 'search_online_lyrics',
     description:
-      'Search built-in online lyric providers (netease, qqmusic, kugou, amll) for candidate lyrics matching a query.',
+      'Search built-in online lyric providers using query or structured title/artist/album. Uses desktop search variants and identity ranking; AMLL searches by title. Pagination slices the deduplicated, ranked provider results; total and source_counts describe this search batch.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
-      query: z.string().min(1).max(200).describe('Search query string (typically song title + artist).'),
+      query: z.string().trim().min(1).max(200).optional().describe('Free-text query; provide query or title.'),
+      title: z.string().trim().min(1).max(200).optional(),
+      artist: z.string().trim().max(200).default(''),
+      album: z.string().trim().max(200).default(''),
+      offset: z.number().int().min(0).default(0),
+      limit: z.number().int().min(1).max(50).default(20),
       source: z
         .enum(['all', 'netease', 'qqmusic', 'kugou', 'amll'])
         .default('all')
         .describe('Specific provider or "all" to query all four in parallel.'),
     },
-    execute: async ({ query, source }, { client }) => {
-      if (source !== 'all') {
-        const res = await client.searchOnlineLyrics(source, query);
-        return { query, items: res.items };
-      }
-
-      const settled = await Promise.allSettled(
-        SOURCES.map(async (provider) => ({
-          provider,
-          items: (await client.searchOnlineLyrics(provider, query)).items,
-        })),
-      );
-      const items: OnlineLyricCandidate[] = [];
+    execute: async ({ query, title, artist, album, source, offset, limit }, { client }) => {
+      if (!query && !title) throw new z.ZodError([{ code: 'custom', path: ['query'], message: 'Provide query or title.' }]);
+      const conditions = { title: title ?? query!, artist, album };
+      const providers = source === 'all' ? SOURCES : [source];
+      const sourceCounts = Object.fromEntries(SOURCES.map(provider => [provider, 0]));
       const sourceErrors: Record<string, string> = {};
-      for (let i = 0; i < settled.length; i++) {
-        const result = settled[i];
-        const provider = SOURCES[i];
-        if (result.status === 'fulfilled') {
-          items.push(...result.value.items);
-        } else {
-          sourceErrors[provider] =
-            result.reason instanceof Error ? result.reason.message : String(result.reason);
+      const settled = await Promise.allSettled(providers.map(async provider => {
+        const keywords = searchKeywords(conditions, provider);
+        if (query && !(provider === 'amll' && title)) keywords.unshift(query);
+        const candidates = new Map<string, OnlineLyricCandidate>();
+        let succeeded = 0;
+        let lastError: unknown;
+        for (const keyword of new Set(keywords)) {
+          try {
+            const result = await client.searchOnlineLyrics(provider, keyword);
+            for (const item of result.items) candidates.set(item.id, item);
+            succeeded++;
+          } catch (error) {
+            lastError = error;
+            sourceErrors[provider] = error instanceof Error ? error.message : String(error);
+          }
         }
+        if (!succeeded) throw lastError;
+        sourceCounts[provider] = candidates.size;
+        return [...candidates.values()];
+      }));
+      const items: OnlineLyricCandidate[] = [];
+      for (const result of settled) {
+        if (result.status === 'fulfilled') items.push(...result.value);
+        else if (source !== 'all') throw result.reason;
       }
+      const ranked = items.map(item => ({ item, score: identityScore(conditions, item) }))
+        .sort((a, b) => b.score - a.score || SOURCES.indexOf(a.item.source) - SOURCES.indexOf(b.item.source) ||
+          (a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0)).map(({ item }) => item);
       return {
-        query,
-        items,
+        query: query ?? title,
+        items: ranked.slice(offset, offset + limit),
+        total: ranked.length, offset, limit, has_more: offset + limit < ranked.length,
+        source_counts: sourceCounts,
         ...(Object.keys(sourceErrors).length ? { source_errors: sourceErrors } : {}),
       };
     },
@@ -94,7 +112,7 @@ export function registerLyricAcquisitionTools(registry: ToolRegistry): void {
   registry.register({
     name: 'fetch_online_lyrics',
     description:
-      'Fetch raw lyric payload (format, content, optional translation/romanization sidecars, metadata, and parsed line preview) for an online candidate. Automatically resolves QQ songmid when needed.',
+      'Fetch raw lyric payload (format, content, optional translation/romanization sidecars, metadata, and parsed line preview) for an online candidate. Automatically resolves QQ songmid when needed. KRC [language:...] side tracks are decoded by import_lyrics from content; has_embedded_sublyrics identifies them. After import, identify and remove lyric-body credit rows (lyrics/composition/arrangement/mixing) and write their values with update_metadata.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     inputSchema: {
       candidate: CandidateSchema.describe('Candidate object returned by search_online_lyrics.'),
@@ -106,7 +124,7 @@ export function registerLyricAcquisitionTools(registry: ToolRegistry): void {
         target = await client.resolveOnlineLyric(target);
       }
       const payload = await client.fetchOnlineLyric(target);
-      if (payload.empty || !payload.content || !payload.format || payload.format === 'lys') {
+      if (payload.empty || !payload.content || !payload.format) {
         return {
           empty: true,
           format: payload.format ?? null,
@@ -125,6 +143,8 @@ export function registerLyricAcquisitionTools(registry: ToolRegistry): void {
         },
         lineTimedWords,
       );
+      const hasEmbeddedSublyrics = payload.format === 'krc' &&
+        (parsed.translationTracks.some(track => track.contents.length > 0) || parsed.romanizationTracks.some(track => track.contents.length > 0));
       for (const [sideText, kind] of [
         [payload.translation, 'translation'],
         [payload.romanization, 'romanization'],
@@ -144,6 +164,7 @@ export function registerLyricAcquisitionTools(registry: ToolRegistry): void {
         metadata: { ...(payload.metadata ?? {}), ...parsed.metadata },
         ...(payload.translation ? { translation: payload.translation } : {}),
         ...(payload.romanization ? { romanization: payload.romanization } : {}),
+        has_embedded_sublyrics: hasEmbeddedSublyrics,
         partial,
         line_count: parsed.lines.length,
         capabilities: lyricCapabilities(parsed, lineTimedWords),
@@ -174,7 +195,7 @@ export function registerLyricAcquisitionTools(registry: ToolRegistry): void {
   registry.register({
     name: 'import_lyrics',
     description:
-      'Parse plain text or lyric formats (txt, lrc, elrc, eslrc, qrc, krc, yrc, lys, ttml) and import into the project. Requires explicit mode ("replace_if_empty" or "replace_all") to prevent accidental overwrite of refined lyrics.',
+      'Parse plain text or lyric formats (txt, lrc, elrc, eslrc, qrc, krc, yrc, lys, ttml) and import into the project. KRC embedded translation/romanization imports directly from content. After import, identify and remove credit rows (lyrics/composition/arrangement/mixing) from the lyric body and write structured values via update_metadata. Requires explicit mode ("replace_if_empty" or "replace_all") to prevent accidental overwrite of refined lyrics.',
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     inputSchema: {
       project_id: z.string().min(1).describe('Target project ID.'),

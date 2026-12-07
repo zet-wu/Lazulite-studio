@@ -155,6 +155,7 @@ class Sources:
                 except (ValueError, UnicodeError, zlib.error): extra['partial'] = True
             if c.songmid: metadata['qqMusicId'] = [c.songmid]
         elif c.source == 'kugou':
+            metadata['kugouMusicId'] = [c.id]
             r = self.request('https://lyrics.kugou.com/search', params={'ver':1,'man':'yes','client':'pc','keyword':c.title,'hash':c.id,'duration':c.duration_ms or ''})
             candidates = r.get('candidates',[])
             if not candidates: return {'empty':True}

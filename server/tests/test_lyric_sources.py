@@ -36,6 +36,7 @@ def test_four_provider_transport_preserves_original_format(source):
     result = service.fetch(Candidate(source=source,id='123',songmid='songMid',songid='123',platform='ncm-lyrics',file='123.ttml'))
     assert result['format'] == {'netease':'yrc','qqmusic':'qrc','kugou':'krc','amll':'ttml'}[source]
     assert result['empty'] is False
+    if source == 'kugou': assert result['metadata']['kugouMusicId'] == ['123']
     if source == 'qqmusic': assert result['metadata']['qqMusicId'] == ['songMid']
 
 

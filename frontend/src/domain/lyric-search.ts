@@ -24,8 +24,9 @@ SOFTWARE.
 */
 import { Converter } from 'opencc-js/t2cn';
 import { partial_ratio, ratio } from 'fuzzball';
-import type { Candidate } from '../adapters/http/lyric-sources';
-import type { SearchConditions } from '../features/useSearchConditions';
+export type Source = 'netease' | 'qqmusic' | 'kugou' | 'amll';
+export type Candidate = { source: Source; id: string; title: string; artists: string[]; album: string; duration_ms: number | null; songmid?: string | null; songid?: string | null; platform?: string | null; file?: string | null };
+export type SearchConditions = { title: string; artist: string; album: string };
 const converters = ['t','tw','hk','jp'].map(from => Converter({ from, to: 'cn' }));
 const spaces = (value: string) => value.replace(/\s+/g, ' ').trim();
 function normalizeSearch(value: string) {

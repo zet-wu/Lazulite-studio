@@ -4,7 +4,7 @@ import {message,MessageError,errorMessage} from '../domain/messages';
 import {useMessageText} from '../shared/useMessageText';
 import { useEffect, useRef, useState } from 'react';
 import { requestHeaders } from '../adapters/http/client';
-export type SearchConditions = { title: string; artist: string; album: string };
+import type { SearchConditions } from '../domain/lyric-search';
 export const EMPTY_CONDITIONS: SearchConditions = { title: '', artist: '', album: '' };
 export function useSearchConditions(projectId?: string, sourceAssetId?: string) {
   const [values, setValues] = useState<SearchConditions>(EMPTY_CONDITIONS);

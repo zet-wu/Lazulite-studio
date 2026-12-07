@@ -2,7 +2,7 @@ import {message,MessageError,errorMessage,type Message} from './domain/messages'
 import { SourceError, sourceRequest, type Candidate, type Source, parsePayload, type Payload } from './adapters/http/lyric-sources';
 import { identityScore, searchKeywords } from './domain/lyric-search';
 import type { LyricDocument } from './domain/lyric-document';
-import type { SearchConditions } from './features/useSearchConditions';
+import type { SearchConditions } from './domain/lyric-search';
 export const SOURCES: Source[] = ['netease','qqmusic','kugou','amll'];
 export type CheckStatus = 'pending' | 'fetching' | 'parsing' | 'ready' | 'partial' | 'fetch-failed' | 'decode-failed' | 'parse-failed' | 'empty';
 export type CandidateRecord = { candidate: Candidate; score: number; badges: string[]; status: CheckStatus; error?: string|Message };

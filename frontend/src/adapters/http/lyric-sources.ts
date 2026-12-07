@@ -3,8 +3,8 @@ import { lyricCapabilities } from '../lyric-capabilities';
 import { ApiError, apiJson } from './client';
 import { importLyricFile, type LyricFormat } from '../lyric-formats';
 import { attachSidecar } from '../source-codec';
-export type Source = 'netease' | 'qqmusic' | 'kugou' | 'amll';
-export type Candidate = { source: Source; id: string; title: string; artists: string[]; album: string; duration_ms: number | null; songmid?: string | null; songid?: string | null; platform?: string | null; file?: string | null };
+import type { Candidate, Source } from '../../domain/lyric-search';
+export type { Candidate, Source } from '../../domain/lyric-search';
 export class SourceError extends MessageError { constructor(diagnostic:string,readonly code:string) {super(message(code==='session_expired'?'search.sessionExpired':'search.requestError',{diagnostic}));this.message=diagnostic;} }
 export async function sourceRequest<T>(action: 'search' | 'fetch', body: unknown, signal?: AbortSignal): Promise<T> {
  try {
