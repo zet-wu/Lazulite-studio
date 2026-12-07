@@ -22,6 +22,8 @@ it('passes backing configuration to separation and rejects invalid center weight
  }),registry=createToolRegistry();
  await registry.call('start_vocal_separation',{project_id:'p',extract_backing:true,backing_mid_weight:2.3},fixture);
  expect(request).toMatchObject({extract_backing:true,backing_lead_model:'bs-karaoke',backing_vocal_model:'demucs',backing_mid_weight:2.3,backing_stft_mid:true});
+ await registry.call('start_vocal_separation',{project_id:'p',extract_backing:true,backing_stft_mid:false},fixture);
+ expect(request).toMatchObject({backing_stft_mid:false,force_separation:false});
  await expect(registry.call('start_vocal_separation',{project_id:'p',extract_backing:true,backing_mid_weight:3.1},fixture)).rejects.toBeDefined();
 });
 

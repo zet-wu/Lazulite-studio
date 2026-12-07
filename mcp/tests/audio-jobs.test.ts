@@ -10,10 +10,10 @@ import type { McpToolPayload } from '../src/tools/registry';
 
 it('summarizes vocal results and distinguishes available audio from project selection', async () => {
   const doc = createProjectDocument(); doc.acoustics.analysisId = 'selected';
-  const base = { track_role:'vocal',backing_config:null,is_active_backing_in_project:false,source_asset_id: 'a', duration_ms: 1000, status: 'ready', audio_id: 'audio', audio_state: 'current' };
+  const base = { track_role:'vocal',backing_config:null,is_active_backing_in_project:false,diagnostics:[],source_asset_id: 'a', duration_ms: 1000, status: 'ready', audio_id: 'audio', audio_state: 'current' };
   const items = [
     { ...base, id: 'selected', model: { model: 'BS Karaoke', config: { device: 'cuda' }, configuration_yaml: 'large config' }, segments: [{ id: 's1' }, { id: 's2' }], created_at: '2026-11-23' },
-    { ...base, id: 'available', model: 'htdemucs' },
+    { ...base, id: 'available', model: 'htdemucs', diagnostics: ['no_vocal_evidence'] },
     { ...base, id: 'missing', audio_state: 'missing', model: { name: 'Named model' }, segments: [] },
     { ...base, id: 'other', model_name: 'Explicit name', model: { model_name: 'Nested name' } },
   ];
@@ -22,7 +22,7 @@ it('summarizes vocal results and distinguishes available audio from project sele
   }), registry = createToolRegistry();
   const expected = { items: [
     { ...base, id: 'selected', is_active_in_project: true, model_name: 'BS Karaoke', segment_count: 2, created_at: '2026-11-23' },
-    { ...base, id: 'available', is_active_in_project: false, model_name: 'htdemucs', segment_count: 0 },
+    { ...base, id: 'available', diagnostics: ['no_vocal_evidence'], is_active_in_project: false, model_name: 'htdemucs', segment_count: 0 },
     { ...base, id: 'missing', audio_state: 'missing', is_active_in_project: false, model_name: 'Named model', segment_count: 0 },
     { ...base, id: 'other', is_active_in_project: false, model_name: 'Explicit name', segment_count: 0 },
   ] };
