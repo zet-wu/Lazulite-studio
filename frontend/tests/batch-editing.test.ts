@@ -76,3 +76,20 @@ it('skips missing endpoints, large gaps and midpoints that reverse a leaf',()=>{
  line.words[1].beginMs=400;expect(smoothWordTimes(document,['l'],30).count).toBe(0);
  line.words[1].beginMs=null;expect(smoothWordTimes(document,['l'],300).count).toBe(0);
 });
+
+it('bridges across untimed AMLL whitespace separators without timing them', () => {
+  const document = createLyricDocument(''), line = createLine('', 'l');
+  document.lines = [line];
+  line.words = [
+    { ...createWord('never', 'a'), beginMs: 95560, endMs: 96050 },
+    createWord(' ', 'sp'),
+    { ...createWord('die!', 'b'), beginMs: 96100, endMs: 96800 },
+  ];
+  expect(smoothWordTimes(document, ['l'], 99, false).count).toBe(0);
+  const result = smoothWordTimes(document, ['l'], 99, true);
+  expect(result.count).toBe(1);
+  const words = executeLyricCommand(createLyricEditorState(document), result.command).present.lines[0].words;
+  expect(words[0]).toMatchObject({ beginMs: 95560, endMs: 96075 });
+  expect(words[1]).toMatchObject({ text: ' ', beginMs: null, endMs: null });
+  expect(words[2]).toMatchObject({ beginMs: 96075, endMs: 96800 });
+});

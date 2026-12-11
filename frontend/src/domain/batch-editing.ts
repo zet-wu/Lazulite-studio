@@ -6,6 +6,8 @@ import type { LyricDocument, LyricLine, LyricWord, RubyUnit, TimeMs } from './ly
 
 const safe = (value: number) => Number.isSafeInteger(value) && value >= 0;
 const cjkSyllable = (text: string) => /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+$/u.test(text);
+const untimedWhitespace = (leaf: ReturnType<typeof readingLeaves>[number]) =>
+  leaf.rubyIndex === null && leaf.value.beginMs === null && leaf.value.endMs === null && /^\s+$/u.test(leaf.text);
 const shifted = (value: TimeMs, delta: number): TimeMs => {
   if (value === null) return null;
   const result = value + delta;
@@ -38,7 +40,7 @@ export function smoothWordTimes(document: LyricDocument, lineIds: string[], thre
   let count = 0;
   const lines = document.lines.map((line) => {
     if (!selected.has(line.id)) return line;
-    const leaves = readingLeaves(line);
+    const leaves = readingLeaves(line).filter(leaf => !untimedWhitespace(leaf));
     let next = line;
     for (let index = 1; index < leaves.length; index++) {
       const left = leaves[index - 1], right = leaves[index];
