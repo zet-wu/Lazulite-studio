@@ -11,7 +11,13 @@ from lazulite.alignment.japanese.input import VERSION
 CAPABILITIES = ('input_unit', 'supports_tone_digits', 'recommended_smart_extend')
 
 
+# Additional adapters may participate without changing the voting algorithm.
+PRIORITY = ('hubert-mora-ctc', 'wav2vec2-ctc', 'torchaudio-mms-fa')
+
+
 def resolve_smart_extend(mode, model):
+    if 'members' in model:
+        return any(m['recommended_smart_extend'] for m in model['members'])
     return model['recommended_smart_extend'] if mode == 'auto' else mode == 'on'
 
 
@@ -32,6 +38,10 @@ def model_snapshot(path):
 
 
 def check_snapshot(snapshot):
+    if 'members' in snapshot:
+        for member in snapshot['members']:
+            check_snapshot(member)
+        return
     try:
         files = snapshot['files']
         if not isinstance(files, list):
@@ -120,7 +130,16 @@ class AlignmentModels:
 
     def preview(self, model, options):
         with self.lock:
-            snapshot = self.select(model)
+            if isinstance(model, list):
+                if len(model) < 2 or len(set(model)) != len(model):
+                    raise ValueError('融合需要至少两个不同的对齐模型')
+                if options['smart_extend'] != 'auto':
+                    raise ValueError('融合使用各模型的自动延长策略')
+                members = [self.select(key) for key in model]
+                members.sort(key=lambda m: (PRIORITY.index(m['type']) if m['type'] in PRIORITY else len(PRIORITY), m['name']))
+                snapshot = {**members[0], 'members': members}
+            else:
+                snapshot = self.select(model)
             value = {'model':snapshot, **options}
             key = next((key for key,old in self.previews.items() if old == value), None)
             if key is None:
@@ -132,9 +151,11 @@ class AlignmentModels:
                 self.previews.move_to_end(key)
             return key, snapshot
 
-    def capture(self, key, options):
+    def capture(self, key, options, *, vocal_result_id=None):
         value = self.previews.get(key)
         if value is None or any(value[k] != v for k,v in options.items()):
             raise ValueError('模型或输入选项已改变，请重新预览')
+        if 'members' in value['model'] and value.get('vocal_result_id') != vocal_result_id:
+            raise ValueError('人声结果已改变，请重新预览')
         check_snapshot(value['model'])
         return value['model']

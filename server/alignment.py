@@ -72,7 +72,9 @@ class AlignmentRunner:
         if params.get('vocal_result_id'):
             self.validate_vocal(pid, params['vocal_result_id'], asset)
         if not isinstance(params['model_preview'], str): raise ValueError('需要有效模型预览')
-        model = self.models.capture(params['model_preview'], {k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles','smart_extend','revision','scope_ids','line_role')})
+        model = self.models.capture(params['model_preview'], {k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles','smart_extend','revision','scope_ids','line_role')}, vocal_result_id=params.get('vocal_result_id'))
+        if 'members' in model and params['audio_source'] != 'vocals':
+            raise ValueError('多模型融合需要使用分离人声')
         effective = reading_options(params, model)
         projection = project_alignment(snapshot, params['use_hints'], model=model, scope_ids=params['scope_ids'], line_role=params['line_role'],
                                        particle_analyzer=self.particle_analyzer, **effective)
@@ -123,7 +125,8 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     duration_ms = source_duration(db, pid, asset)
     if cancelled(): raise VocalCancelled()
     check_snapshot(params['_model'])
-    projection = build_alignment_projection(snapshot, params['use_hints'], model=params['_model'], scope_ids=params.get('scope_ids'), line_role=params.get('line_role', 'all'), **{k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles')})
+    from .alignment_models import reading_options
+    primary_projection = build_alignment_projection(snapshot, params['use_hints'], model=params['_model'], scope_ids=params.get('scope_ids'), line_role=params.get('line_role', 'all'), **{k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles')})
     vocal = VocalRunner(db, root, cleanup=False, media_lifetime=media_lifetime)
     acoustics = snapshot['acoustics']; new_acoustics = None
     selected_id = params.get('vocal_result_id') or acoustics['analysisId']
@@ -164,32 +167,6 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
         analysis=automatic, analysis_description={'configuration': metadata['analysis_config'] if metadata else {}, 'reference':'full_scale'},
         segments=selected, separation=metadata['model'] if metadata else None)
     if not prepared.segments: raise ValueError('没有可用人声片段')
-    backend = open_backend(params['_model']['path'], device=params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_COMPUTE_DEVICE','cpu')))
-    try:
-        config = JapaneseConfig(hint_mode='auto' if params['use_hints'] else 'off', latin_normalize=params['normalize_input'],
-                                **{k:params[k] for k in ('line_blank', 'rest_blank', 'rest_token', 'strip_tone_digits')})
-        events = lambda event: emit('stage', event.stage)
-        acoustic = compute_acoustics(prepared, backend=backend, include_activity=config.rest_blank or config.rest_token,
-                                     cancel=cancelled, event_sink=events)
-        decoded = decode_japanese(acoustic, JapaneseAlignmentRequest.from_dict(projection['request']), config=config,
-                                  prepared=prepared, cancel=cancelled, event_sink=events)
-        result = finalize_japanese(decoded, completion=config.completion, cancel=cancelled, event_sink=events)
-    except RuntimeError as exc:
-        device = params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_COMPUTE_DEVICE','cpu'))
-        if device_failure(exc, device): raise DeviceFailure('alignment', device) from exc
-        raise
-    finally:
-        backend.close()
-    if cancelled(): raise VocalCancelled()
-    if result.status == 'unresolved': raise ValueError('无法计算对齐：' + ', '.join(issue.code for issue in result.issues))
-    expected = [(m['unit_id'],m['line_id']) for m in projection['mapping']]
-    if [(u.unit_id,u.line_id) for u in result.units] != expected:
-        raise ValueError('对齐结果与完整投影目标不匹配')
-    # Execution metadata must not persist the installation path of the model.
-    result_data = asdict(result)
-    backend_info = result_data.get('execution', {}).get('backend', {})
-    backend_info.pop('model_path', None)
-    backend_info['model_name'] = params['_model']['name']
     from .alignment_postprocessing import object_timings
     from .pitch import load_cached_pitch
     notes = None
@@ -210,7 +187,57 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
                     smart_extend_meta['source'] = 'game_chain'
                 else:
                     smart_extend_meta['fallback_reason'] = 'pitch_empty'
-    timings = object_timings(result, projection['mapping'], audio, params['smart_extend_applied'], segments=prepared.segments, notes=notes)
+
+    # Run in reverse priority order so only the primary model's CTC evidence is retained.
+    primary = params['_model']
+    predictions = {}
+    members = primary.get('members', [primary])
+    for model in reversed(members):
+        if cancelled(): raise VocalCancelled()
+        if model is not members[0]:
+            projection = build_alignment_projection(snapshot, params['use_hints'], model=model,
+                scope_ids=params.get('scope_ids'), line_role=params.get('line_role','all'),
+                **reading_options(params, model))
+        else:
+            projection = primary_projection
+        backend = open_backend(model['path'], device=params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_COMPUTE_DEVICE','cpu')))
+        try:
+            config = JapaneseConfig(hint_mode='auto' if params['use_hints'] else 'off', latin_normalize=params['normalize_input'],
+                                    **{k:params[k] for k in ('line_blank', 'rest_blank', 'rest_token', 'strip_tone_digits')})
+            events = lambda event: emit('stage', event.stage)
+            acoustic = compute_acoustics(prepared, backend=backend, include_activity=config.rest_blank or config.rest_token,
+                                         cancel=cancelled, event_sink=events)
+            decoded = decode_japanese(acoustic, JapaneseAlignmentRequest.from_dict(projection['request']), config=config,
+                                      prepared=prepared, cancel=cancelled, event_sink=events)
+            result = finalize_japanese(decoded, completion=config.completion, cancel=cancelled, event_sink=events)
+        except RuntimeError as exc:
+            device = params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_COMPUTE_DEVICE','cpu'))
+            if device_failure(exc, device): raise DeviceFailure('alignment', device) from exc
+            raise
+        finally:
+            backend.close()
+        if cancelled(): raise VocalCancelled()
+        if result.status == 'unresolved': raise ValueError('无法计算对齐：' + ', '.join(issue.code for issue in result.issues))
+        expected = [(m['unit_id'],m['line_id']) for m in projection['mapping']]
+        if [(u.unit_id,u.line_id) for u in result.units] != expected:
+            raise ValueError('对齐结果与完整投影目标不匹配')
+        predictions[model['name']] = object_timings(
+            result, projection['mapping'], audio,
+            model['recommended_smart_extend'] if 'members' in primary else params['smart_extend_applied'],
+            segments=prepared.segments, notes=notes)
+        if model is not members[0]:
+            del acoustic, decoded, result
+    timings = predictions[primary['name']]
+    extra = {}
+    if 'members' in primary:
+        from .alignment_fusion import combine
+        timings, review = combine(snapshot, projection, dict(reversed(predictions.items())), prepared.segments, notes)
+        extra = {'fusion_models':list(reversed(predictions)), 'fusion_review':review}
+    # Execution metadata must not persist the installation path of the model.
+    result_data = asdict(result)
+    backend_info = result_data.get('execution', {}).get('backend', {})
+    backend_info.pop('model_path', None)
+    backend_info['model_name'] = params['_model']['name']
     from .alignment_phonetics import persist_phonetics
     with db.project_read(pid):
         with db.connect() as c:
@@ -219,4 +246,4 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
             raise ValueError('项目版本已改变，请重新运行')
         if cancelled(): raise VocalCancelled()
         persist_phonetics(root, pid, request['job_id'], acoustic, decoded, result, snapshot)
-    return {'kind':'alignment', 'smart_extend':smart_extend_meta, 'selection':params.get('scope_ids'), 'line_role':params.get('line_role', 'all'), 'vocal_result_id': metadata['id'] if metadata and params['audio_source'] == 'vocals' else None, 'vocal_segments': intersect_segments(selected_segments or metadata['segments'], duration_ms)[0] if metadata else None, 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}
+    return {'kind':'alignment', **extra, 'smart_extend':smart_extend_meta, 'selection':params.get('scope_ids'), 'line_role':params.get('line_role', 'all'), 'vocal_result_id': metadata['id'] if metadata and params['audio_source'] == 'vocals' else None, 'vocal_segments': intersect_segments(selected_segments or metadata['segments'], duration_ms)[0] if metadata else None, 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}

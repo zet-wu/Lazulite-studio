@@ -2,7 +2,7 @@
 
 `mcp/` 为外部大语言模型与支持 MCP（Model Context Protocol）的客户端提供语义工具层与 MCP Server，直接复用 `frontend/src/domain/` 与无浏览器依赖的 `frontend/src/adapters/`，通过 `/api/v1` 与 Lazulite Studio 后端通信。
 
-当前共注册 45 个工具、3 个工作流 Prompt（`full_lyric_workflow`、`refine_alignment_anomalies`、`visual_refine_song`）与 1 份参数说明资源（`lazulite://guides/alignment-and-segmentation`），覆盖项目与歌词读取、结构／时间／附属轨道编辑、分词与自动注音、人声分离、全局与局部自动对齐、声学读音核对、异常行筛查、局部声谱图生成及音频切片听审。所有写入与结果应用均复用前端领域命令并通过 `If-Match` 乐观锁（CAS）提交保存，浏览器工作台可通过 SSE 实时同步并支持一步撤销。
+当前共注册 46 个工具、3 个工作流 Prompt（`full_lyric_workflow`、`refine_alignment_anomalies`、`visual_refine_song`）与 1 份参数说明资源（`lazulite://guides/alignment-and-segmentation`），覆盖项目与歌词读取、结构／时间／附属轨道编辑、分词与自动注音、人声分离、全局与局部自动对齐、声学读音核对、异常行筛查、局部声谱图生成及音频切片听审。所有写入与结果应用均复用前端领域命令并通过 `If-Match` 乐观锁（CAS）提交保存，浏览器工作台可通过 SSE 实时同步并支持一步撤销。
 
 默认工作流按异常与重点风险行复核；`visual_refine_song` 供用户显式选择较高 token 成本的全曲视觉精调。参数资源包含短间隙建议、长音／促音声学定界、读音核对、背景人声回退及 AMLL 纯空白正文词说明。
 
@@ -62,3 +62,9 @@ node mcp/scripts/start.mjs --transport stdio --data-dir path/to/data
 - **批处理闭合短空隙**：`batch_edit_lyrics` 的 `smooth` 操作会沿着同一行内的连续读音单元（有注音的词按各个注音、无注音的词按正文词）消除短于阈值的微小空隙或轻微重叠，并自动同步父词与父行的时间包络；`include_non_cjk` 默认关闭，开启后可一并处理拉丁字母等非中日韩读音（纯空白与标点始终跳过）。
 
 `inspect_alignment_phonetics(project_id, job_id)` 在初轴后返回全部覆盖行的紧凑读音摘要；日语优先使用 NextFire 任务，其他语言使用 MMS_FA。`anomalies` 使用低置信字符规则，`full` 支持最多 5 行或 15 秒窗口的峰流与 1–5 个候选读音评分。候选为窗口的完整显式读音；助词转换只作用于原正文投影，不改写显式候选。查询可用于已应用或未应用的成功任务，并保持文档和任务确认状态。任务矩阵按项目保留最近 10 次成功对齐，较早任务保留默认摘要。
+
+## 日语多模型融合
+
+调用 `preview_alignment` 时传 `model_id="fusion"`，在 `fusion_model_ids` 中列出至少两个可用模型的 ID。使用分离人声和默认的 `smart_extend="auto"`。启动时复用 `model_preview`，无需再传模型列表。也可以直接启动并提供同一组模型参数。
+
+作业成功后用 `inspect_alignment_fusion` 传入 `project_id` 和 `job_id` 查询待核对对象。可按 `line_ids` 或 `start_ms`、`end_ms` 筛选，用 `offset` 和 `limit` 分页。没有最终时间的对象请按行或全曲查询。返回值对应作业输入版本。合法插补已包含在可应用的时间中，`interpolated` 表示起止都要核对。

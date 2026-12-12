@@ -649,6 +649,11 @@
         "operationId": "getJobResult",
         "parameters": [
           {
+            "name": "fusion_review",
+            "in": "query",
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
             "$ref": "#/components/parameters/JobId"
           }
         ],
@@ -1319,6 +1324,12 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "fusion_model_ids",
+            "in": "query",
+            "description": "Distinct model IDs when model is fusion, in any order.",
+            "schema": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "type": "string" } }
           },
           {
             "name": "normalize_input",

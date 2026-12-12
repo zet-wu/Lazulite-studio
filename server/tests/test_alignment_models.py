@@ -96,3 +96,23 @@ def test_romajiasr_mora_catalog_and_effective_options(tmp_path, monkeypatch):
     assert [resolve_smart_extend(mode, snapshot) for mode in ('auto', 'on', 'off')] == [True, True, False]
     with pytest.raises(ValueError):
         catalog.capture(token, {**options, 'smart_extend': 'off'})
+
+
+def test_fusion_preview_binds_every_participant(tmp_path,monkeypatch):
+    root = tmp_path/'models'
+    model(root,'a')
+    second = model(root,'b')
+    monkeypatch.setenv('STUDIO_ALIGNMENT_MODELS_DIR',str(root))
+    catalog = AlignmentModels()
+    ids = [m['id'] for m in catalog.scan()['items']]
+    opts = {'smart_extend':'auto'}
+    with pytest.raises(ValueError):
+        catalog.preview([ids[0]]*2,opts)
+    token, snapshot = catalog.preview(ids,opts)
+    assert catalog.preview(ids[::-1],opts)[0]==token
+    assert [m['name'] for m in snapshot['members']]==['a','b']
+    with pytest.raises(ValueError,match='人声'):
+        catalog.capture(token,opts,vocal_result_id='other')
+    (second/'model.pt').write_bytes(b'updated weights')
+    with pytest.raises(ValueError,match='改变'):
+        catalog.capture(token,opts)

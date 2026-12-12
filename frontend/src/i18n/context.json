@@ -10302,6 +10302,30 @@
     "params": [],
     "parameterNotes": {}
   },
+  "alignment.fusion": {
+    "context": "Alignment model selection and input preparation",
+    "source": "多模型融合（日语）",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.fusionMembers": {
+    "context": "Alignment model selection and input preparation",
+    "source": "参与融合的模型",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.fusionMinimum": {
+    "context": "Alignment model selection and input preparation",
+    "source": "请至少选择两个模型",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "alignment.fusionHint": {
+    "context": "Alignment model selection and input preparation",
+    "source": "共用所选人声，各模型自动处理尾音，时间等权融合。",
+    "params": [],
+    "parameterNotes": {}
+  },
   "alignment.model": {
     "context": "Alignment model selection and input preparation",
     "source": "对齐模型",

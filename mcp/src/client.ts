@@ -575,7 +575,7 @@ export class StudioClient {
     projectId: string,
     revision: string,
     model: string,
-    options: Pick<AlignmentOptions, 'convert_particles' | 'normalize_input' | 'strip_tone_digits' | 'smart_extend'> & {line_role?:'all'|'main'|'background';scope_ids?:string[]|null;scope_envelope_ids?:string[]|null;vocal_result_id?:string},
+    options: Pick<AlignmentOptions, 'convert_particles' | 'normalize_input' | 'strip_tone_digits' | 'smart_extend'> & {fusion_model_ids?:string[];line_role?:'all'|'main'|'background';scope_ids?:string[]|null;scope_envelope_ids?:string[]|null;vocal_result_id?:string},
   ): Promise<AlignmentPreviewSummary> {
     const query = new URLSearchParams({
       revision,
@@ -585,6 +585,7 @@ export class StudioClient {
       strip_tone_digits: String(options.strip_tone_digits),
       smart_extend: options.smart_extend,
     });
+    for (const id of options.fusion_model_ids ?? []) query.append('fusion_model_ids',id);
     if (options.line_role) query.set('line_role',options.line_role);
     if (options.vocal_result_id) query.set('vocal_result_id',options.vocal_result_id);
     for (const id of options.scope_ids ?? []) query.append('scope_ids',id);
@@ -642,6 +643,14 @@ export class StudioClient {
       start_ms: String(Math.max(0, Math.floor(start))), end_ms: String(Math.ceil(end)),
     });
     return this.json(`/projects/${encodeURIComponent(projectId)}/pitch?${query}`);
+  }
+
+  getFusionReview(jobId: string) {
+    return this.json<{
+      binding: { revision: string; project_id: string };
+      fusion_models?: string[];
+      fusion_review?: { line_id: string; object_id: string; final_ms: [number,number] | null; reasons: string[] }[];
+    }>(`/jobs/${encodeURIComponent(jobId)}/result?fusion_review=true`);
   }
 
   getJobResult<T = Record<string, unknown>>(jobId: string): Promise<T & { schema_version: string; job_id: string }> {

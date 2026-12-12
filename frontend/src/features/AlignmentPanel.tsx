@@ -10,7 +10,7 @@ import { useMessageText } from '../shared/useMessageText';
 import { i18n } from '../i18n';
 import { useTranslation } from 'react-i18next';
 import { useProjectJobs } from './useProjectJobs';
-import { IconButton } from '../shared/Controls';
+import { BooleanField, IconButton } from '../shared/Controls';
 import { useNotice, type Notice } from '../shared/MessageBar';
 import { useTrayEntry } from './FloatingTray';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -73,6 +73,8 @@ function FullAlignmentPanel({
   const queryClient = useQueryClient();
   const [catalog, setCatalog] = useState<AlignmentCatalog | null>(null);
   const [model, setModel] = useState('');
+  const [members, setMembers] = useState<string[]>([]);
+  const fusion = model === 'fusion';
   const [defaultMissing, setDefaultMissing] = useState(false);
   const [previewRevision, setPreviewRevision] = useState('');
   const [previewError, setPreviewError] = useState('');
@@ -132,8 +134,9 @@ function FullAlignmentPanel({
 
   const capability = caps.data?.items.find((c) => c.id === 'job.alignment');
   const activeJob = jobs.data?.items.find((j) => ['vocal', 'alignment', 'pitch'].includes(j.kind) && ACTIVE_STATUSES.has(j.status));
+  const available = catalog?.items.filter(item => item.status === 'ready' && item.id) ?? [];
   const selectedModel = catalog?.items.find(item => item.id === model && item.status === 'ready');
-  const toneRestriction = selectedModel?.supports_tone_digits === false
+  const toneRestriction = fusion || selectedModel?.supports_tone_digits === false
     ? t('alignment.toneDigitsUnsupported')
     : !options.normalize_input ? t('alignment.toneDigitsNeedConversion') : undefined;
   const active = Boolean(activeJob);
@@ -268,6 +271,7 @@ function FullAlignmentPanel({
       const data = await alignmentApi.models();
       if (mounted.current) {
         setCatalog(data);
+        setMembers(data.items.flatMap(item => item.status === 'ready' && item.id ? [item.id] : []));
         const selected = resolveDefaultModel(data.items, defaultModel);
         setModel(selected.id);
         setDefaultMissing(selected.missing);
@@ -296,10 +300,10 @@ function FullAlignmentPanel({
     const serial = ++previewSerial.current;
     setSummary(null);
     setPreviewError('');
-    if (!dialog || !catalog?.items.some((item) => item.id === model && item.status === 'ready')) return;
+    if (!dialog || (fusion ? members.length < 2 : !selectedModel)) return;
     let alive = true;
     void alignmentApi
-      .preview(pid, previewRevision, model, options)
+      .preview(pid, previewRevision, model, options, fusion ? members : undefined)
       .then((data) => {
         if (alive && serial === previewSerial.current) {
           setSummary(data);
@@ -317,6 +321,7 @@ function FullAlignmentPanel({
     pid,
     previewRevision,
     model,
+    members,
     options.normalize_input,
     options.smart_extend,
     options.strip_tone_digits,
@@ -475,12 +480,16 @@ function FullAlignmentPanel({
               onChange={(e) => {
                 if (e.target.value !== model) {
                   setSummary(null);
+                  if (e.target.value === 'fusion') {
+                    setOptions(current => ({ ...current, audio_source: 'vocals', smart_extend: 'auto', strip_tone_digits: false }));
+                  }
                   setModel(e.target.value);
                 }
               }}
             >
               <option value="">{t('alignment.selectModel')}</option>
-              {model && !catalog?.items.some((item) => item.id === model && item.status === 'ready') && (
+              {available.length >= 2 && <option value="fusion">{t('alignment.fusion')}</option>}
+              {model && !fusion && !catalog?.items.some((item) => item.id === model && item.status === 'ready') && (
                 <option value={model} disabled>
                   {t('alignment.modelMissing')}
                 </option>
@@ -495,7 +504,22 @@ function FullAlignmentPanel({
             </Select>
           </SettingField>
 
-          <SettingField label={t('alignment.audioSource')}><Select aria-label={t('alignment.audioSource')} value={options.vocal_result_id ? 'backing' : options.audio_source} onChange={event=>setOptions({...options,audio_source:event.target.value === 'original' ? 'original' : 'vocals',vocal_result_id:event.target.value === 'backing' ? project.acoustics.backingAnalysisId : null})}><option value="vocals">{t('alignment.vocals')}</option><option value="backing" disabled={!project.acoustics.backingAnalysisId}>{t('media.backing')}</option><option value="original">{t('media.original')}</option></Select></SettingField>
+          {fusion && (
+            <fieldset className={fields.group}>
+              <legend>{t('alignment.fusionMembers')}</legend>
+              {available.map(item => (
+                <BooleanField key={item.id} label={item.name} checked={members.includes(item.id!)}
+                  onChange={checked => {
+                    setSummary(null);
+                    setMembers(ids => checked ? [...ids, item.id!] : ids.filter(id => id !== item.id));
+                  }} />
+              ))}
+              <small className={styles.description} role="status">
+                {members.length < 2 ? t('alignment.fusionMinimum') : t('alignment.fusionHint')}
+              </small>
+            </fieldset>
+          )}
+          <SettingField label={t('alignment.audioSource')}><Select aria-label={t('alignment.audioSource')} value={options.vocal_result_id ? 'backing' : options.audio_source} onChange={event=>setOptions({...options,audio_source:event.target.value === 'original' ? 'original' : 'vocals',vocal_result_id:event.target.value === 'backing' ? project.acoustics.backingAnalysisId : null})}><option value="vocals">{t('alignment.vocals')}</option><option value="backing" disabled={!project.acoustics.backingAnalysisId}>{t('media.backing')}</option>{!fusion && <option value="original">{t('media.original')}</option>}</Select></SettingField>
           <SettingToggle label={t('alignment.cropVocals')} checked={options.crop_vocals} onChange={value=>setOptions({...options,crop_vocals:value})}/>
           <fieldset className={fields.group}>
             <legend>{t('alignment.preprocessing')}</legend>
@@ -524,14 +548,14 @@ function FullAlignmentPanel({
               checked={options.clear_unmatched}
               onChange={(value) => setOptions({ ...options, clear_unmatched: value })}
             />
-            <SmartExtendField
+            {!fusion && <SmartExtendField
               value={options.smart_extend}
               recommended={selectedModel?.recommended_smart_extend}
               onChange={(value) => {
                 setSummary(null);
                 setOptions({ ...options, smart_extend: value });
               }}
-            />
+            />}
             <SettingToggle
               label={t('alignment.mergeGapsLabel')}
               checked={options.merge_short_gaps}
@@ -597,7 +621,7 @@ function FullAlignmentPanel({
               ? t('alignment.scope', { included: summary.line_count, skipped: summary.skipped_count })
               : previewError
                 ? ''
-                : catalog?.items.some((item) => item.id === model && item.status === 'ready')
+                : fusion && members.length < 2 ? '' : fusion || selectedModel
                   ? t('alignment.preparingInput')
                   : t('alignment.selectModel')}
           </p>

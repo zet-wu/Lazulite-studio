@@ -237,7 +237,7 @@ test('language changes preserve a running operation and translate its existing r
 test('dictionary dialog closes during alignment without cancelling', async ({ page }) => {
   const state = await setup(page);
   await page.locator('[data-settings-button]').click();
-  await page.getByRole('button', { name: '编辑', exact: true }).click();
+  await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '编辑', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '设置', exact: true });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: '关闭设置' }).click();

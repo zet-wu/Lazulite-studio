@@ -237,3 +237,27 @@ def test_whole_song_role_filter_and_single_leaf_local_contract(tmp_path, monkeyp
   invalid=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'scope_ids':['lead']})
   assert invalid.status_code == 409 # Untimed selection still requires an envelope.
   assert client.get('/api/v1/projects/p/document').json() == original
+
+
+def test_fusion_review_only_on_explicit_job_query(tmp_path, monkeypatch):
+    from server.tests.test_alignment_models import model
+    client, _, revision = prepare(tmp_path, monkeypatch)
+    model(tmp_path/'models', 'second')
+    with client:
+        ids = [m['id'] for m in client.get('/api/v1/alignment-models').json()['items']]
+        preview = client.get('/api/v1/projects/p/alignment-preview',
+            params=dict(revision=revision, model='fusion', fusion_model_ids=ids))
+        assert preview.status_code == 200, preview.text
+        assert preview.json()['fusion_models'] == ['model', 'second']
+        params = dict(revision=revision, normalize_input=True, strip_tone_digits=False, convert_particles=True,
+            model_preview=preview.json()['model_preview'], use_hints=False, line_blank=False, rest_blank=False,
+            rest_token=False, clear_unmatched=False, merge_short_gaps=False, gap_threshold_ms=500)
+        launch = client.post('/api/v1/projects/p/jobs/alignment', json={'params':params}, headers={'origin':'http://studio'})
+        assert launch.status_code == 202, launch.text
+        jid = launch.json()['id']
+        assert wait(client,jid)['status'] == 'succeeded'
+        path = f'/api/v1/jobs/{jid}/result'
+        assert 'fusion_review' not in client.get(path).json()
+        review = client.get(path,params={'fusion_review':True}).json()
+        assert review['binding']['revision'] == revision
+        assert review['fusion_review'][0]['reasons'] == ['interpolated']

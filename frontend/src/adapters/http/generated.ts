@@ -421,6 +421,8 @@ export interface paths {
                 query: {
                     revision: string;
                     model: string;
+                    /** @description Distinct model IDs when model is fusion, in any order. */
+                    fusion_model_ids?: string[];
                     normalize_input?: boolean;
                     smart_extend?: components["schemas"]["SmartExtendMode"];
                     strip_tone_digits?: boolean;
@@ -2701,7 +2703,9 @@ export interface operations {
     };
     getJobResult: {
         parameters: {
-            query?: never;
+            query?: {
+                fusion_review?: boolean;
+            };
             header?: never;
             path: {
                 jobId: components["parameters"]["JobId"];

@@ -193,3 +193,40 @@ def test_role_projection_uses_full_audio_for_untimed_rows(tmp_path, monkeypatch,
     assert captured == [[(0,2)]]
     assert result['selection'] is None and result['line_role'] == role
     assert {item['line_id'] for item in result['scope']} == {expected}
+
+
+def test_fusion_reuses_vocals_and_runs_every_model_once(tmp_path, monkeypatch):
+    from lazulite.audio import separation
+    from lazulite.alignment.japanese import backend
+    from server.alignment_models import AlignmentModels
+    from server.tests.test_alignment_models import model
+
+    _, db, revision = prepare(tmp_path, monkeypatch)
+    for name in ('b', 'a', 'c'):
+        model(tmp_path/'models', name)
+    models = AlignmentModels()
+    ids = [m['id'] for m in models.scan()['items']]
+    opts = dict(revision=revision, smart_extend='auto', normalize_input=True, convert_particles=False,
+                strip_tone_digits=False, scope_ids=None, line_role='all')
+    token, _ = models.preview(ids, opts)
+    params = dict(**opts, model_preview=token, use_hints=False, line_blank=False, rest_blank=False,
+                  rest_token=False, clear_unmatched=False, merge_short_gaps=False, gap_threshold_ms=500)
+    root = tmp_path/'projects'
+    runner = AlignmentRunner(db, root, models)
+    with pytest.raises(ValueError, match='分离人声'):
+        runner.validate('p', dict(params, audio_source='original'))
+    runner.validate('p', params)
+    calls = []
+    def separate(config):
+        calls.append(config)
+        return Separator()
+    monkeypatch.setattr(separation, 'DemucsSeparator', separate)
+    monkeypatch.setattr(backend, 'open_backend', lambda path,device: AcousticBackend(None))
+    AcousticBackend.calls = AcousticBackend.closes = 0
+    request = dict(database=str(db.path), root=str(root), project_id='p', params=params,
+                   asset_path=str(root/'p/source/original'), job_id='fusion')
+    result = run_alignment(request, lambda *args:None, lambda:False)
+    assert len(calls) == 1
+    assert AcousticBackend.calls == AcousticBackend.closes == 4
+    assert result['fusion_models'] == ['a','b','c','model']
+    assert result['object_timings']['w']['start']['source'] == 'fusion'

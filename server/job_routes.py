@@ -47,6 +47,8 @@ def create_job_router(service, project_exists, *, auth_dependency=None, write_de
         public['model'] = {kind: {key: model[key] for key in ('id', 'name', 'type') if key in model}
                            for kind, model in (('alignment', request.get('_model')), ('vocal', request.get('_vocal_model')),
                                                ('pitch', request.get('_pitch_model')), *request.get('_backing_models', {}).items()) if model} or None
+        if (request.get('_model') or {}).get('members'):
+            public['model']['alignment'] = {'type':'fusion', 'members':[m['name'] for m in request['_model']['members']]}
         return {**item, 'request': public}
     def check_project(pid):
         if not project_exists(pid): raise HTTPException(404, {"code":"project_not_found","message":"project not found","retryable":False})
@@ -136,8 +138,10 @@ def create_job_router(service, project_exists, *, auth_dependency=None, write_de
         owned(jid)
         return public_job(service.acknowledge(jid, body.state))
     @router.get("/jobs/{jid}/result", **read_auth)
-    def result(jid):
+    def result(jid, fusion_review: bool = False):
         owned(jid); value=service.result(jid)
         if value is None: raise HTTPException(409,{"code":"result_not_ready","message":"result is not ready","retryable":True})
+        if not fusion_review:
+            value = {k:v for k,v in value.items() if k != 'fusion_review'}
         return {"schema_version":"studio-job-result-v1","job_id":jid,**value}
     return router

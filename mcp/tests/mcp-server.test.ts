@@ -81,6 +81,7 @@ describe('MCP Server transports', () => {
       'analyze_dictionary_reading',
       'apply_readings',
       'inspect_alignment_phonetics',
+      'inspect_alignment_fusion',
       'inspect_alignment_anomalies',
       'list_alignment_models',
       'preview_alignment',

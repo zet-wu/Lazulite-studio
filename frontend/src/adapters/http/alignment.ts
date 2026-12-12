@@ -12,8 +12,9 @@ const postJson = <T>(path: string, body: unknown, key?: string) =>
 export const alignmentApi = {
   models: (refresh=false) => apiJson<AlignmentCatalog>(`/alignment-models?refresh=${refresh}`),
   directory: (path:string|null) => postJson<AlignmentCatalog>('/alignment-models/directory',{path}),
-  preview: (pid:string, revision:string, model:string, options:AlignmentOptions) => {
+  preview: (pid:string, revision:string, model:string, options:AlignmentOptions, members?:string[]) => {
     const query = new URLSearchParams({revision,model,convert_particles:String(options.convert_particles),normalize_input:String(options.normalize_input),strip_tone_digits:String(options.strip_tone_digits),smart_extend:options.smart_extend});
+    for (const id of members ?? []) query.append('fusion_model_ids',id);
     if (options.line_role) query.set('line_role',options.line_role);
     if (options.vocal_result_id) query.set('vocal_result_id',options.vocal_result_id);
     for (const id of options.scope_ids ?? []) query.append('scope_ids',id);

@@ -24,6 +24,9 @@ function toolError(status: number, code: string, message: string, extra: Partial
   });
 }
 
+const fusionModels = z.array(id()).min(2).optional().describe(
+  'For model_id="fusion", supply distinct ready model IDs. Use vocals and smart_extend=auto. Omit when reusing a preview token.',
+);
 const continuousWindow = 'A local alignment uses one continuous [min, max] audio window. Split discontiguous targets into independent tasks; preview, submit and apply each in turn.';
 const scopeSchema = () => ({
   line_role: z.enum(['all','main','background']).default('all').describe('Whole-song role filter; respects skip_alignment, keeps the full audio range and preserves document flags. Non-all roles cannot combine with local scopes.'),
@@ -106,6 +109,31 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
     },
   });
   registry.register({
+    name: 'inspect_alignment_fusion',
+    description: 'Read pending review boundaries from a completed fusion job at its input revision. Times are milliseconds. Includes disagreement, fallback, interpolation and unresolved gaps.',
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    inputSchema: {
+      project_id: id(), job_id: id(), line_ids: z.array(id()).min(1).optional(),
+      start_ms: z.number().int().nonnegative().optional(), end_ms: z.number().int().positive().optional(),
+      offset: z.number().int().nonnegative().default(0), limit: z.number().int().min(1).max(200).default(50),
+    },
+    execute: async ({project_id, job_id, line_ids, start_ms, end_ms, offset, limit}, {client}) => {
+      if ((start_ms === undefined) !== (end_ms === undefined) ||
+          (start_ms !== undefined && end_ms !== undefined && start_ms >= end_ms)) invalid('Provide a positive time window.');
+      const job = await client.getJob(job_id);
+      if (job.project_id !== project_id || job.kind !== 'alignment') invalid('Expected an alignment job for this project.');
+      if (job.status !== 'succeeded') throw toolError(409, 'result_not_ready', 'Expected a succeeded job.');
+      const result = await client.getFusionReview(job_id);
+      if (!result.fusion_review) throw toolError(422, 'not_fusion', 'Expected a fusion job.');
+      const rows = result.fusion_review.filter(row =>
+        (!line_ids || line_ids.includes(row.line_id)) &&
+        (start_ms === undefined || end_ms === undefined || (row.final_ms && row.final_ms[0] < end_ms && row.final_ms[1] > start_ms)));
+      return { project_id, job_id, revision: result.binding.revision, models: result.fusion_models,
+        total: rows.length, offset, pending_review: rows.slice(offset,offset + limit) };
+    },
+  });
+
+  registry.register({
     name:'inspect_alignment_anomalies',
     description:'Read-only M8 anomaly scan after Japanese first-pass alignment. balanced flags short units OR adjacent same-vowel/reading imbalance; conservative only flags imbalance. Missing/invalid timings are also reported for repair. Use get_acoustics before choosing a safe row envelope and a different alignment model.',
     annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true},
@@ -187,7 +215,8 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       project_id: z.string().min(1).describe('Target project ID.'),
-      model_id: z.string().min(1).describe('Alignment model ID returned by list_alignment_models.'),
+      model_id: z.string().min(1).describe('Ready model ID or "fusion" for Japanese multi-model alignment.'),
+      fusion_model_ids: fusionModels,
       vocal_result_id: id().optional().describe('Explicit ready vocal or backing result for this source; preserves saved acoustic slots.'),
       ...scopeSchema(),
       revision: z
@@ -203,12 +232,13 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       smart_extend: z.enum(smartExtendModes).default('auto').describe('Use the model recommendation, or explicitly turn end extension on or off.'),
     },
     execute: async (
-      { project_id, model_id, revision, convert_particles, normalize_input, strip_tone_digits, smart_extend, detail, line_ids, vocal_result_id, line_role, ...selection },
+      { project_id, model_id, fusion_model_ids, revision, convert_particles, normalize_input, strip_tone_digits, smart_extend, detail, line_ids, vocal_result_id, line_role, ...selection },
       { client },
     ) => {
       const targetRevision = revision ?? (await client.getDocumentEnvelope(project_id)).revision;
       const { options: scope, envelope_ms, warnings } = await resolveScope(client,project_id,targetRevision,{...selection,line_role});
       const summary = await client.previewAlignment(project_id, targetRevision, model_id, {
+        fusion_model_ids,
         convert_particles,
         normalize_input,
         strip_tone_digits,
@@ -252,6 +282,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
         .min(1)
         .optional()
         .describe('model_preview token from preview_alignment. If omitted, provide model_id to auto-preview first.'),
+      fusion_model_ids: fusionModels,
       model_id: z
         .string()
         .min(1)
@@ -278,6 +309,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       if (args.vocal_result_id && args.audio_source !== 'vocals') invalid('vocal_result_id requires audio_source=vocals.');
       const targetRevision = args.revision ?? (await client.getDocumentEnvelope(args.project_id)).revision;
       const { options: scope } = await resolveScope(client,args.project_id,targetRevision,args);
+      if (args.model_preview && args.fusion_model_ids) invalid('A preview token already binds its models.');
       let modelPreview = args.model_preview;
       if (!modelPreview) {
         if (!args.model_id) {
@@ -288,6 +320,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
           );
         }
         const summary = await client.previewAlignment(args.project_id, targetRevision, args.model_id, {
+          fusion_model_ids: args.fusion_model_ids,
           convert_particles: args.convert_particles,
           normalize_input: args.normalize_input,
           strip_tone_digits: args.strip_tone_digits,

@@ -107,3 +107,15 @@ it('uses the selected backing segments when deciding whether to close a gap',()=
  r.vocal_result_id='backing';r.vocal_segments=[{id:'bg',beginMs:0,endMs:6000}];
  expect(mergeAlignment(p,r,10000,false,100).mergedGaps).toBe(1);
 });
+
+it('applies fusion times including gaps without primary evidence in a single undo step',()=>{
+ const p=fixture(),r=result(p,[[1,2],null,[4,5]]);
+ r.fusion_models=['a','b'];
+ const id=p.lyrics.lines[0].words[1].id;
+ r.object_timings={[id]:{start:{time:2,source:'fusion'},end:{time:4,source:'fusion'}}};
+ const {project}=mergeAlignment(p,r,10000,true);
+ expect(project.lyrics.lines[0].words[1]).toMatchObject({beginMs:2000,endMs:4000});
+ const state=executeProjectCommand(createProjectEditorState(p),{type:'alignment',source:p,project});
+ expect(undoProjectCommand(state).present).toEqual(p);
+ expect(JSON.stringify(project)).not.toContain('fusion');
+});

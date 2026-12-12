@@ -105,3 +105,24 @@ it('skips independent punctuation while retaining long-vowel marks and explicit 
  expect(result.anomalies[0].flagged_units.map(unit=>unit.unit_id)).toEqual(['v0','v1','v2','v3','v4','spoken']);
  expect(f.writes()).toBe(0);
 });
+
+it('binds participants at preview and reads only the requested fusion review window',async()=>{
+  const registry=createToolRegistry();
+  const f=projectFixture(fixture(),url=>{
+    if(url.pathname.endsWith('/alignment-preview')){
+      expect(url.searchParams.getAll('fusion_model_ids')).toEqual(['r','n','m']);
+      return Response.json({model_preview:'multi',emitting_count:2});
+    }
+    if(url.pathname.endsWith('/result')){
+      expect(url.searchParams.get('fusion_review')).toBe('true');
+      return Response.json({binding:{revision:'base'},fusion_models:['R','N','M'],fusion_review:[
+        {line_id:'l',object_id:'r1',final_ms:[300,330],reasons:['interpolated']},
+        {line_id:'l',object_id:'r2',final_ms:[330,1000],reasons:['start_disagreement']},
+      ]});
+    }
+    return Response.json({project_id:'p',kind:'alignment',status:'succeeded'});
+  });
+  await registry.call('preview_alignment',{project_id:'p',model_id:'fusion',fusion_model_ids:['r','n','m']},f);
+  expect(await registry.call('inspect_alignment_fusion',{project_id:'p',job_id:'job',start_ms:300,end_ms:330},f))
+    .toMatchObject({revision:'base',total:1,pending_review:[{object_id:'r1',reasons:['interpolated']}]});
+});

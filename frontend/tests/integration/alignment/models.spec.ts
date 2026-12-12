@@ -68,7 +68,7 @@ test('persistent defaults resolve a new model ID while task edits stay temporary
  await page.route('**/api/v1/alignment-models?*',r=>r.fulfill({json:{directory:'/portable/models',editable:false,items:available?[{id,name:'MMS_FA',type:'torchaudio-mms-fa',status:'ready'}]:[],error:null}}));
  await page.route('**/alignment-preview?*',r=>r.fulfill({json:{model_preview:'snapshot',line_count:1,skipped_count:0,unknown_count:0,hint_count:0,emitting_count:1}}));
  await page.goto('/projects/media-offset/edit');
- await page.locator('[data-settings-button]').click();await page.getByRole('button',{name:'模型与资源',exact:true}).click();
+ await page.locator('[data-settings-button]').click();await page.getByRole('button',{name:'计算与分析',exact:true}).click();
  await page.getByLabel('默认对齐模型',{exact:true}).selectOption('first');
  await page.getByLabel('行内空隙阈值').fill('157');await page.getByLabel('行内空隙阈值').blur();
  await page.getByRole('switch',{name:'将短于阈值的行内空隙并入前词',exact:true}).check();await page.keyboard.press('Escape');
@@ -129,4 +129,32 @@ test('model capabilities control smart extension and the keyboard-accessible ton
   await mode.press('End');
   await mode.press('Enter');
   await expect(mode).toHaveValue('off');
+});
+
+test('fusion previews only selected ready models and requires two votes', async ({page}) => {
+  await page.route('**/api/v1/capabilities',r=>r.fulfill({json:{schema_version:'studio-capabilities-v1',items:[{id:'job.alignment',enabled:true,reason:null}]}}));
+  const items = ['RomajiASR','NextFire','MMS_FA'].map(name=>({id:name,name,status:'ready'}));
+  await page.route('**/api/v1/alignment-models?*',r=>r.fulfill({json:{items}}));
+  const previews:string[][]=[];
+  await page.route('**/alignment-preview?*',async r=>{
+    const query = new URL(r.request().url()).searchParams;
+    if(query.get('model')==='fusion') previews.push(query.getAll('fusion_model_ids'));
+    await r.fulfill({json:{model_preview:'snapshot',line_count:1,skipped_count:0,unknown_count:0,hint_count:0,emitting_count:1}});
+  });
+  await page.goto('/projects/media-offset/edit');
+  await page.getByRole('button',{name:'音频处理',exact:true}).click();
+  await page.getByRole('button',{name:'自动对齐',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'自动对齐',exact:true});
+  await dialog.getByRole('combobox',{name:'对齐模型',exact:true}).press('Enter');
+  await dialog.getByRole('listbox').getByRole('option',{name:'多模型融合（日语）'}).click();
+  await expect.poll(()=>previews.at(-1)).toEqual(['RomajiASR','NextFire','MMS_FA']);
+  await dialog.getByRole('checkbox',{name:'MMS_FA'}).uncheck();
+  await expect.poll(()=>previews.at(-1)).toEqual(['RomajiASR','NextFire']);
+  const start=dialog.getByRole('button',{name:'开始对齐'});
+  await expect(start).toBeEnabled();
+  await dialog.getByRole('checkbox',{name:'NextFire'}).uncheck();
+  await expect(start).toBeDisabled();
+  await dialog.getByRole('checkbox',{name:'MMS_FA'}).press('Space');
+  await expect(start).toBeEnabled();
+  expect(previews.at(-1)).toEqual(['RomajiASR','MMS_FA']);
 });

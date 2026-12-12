@@ -30,6 +30,7 @@ export type AlignmentResult = {
   mapping: { unit_id: string; object_id: string; word_id: string; line_id: string; kind: 'word' | 'ruby' }[];
   scope: {object_id:string; word_id:string; line_id:string; kind:'word'|'ruby'; target_ids:string[]}[];
   acoustics: Acoustics | null;
+  fusion_models?: string[];
   object_timings?: Record<string, { start: Endpoint; end: Endpoint }>;
 };
 type Pair = { beginMs: TimeMs; endMs: TimeMs };
@@ -93,12 +94,15 @@ export function mergeAlignment(project: ProjectDocument, result: AlignmentResult
     return candidate;
   }
   function adopt(id: string, old: Pair): Pair {
+    const processed = result.object_timings?.[id];
+    if (result.fusion_models && processed) {
+      return merge(id, old, {beginMs:endpoint(processed.start),endMs:endpoint(processed.end)});
+    }
     const ids = groups.get(id);
     if (!ids?.length) return clearUnmatched ? merge(id,old,{beginMs:null,endMs:null}) : old;
     if (ids.some(uid => {const timing=units.get(uid)!.proposed_timing;return !legal({beginMs:endpoint(timing.start),endMs:endpoint(timing.end)}, durationMs);})) {
       retained.push({id,reason:'alignment.invalidEndpoint'}); return old;
     }
-    const processed = result.object_timings?.[id];
     const proposedPairs = ids.map((uid) => {
       const timing = units.get(uid)!.proposed_timing;
       return { beginMs: endpoint(timing.start), endMs: endpoint(timing.end) };
