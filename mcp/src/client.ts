@@ -108,12 +108,17 @@ export type AlignmentCatalogItem = {
   type: string | null;
   status: string;
   reason?: string;
-  input_unit?: 'char' | 'mora_token';
+  input_unit?: 'char' | 'mora_token' | 'kana_phoneme';
   supports_tone_digits?: boolean;
   recommended_smart_extend?: boolean;
+  supports_smart_extend?: boolean;
+  package_id?: string | null;
+  version?: string | null;
+  label?: string;
 };
 
 export type AlignmentCatalog = {
+  default_fusion_model_ids: string[];
   directory: string;
   source: string;
   editable: boolean;
@@ -130,7 +135,7 @@ export type AlignmentPreviewSummary = {
   emitting_count: number;
   unknown_objects?: string[];
   input_version?: string;
-  input_unit?: 'char' | 'mora_token';
+  input_unit?: 'char' | 'mora_token' | 'kana_phoneme';
   smart_extend_applied?: boolean;
   inputs?: Array<{ unit_id: string; object_id: string; problem: string | null; unknown_characters: string[]; [key: string]: unknown }>;
 };
@@ -575,7 +580,7 @@ export class StudioClient {
     projectId: string,
     revision: string,
     model: string,
-    options: Pick<AlignmentOptions, 'convert_particles' | 'normalize_input' | 'strip_tone_digits' | 'smart_extend'> & {fusion_model_ids?:string[];line_role?:'all'|'main'|'background';scope_ids?:string[]|null;scope_envelope_ids?:string[]|null;vocal_result_id?:string},
+    options: Pick<AlignmentOptions, 'convert_particles' | 'normalize_input' | 'strip_tone_digits' | 'smart_extend'> & Partial<Pick<AlignmentOptions, 'audio_source' | 'crop_vocals' | 'use_hints' | 'line_blank' | 'rest_blank' | 'rest_token'>> & {fusion_model_ids?:string[];line_role?:'all'|'main'|'background';scope_ids?:string[]|null;scope_envelope_ids?:string[]|null;vocal_result_id?:string},
   ): Promise<AlignmentPreviewSummary> {
     const query = new URLSearchParams({
       revision,
@@ -585,6 +590,9 @@ export class StudioClient {
       strip_tone_digits: String(options.strip_tone_digits),
       smart_extend: options.smart_extend,
     });
+    for (const key of ['audio_source','crop_vocals','use_hints','line_blank','rest_blank','rest_token'] as const) {
+      if (options[key] !== undefined) query.set(key, String(options[key]));
+    }
     for (const id of options.fusion_model_ids ?? []) query.append('fusion_model_ids',id);
     if (options.line_role) query.set('line_role',options.line_role);
     if (options.vocal_result_id) query.set('vocal_result_id',options.vocal_result_id);
@@ -649,6 +657,7 @@ export class StudioClient {
     return this.json<{
       binding: { revision: string; project_id: string };
       fusion_models?: string[];
+      fusion_members?: Array<{id:string;name:string;type:string;smart_extend?:SmartExtendMetadata}>;
       fusion_review?: { line_id: string; object_id: string; final_ms: [number,number] | null; reasons: string[] }[];
     }>(`/jobs/${encodeURIComponent(jobId)}/result?fusion_review=true`);
   }

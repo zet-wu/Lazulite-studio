@@ -434,6 +434,12 @@ export interface paths {
                     /** @description Ready vocal or backing analysis result on the current source. */
                     vocal_result_id?: string;
                     line_role?: components["schemas"]["AlignmentLineRole"];
+                    audio_source?: "vocals" | "original";
+                    crop_vocals?: boolean;
+                    use_hints?: boolean;
+                    line_blank?: boolean;
+                    rest_blank?: boolean;
+                    rest_token?: boolean;
                 };
                 header?: never;
                 path: {
@@ -2071,7 +2077,7 @@ export interface components {
             stft_mid_bypassed: boolean;
         };
         /** @enum {string} */
-        AlignmentInputUnit: "char" | "mora_token";
+        AlignmentInputUnit: "char" | "mora_token" | "kana_phoneme";
         /**
          * @default auto
          * @enum {string}
@@ -2081,13 +2087,18 @@ export interface components {
             id: string | null;
             name: string;
             /** @enum {string|null} */
-            type: "wav2vec2-ctc" | "torchaudio-mms-fa" | "hubert-mora-ctc" | null;
+            type: "wav2vec2-ctc" | "torchaudio-mms-fa" | "hubert-mora-ctc" | "karatimer-romajiasr" | "karatimer-nest" | null;
             /** @enum {string} */
             status: "ready" | "invalid";
             reason?: string;
             input_unit?: components["schemas"]["AlignmentInputUnit"];
             supports_tone_digits?: boolean;
             recommended_smart_extend?: boolean;
+            label?: string;
+            directory_name?: string;
+            package_id?: string | null;
+            version?: string | null;
+            supports_smart_extend?: boolean;
         };
         AlignmentModelCatalog: {
             directory: string;
@@ -2096,6 +2107,7 @@ export interface components {
             editable: boolean;
             items: components["schemas"]["AlignmentModelItem"][];
             error: string | null;
+            default_fusion_model_ids: string[];
         };
         AlignmentInput: {
             revision: string;

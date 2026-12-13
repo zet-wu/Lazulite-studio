@@ -651,7 +651,10 @@
           {
             "name": "fusion_review",
             "in": "query",
-            "schema": { "type": "boolean", "default": false }
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           },
           {
             "$ref": "#/components/parameters/JobId"
@@ -1329,7 +1332,14 @@
             "name": "fusion_model_ids",
             "in": "query",
             "description": "Distinct model IDs when model is fusion, in any order.",
-            "schema": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "type": "string" } }
+            "schema": {
+              "type": "array",
+              "minItems": 2,
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            }
           },
           {
             "name": "normalize_input",
@@ -1400,6 +1410,58 @@
             "in": "query",
             "schema": {
               "$ref": "#/components/schemas/AlignmentLineRole"
+            }
+          },
+          {
+            "name": "audio_source",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "vocals",
+                "original"
+              ],
+              "default": "vocals"
+            }
+          },
+          {
+            "name": "crop_vocals",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "use_hints",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "line_blank",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "rest_blank",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "rest_token",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ],
@@ -6148,7 +6210,8 @@
         "type": "string",
         "enum": [
           "char",
-          "mora_token"
+          "mora_token",
+          "kana_phoneme"
         ]
       },
       "SmartExtendMode": {
@@ -6187,6 +6250,8 @@
               "wav2vec2-ctc",
               "torchaudio-mms-fa",
               "hubert-mora-ctc",
+              "karatimer-romajiasr",
+              "karatimer-nest",
               null
             ]
           },
@@ -6208,6 +6273,27 @@
           },
           "recommended_smart_extend": {
             "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "directory_name": {
+            "type": "string"
+          },
+          "package_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "supports_smart_extend": {
+            "type": "boolean"
           }
         }
       },
@@ -6218,7 +6304,8 @@
           "source",
           "editable",
           "items",
-          "error"
+          "error",
+          "default_fusion_model_ids"
         ],
         "properties": {
           "directory": {
@@ -6245,6 +6332,13 @@
               "string",
               "null"
             ]
+          },
+          "default_fusion_model_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
           }
         }
       },

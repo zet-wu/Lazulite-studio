@@ -98,6 +98,8 @@ def _low(chars, threshold):
 def inspect_phonetics(db, job, query):
     if job['kind'] != 'alignment':
         fail('invalid_job_kind', '需要 alignment 任务', 422)
+    if query.candidates and job['request']['_model']['type'] == 'karatimer-nest':
+        fail('model_capability_unsupported', 'Karatimer NEST 支持原生声学摘要与窗口查询，暂不支持候选读音评分', 422)
     if job['status'] != 'succeeded':
         fail('result_not_ready', '需要已成功的对齐任务')
     pid, jid = job['project_id'], job['id']
@@ -157,7 +159,7 @@ def inspect_phonetics(db, job, query):
                     'detail': 'full' if full else query.detail,
                     'model': {'name': model['name'], 'adapter': adapter,
                               'input_unit': evidence.get('input_unit', 'char'),
-                              'is_japanese_specialized': adapter == 'hubert-mora-ctc' or adapter == 'wav2vec2-ctc' and 'nextfire' in model['name'].lower()},
+                              'is_japanese_specialized': adapter in ('hubert-mora-ctc', 'karatimer-romajiasr', 'karatimer-nest') or adapter == 'wav2vec2-ctc' and 'nextfire' in model['name'].lower()},
                     'low_confidence_threshold': query.low_confidence_threshold, 'top1_min_prob': .40, 'lines': output}
         if window is not None:
             response['window'] = window

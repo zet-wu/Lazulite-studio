@@ -50,7 +50,7 @@ def test_cancellation_does_not_publish(tmp_path,monkeypatch):
  client,db,revision=prepare(tmp_path,monkeypatch)
  with client:
   headers={'origin':'http://studio'}
-  jid=client.post('/api/v1/projects/p/jobs/alignment',json={'params':{'revision':revision,**input_options(client,revision),'smart_extend':'auto','use_hints':True,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}},headers=headers).json()['id']
+  jid=client.post('/api/v1/projects/p/jobs/alignment',json={'params':{'revision':revision,**input_options(client,revision,use_hints=True),'smart_extend':'auto','use_hints':True,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500}},headers=headers).json()['id']
   client.post(f'/api/v1/jobs/{jid}/cancel',headers=headers)
   assert wait(client,jid)['status']=='cancelled'
   assert client.get(f'/api/v1/jobs/{jid}/result').status_code==409
@@ -61,7 +61,7 @@ def test_cancellation_does_not_publish(tmp_path,monkeypatch):
 def test_cost_options_are_snapshotted_and_strict(tmp_path,monkeypatch):
  client,db,revision=prepare(tmp_path,monkeypatch)
  with client:
-  params={'revision':revision,**input_options(client,revision),'smart_extend':'auto','use_hints':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500,'line_blank':True,'rest_blank':False,'rest_token':True}
+  params={'revision':revision,**input_options(client,revision,line_blank=True,rest_token=True),'smart_extend':'auto','use_hints':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500,'line_blank':True,'rest_blank':False,'rest_token':True}
   reply=client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers={'origin':'http://studio'})
   assert reply.status_code==202,reply.text
   jid=reply.json()['id'];assert wait(client,jid)['status']=='succeeded'
@@ -89,9 +89,9 @@ def test_gap_policy_validation_and_job_snapshot(tmp_path,monkeypatch):
    assert params['gap_threshold_ms']==(threshold if enabled else 500)
 
 
-def input_options(client,revision):
+def input_options(client,revision,**candidate):
  model=client.get('/api/v1/alignment-models').json()['items'][0]['id']
- preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model}).json()
+ preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,**candidate}).json()
  return {'model_preview':preview['model_preview'],'convert_particles':True,'normalize_input':True,'strip_tone_digits':False}
 
 
@@ -167,15 +167,17 @@ def test_local_preview_binding_and_original_without_separation(tmp_path,monkeypa
  revision=RevisionStore(db,tmp_path/'projects').create('p',snapshot,revision)['id']
  with client:
   model=client.get('/api/v1/alignment-models').json()['items'][0]['id']
-  preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'scope_ids':['a','b']})
+  preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'scope_ids':['a','b'],'audio_source':'original','crop_vocals':False})
   assert preview.status_code==200,preview.text
   assert preview.json()['line_count']==1 and preview.json()['skipped_count']==0
   params={'revision':revision,'model_preview':preview.json()['model_preview'],'convert_particles':True,'normalize_input':True,'strip_tone_digits':False,'smart_extend':'auto','use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':False,'merge_short_gaps':False,'gap_threshold_ms':500,'audio_source':'original','crop_vocals':False,'scope_ids':['a','b']}
   headers={'origin':'http://studio'}
   wrong={**params,'scope_ids':['a','missing']}
   assert client.post('/api/v1/projects/p/jobs/alignment',json={'params':wrong},headers=headers).status_code==422
-  # Envelope-only changes keep the text/model preview binding valid.
+  # Changing the envelope invalidates the candidate preview.
   params['scope_envelope_ids']=['l']
+  assert client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers=headers).status_code==422
+  params['model_preview']=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'scope_ids':['a','b'],'scope_envelope_ids':['l'],'audio_source':'original','crop_vocals':False}).json()['model_preview']
   invalid={**params,'scope_envelope_ids':['unrelated']}
   assert client.post('/api/v1/projects/p/jobs/alignment',json={'params':invalid},headers=headers).status_code==422
   started=client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers=headers)
@@ -215,7 +217,7 @@ def test_whole_song_role_filter_and_single_leaf_local_contract(tmp_path, monkeyp
   original=client.get('/api/v1/projects/p/document').json()
   headers={'origin':'http://studio'}
   for role,expected in [('main','main'),('background','bg')]:
-   preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'line_role':role})
+   preview=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'line_role':role,'audio_source':'original','crop_vocals':False})
    assert preview.status_code == 200,preview.text
    assert preview.json()['line_count'] == 1
    params={'revision':revision,'model_preview':preview.json()['model_preview'],'line_role':role,'convert_particles':True,'normalize_input':True,'strip_tone_digits':False,'smart_extend':'auto','use_hints':False,'line_blank':False,'rest_blank':False,'rest_token':False,'clear_unmatched':True,'merge_short_gaps':False,'gap_threshold_ms':500,'audio_source':'original','crop_vocals':False}
@@ -228,7 +230,7 @@ def test_whole_song_role_filter_and_single_leaf_local_contract(tmp_path, monkeyp
    result=client.get(f'/api/v1/jobs/{jid}/result').json()
    assert result['line_role'] == role
    assert {item['line_id'] for item in result['scope']} == {expected}
-  local=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'scope_ids':['attack'],'scope_envelope_ids':['bg']})
+  local=client.get('/api/v1/projects/p/alignment-preview',params={'revision':revision,'model':model,'scope_ids':['attack'],'scope_envelope_ids':['bg'],'audio_source':'original','crop_vocals':False})
   assert local.status_code == 200,local.text
   params.update(line_role='all',model_preview=local.json()['model_preview'],scope_ids=['attack'],scope_envelope_ids=['bg'])
   submitted=client.post('/api/v1/projects/p/jobs/alignment',json={'params':params},headers=headers)
@@ -248,7 +250,8 @@ def test_fusion_review_only_on_explicit_job_query(tmp_path, monkeypatch):
         preview = client.get('/api/v1/projects/p/alignment-preview',
             params=dict(revision=revision, model='fusion', fusion_model_ids=ids))
         assert preview.status_code == 200, preview.text
-        assert preview.json()['fusion_models'] == ['model', 'second']
+        assert preview.json()['fusion_models'] == ids
+        assert [m['name'] for m in preview.json()['fusion_members']] == ['model','second']
         params = dict(revision=revision, normalize_input=True, strip_tone_digits=False, convert_particles=True,
             model_preview=preview.json()['model_preview'], use_hints=False, line_blank=False, rest_blank=False,
             rest_token=False, clear_unmatched=False, merge_short_gaps=False, gap_threshold_ms=500)

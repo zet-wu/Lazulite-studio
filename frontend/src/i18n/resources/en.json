@@ -1564,7 +1564,6 @@
   "alignment.fusion": "Multi-model fusion (Japanese)",
   "alignment.fusionMembers": "Models to combine",
   "alignment.fusionMinimum": "Select at least two models",
-  "alignment.fusionHint": "Models share the selected vocals and use their own end timing. Each model has an equal vote.",
   "alignment.model": "Alignment model",
   "alignment.selectModel": "Select a model",
   "alignment.modelMissing": "Previous model unavailable; select again",

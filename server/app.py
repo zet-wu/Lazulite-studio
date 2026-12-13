@@ -763,6 +763,8 @@ def create_app(
                           normalize_input: bool = True, strip_tone_digits: bool = False, convert_particles: bool = True,
                           line_role: Literal['all', 'main', 'background'] = 'all',
                           smart_extend: Literal['auto', 'on', 'off'] = 'auto', scope_ids: list[str] | None = Query(default=None),
+                          audio_source: Literal['vocals','original'] = 'vocals', crop_vocals: bool = True,
+                          use_hints: bool = False, line_blank: bool = False, rest_blank: bool = False, rest_token: bool = False,
                           scope_envelope_ids: list[str] | None = Query(default=None), _=Depends(auth)):
         project(pid)
         try:
@@ -772,12 +774,15 @@ def create_app(
             if scope_envelope_ids is not None or scope_ids is not None: alignment_envelope(snapshot, scope_ids or [], scope_envelope_ids)
             if (model == 'fusion') != (fusion_model_ids is not None):
                 raise ValueError('融合模式需要指定参与模型')
-            if model == 'fusion':
-                options['vocal_result_id'] = vocal_result_id
+            options.update(vocal_result_id=vocal_result_id, scope_envelope_ids=scope_envelope_ids,
+                           audio_source=audio_source, crop_vocals=crop_vocals, use_hints=use_hints,
+                           line_blank=line_blank, rest_blank=rest_blank, rest_token=rest_token)
+            if model == 'fusion' and audio_source != 'vocals': raise ValueError('多模型融合需要使用分离人声')
             key, selected = model_catalog.preview(fusion_model_ids if model == 'fusion' else model, {**options, 'smart_extend':smart_extend, 'revision':revision, 'scope_ids':scope_ids, 'line_role':line_role})
-            summary = project_alignment(snapshot, model=selected, particle_analyzer=configured_reading_proposer,
+            summary = project_alignment(snapshot, use_hints, model=selected, particle_analyzer=configured_reading_proposer,
                                         scope_ids=scope_ids, line_role=line_role, **reading_options(options, selected))['summary']
-            return {**summary, **({'fusion_models':[m['name'] for m in selected['members']],
+            return {**summary, **({'fusion_models':[m['id'] for m in selected['members']],
+                                  'fusion_members':[{'id':m['id'],'name':m['name'],'type':m['type']} for m in selected['members']],
                                   'phonetics_model': selected['name']} if 'members' in selected else {}), 'model_preview':key, 'input_unit': selected['input_unit'],
                     'smart_extend_applied': resolve_smart_extend(smart_extend, selected)}
         except AlignmentRevisionMismatchError as exc: alignment_revision_mismatch(exc)

@@ -75,6 +75,7 @@ function FullAlignmentPanel({
   const [model, setModel] = useState('');
   const [members, setMembers] = useState<string[]>([]);
   const fusion = model === 'fusion';
+  const singleSmartExtend = useRef<AlignmentRunOptions['smart_extend']>('auto');
   const [defaultMissing, setDefaultMissing] = useState(false);
   const [previewRevision, setPreviewRevision] = useState('');
   const [previewError, setPreviewError] = useState('');
@@ -271,7 +272,8 @@ function FullAlignmentPanel({
       const data = await alignmentApi.models();
       if (mounted.current) {
         setCatalog(data);
-        setMembers(data.items.flatMap(item => item.status === 'ready' && item.id ? [item.id] : []));
+        setMembers(data.default_fusion_model_ids);
+        singleSmartExtend.current = defaults.smart_extend;
         const selected = resolveDefaultModel(data.items, defaultModel);
         setModel(selected.id);
         setDefaultMissing(selected.missing);
@@ -324,6 +326,12 @@ function FullAlignmentPanel({
     members,
     options.normalize_input,
     options.smart_extend,
+    options.audio_source,
+    options.crop_vocals,
+    options.use_hints,
+    options.line_blank,
+    options.rest_blank,
+    options.rest_token,
     options.strip_tone_digits,
     options.convert_particles,
     options.vocal_result_id,
@@ -481,7 +489,11 @@ function FullAlignmentPanel({
                 if (e.target.value !== model) {
                   setSummary(null);
                   if (e.target.value === 'fusion') {
+                    singleSmartExtend.current = options.smart_extend;
                     setOptions(current => ({ ...current, audio_source: 'vocals', smart_extend: 'auto', strip_tone_digits: false }));
+                  }
+                  if (fusion && e.target.value !== 'fusion') {
+                    setOptions(current => ({ ...current, smart_extend: singleSmartExtend.current }));
                   }
                   setModel(e.target.value);
                 }
@@ -498,7 +510,7 @@ function FullAlignmentPanel({
                 .filter((item) => item.status === 'ready')
                 .map((item) => (
                   <option key={item.id} value={item.id!}>
-                    {item.name} · {item.type}
+                    {item.label ?? item.name}{item.version ? ` · ${item.version}` : ''}
                   </option>
                 ))}
             </Select>
@@ -508,15 +520,13 @@ function FullAlignmentPanel({
             <fieldset className={fields.group}>
               <legend>{t('alignment.fusionMembers')}</legend>
               {available.map(item => (
-                <BooleanField key={item.id} label={item.name} checked={members.includes(item.id!)}
+                <BooleanField key={item.id} label={item.label ?? item.name} checked={members.includes(item.id!)}
                   onChange={checked => {
                     setSummary(null);
                     setMembers(ids => checked ? [...ids, item.id!] : ids.filter(id => id !== item.id));
                   }} />
               ))}
-              <small className={styles.description} role="status">
-                {members.length < 2 ? t('alignment.fusionMinimum') : t('alignment.fusionHint')}
-              </small>
+              {members.length < 2 && <small className={styles.description} role="status">{t('alignment.fusionMinimum')}</small>}
             </fieldset>
           )}
           <SettingField label={t('alignment.audioSource')}><Select aria-label={t('alignment.audioSource')} value={options.vocal_result_id ? 'backing' : options.audio_source} onChange={event=>setOptions({...options,audio_source:event.target.value === 'original' ? 'original' : 'vocals',vocal_result_id:event.target.value === 'backing' ? project.acoustics.backingAnalysisId : null})}><option value="vocals">{t('alignment.vocals')}</option><option value="backing" disabled={!project.acoustics.backingAnalysisId}>{t('media.backing')}</option>{!fusion && <option value="original">{t('media.original')}</option>}</Select></SettingField>
@@ -548,7 +558,7 @@ function FullAlignmentPanel({
               checked={options.clear_unmatched}
               onChange={(value) => setOptions({ ...options, clear_unmatched: value })}
             />
-            {!fusion && <SmartExtendField
+            {!fusion && selectedModel?.supports_smart_extend !== false && <SmartExtendField
               value={options.smart_extend}
               recommended={selectedModel?.recommended_smart_extend}
               onChange={(value) => {

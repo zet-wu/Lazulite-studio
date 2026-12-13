@@ -51,7 +51,8 @@ def _active_chain_end(chains, start, end, limit, tol_s=0.10):
     return active_end
 
 
-def object_timings(result, mapping, audio, smart_extend=False, *, segments, notes=None):
+def object_timings(result, mapping, audio, smart_extend=False, *, segments, notes=None,
+                   silence_ends=None, extension_report=None):
     units = {unit.unit_id:unit for unit in result.units}
     groups = {}
     for item in mapping:
@@ -64,10 +65,12 @@ def object_timings(result, mapping, audio, smart_extend=False, *, segments, note
                         'end': {'time':max(ends),'source':'object_envelope'} if ends else None}
     if not smart_extend:
         return timings
-    silence_ends = non_silent_ends(audio)
+    if silence_ends is None:
+        silence_ends = non_silent_ends(audio)
     boundaries = sorted({segment.core_end for segment in segments})
     chains = build_note_chains(notes) if notes else []
     ordered = list(timings.values())
+    object_ids = list(timings)
     for index, timing in enumerate(ordered):
         if timing['start'] is None or timing['end'] is None: continue
         start, end = timing['start']['time'], timing['end']['time']
@@ -79,9 +82,13 @@ def object_timings(result, mapping, audio, smart_extend=False, *, segments, note
         chain_end = _active_chain_end(chains, start, end, limit)
         if chain_end is not None:
             extended = max(end, min(limit, chain_end, core_cap))
+            source = 'game_chain'
         else:
             rms_index = bisect_left(silence_ends, end)
             rms_cap = silence_ends[rms_index] if rms_index < len(silence_ends) else limit
             extended = min(limit, rms_cap, core_cap)
+            source = 'rms_fallback'
+        if extension_report is not None:
+            extension_report[object_ids[index]] = source
         timing['end'] = {'time':extended,'source':'smart_end_extension'}
     return timings

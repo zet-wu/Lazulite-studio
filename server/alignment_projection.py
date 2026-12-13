@@ -81,7 +81,8 @@ def build_alignment_projection(snapshot, use_hints=False, *, model=None, normali
     special = model['special_tokens'] if model else ()
     input_unit = model['input_unit'] if model else 'char'
     prepared = prepare_input(JapaneseAlignmentRequest(tuple(lines)), vocabulary, blank, special,
-                             InputOptions(normalize_input, strip_tone_digits), input_unit=input_unit)
+                             InputOptions(normalize_input, strip_tone_digits), input_unit=input_unit,
+                             resources=model.get('input_resources') if model else None)
     request = prepared['request']
     mapping = [{**original_mapping[origin], 'unit_id':uid} for uid,origin in prepared['origins'].items()]
     unknown = {original_mapping[prepared['origins'][uid]]['object_id'] for uid,reason in prepared['problems'].items() if reason != 'profile_hold'}

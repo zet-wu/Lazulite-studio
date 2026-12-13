@@ -32,8 +32,8 @@ export function AlignmentModelsDialog({close, returnFocus, embedded}: {close:()=
       <div className={styles.directoryActions}><button data-role="primary" disabled={busy} onClick={()=>void run(draft)}>{t('alignment.applyDirectory')}</button><button data-role="secondary" disabled={busy} onClick={()=>void run(null)}>{t('alignment.defaultDirectory')}</button></div>
     </>:<div className={styles.directoryRow}><small className={styles.description}>{catalog?t('alignment.directoryServer'):t('alignment.checkingModels')}</small></div>}
     {catalog&&!catalog.items.some(item=>item.status==='ready')&&<p>{t('alignment.noModels')}</p>}
-    <ul className={fields.cards}>{catalog?.items.map(item=><li className={fields.card} key={item.name}>
-      <div><strong>{item.name}</strong>{item.type&&<> · {item.type}</>}</div>
+    <ul className={fields.cards}>{catalog?.items.map(item=><li className={fields.card} key={item.id ?? item.directory_name ?? item.name}>
+      <div><strong>{item.label ?? item.name}</strong>{item.version&&<> · {item.version}</>}</div>
       <small role={item.status==='ready'?undefined:'alert'} className={item.status==='ready'?styles.description:styles.modelError}>{item.status==='ready'?t('alignment.structureReady'):item.reason}</small>
     </li>)}</ul>
   </SettingsPanel>;

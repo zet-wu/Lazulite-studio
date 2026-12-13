@@ -21,7 +21,7 @@ export const handlers = [
     {id:'demucs',type:'demucs',name:'Demucs',status:'ready'},
     {id:'bs-karaoke',type:'bs-karaoke',name:'BS Karaoke',status:scenario()==='missing-vocal-model'?'invalid':'ready',reason:'Missing weights'},
   ]})),
-  http.get(`${root}/alignment-models`,()=>response({directory:'/portable/models',editable:true,source:'portable',error:null,items:[]})),
+  http.get(`${root}/alignment-models`,()=>response({directory:'/portable/models',editable:true,source:'portable',error:null,default_fusion_model_ids:[],items:[]})),
   http.get(`${root}/pitch-models`, () => response({
     schema_version: 'studio-pitch-models-v1', directory: '/portable/pitch-models', editable: true,
     recommended_model_id: 'GAME-1.0-small', device: { actual: 'cpu', preferred: 'cpu', label: 'CPU', runtime_ok: true },

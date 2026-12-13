@@ -72,7 +72,10 @@ class AlignmentRunner:
         if params.get('vocal_result_id'):
             self.validate_vocal(pid, params['vocal_result_id'], asset)
         if not isinstance(params['model_preview'], str): raise ValueError('需要有效模型预览')
-        model = self.models.capture(params['model_preview'], {k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles','smart_extend','revision','scope_ids','line_role')}, vocal_result_id=params.get('vocal_result_id'))
+        from .alignment_models import FROZEN_DEFAULTS
+        model = self.models.capture(params['model_preview'],
+            {**{k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles','smart_extend','revision','scope_ids','line_role')},
+             **{k:params.get(k, default) for k,default in FROZEN_DEFAULTS.items()}}, vocal_result_id=params.get('vocal_result_id'))
         if 'members' in model and params['audio_source'] != 'vocals':
             raise ValueError('多模型融合需要使用分离人声')
         effective = reading_options(params, model)
@@ -168,12 +171,12 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
         analysis=automatic, analysis_description={'configuration': metadata['analysis_config'] if metadata else {}, 'reference':'full_scale'},
         segments=selected, separation=metadata['model'] if metadata else None)
     if not prepared.segments: raise ValueError('没有可用人声片段')
-    from .alignment_postprocessing import object_timings
+    from .alignment_postprocessing import object_timings, non_silent_ends
     from .pitch import load_cached_pitch
     notes = None
     smart_extend_meta = {'applied': params['smart_extend_applied'], 'source': 'off',
                          'pitch_job_id': None, 'pitch_model_id': None, 'fallback_reason': None}
-    if params['smart_extend_applied']:
+    if params['smart_extend_applied'] or 'members' in params['_model']:
         smart_extend_meta['source'] = 'rms_fallback'
         if params['audio_source'] != 'vocals' or metadata is None:
             smart_extend_meta['fallback_reason'] = 'original_audio'
@@ -188,10 +191,14 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
                     smart_extend_meta['source'] = 'game_chain'
                 else:
                     smart_extend_meta['fallback_reason'] = 'pitch_empty'
+    if not params['smart_extend_applied']:
+        smart_extend_meta = {'applied': False, 'source': 'off', 'pitch_job_id': None, 'pitch_model_id': None, 'fallback_reason': None}
+    silence_ends = non_silent_ends(audio) if params['smart_extend_applied'] else None
 
     # Run in reverse priority order so only the primary model's CTC evidence is retained.
     primary = params['_model']
     predictions = {}
+    member_extensions = {}
     members = primary.get('members', [primary])
     for model in reversed(members):
         if cancelled(): raise VocalCancelled()
@@ -222,13 +229,19 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
         expected = [(m['unit_id'],m['line_id']) for m in projection['mapping']]
         if [(u.unit_id,u.line_id) for u in result.units] != expected:
             raise ValueError('对齐结果与完整投影目标不匹配')
-        predictions[model['name']] = object_timings(
+        identity = model.get('id', model['name'])
+        applied = model['recommended_smart_extend'] if 'members' in primary else params['smart_extend_applied']
+        object_sources = {}
+        predictions[identity] = object_timings(
             result, projection['mapping'], audio,
-            model['recommended_smart_extend'] if 'members' in primary else params['smart_extend_applied'],
-            segments=prepared.segments, notes=notes)
+            applied, segments=prepared.segments, notes=notes,
+            silence_ends=silence_ends, extension_report=object_sources)
+        member_extensions[identity] = {**smart_extend_meta, 'applied': applied,
+                                      'source': smart_extend_meta['source'] if applied else 'off',
+                                      'objects': object_sources}
         if model is not members[0]:
             del acoustic, decoded, result
-    timings = predictions[primary['name']]
+    timings = predictions[primary.get('id', primary['name'])]
     extra = {}
     if 'members' in primary:
         from .alignment_fusion import combine
@@ -240,7 +253,9 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
             ]
         timings, review = combine(snapshot, projection, dict(reversed(predictions.items())), prepared.segments,
                                   notes, interpolation_segments=interpolation_segments)
-        extra = {'fusion_models':list(reversed(predictions)), 'fusion_review':review}
+        extra = {'fusion_models':list(reversed(predictions)), 'fusion_review':review,
+                 'fusion_members': [{'id': m.get('id', m['name']), 'name': m['name'], 'type': m['type'],
+                                     'smart_extend': member_extensions[m.get('id', m['name'])]} for m in members]}
     # Execution metadata must not persist the installation path of the model.
     result_data = asdict(result)
     backend_info = result_data.get('execution', {}).get('backend', {})

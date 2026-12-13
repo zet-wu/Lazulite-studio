@@ -68,7 +68,7 @@ async function resolveScope(client: import('../client').StudioClient, projectId:
 export function registerAlignmentTools(registry: ToolRegistry): void {
   registry.register({
     name: 'inspect_alignment_phonetics',
-    description: 'Read-only acoustic pronunciation evidence from a succeeded alignment job, applied or unapplied. Compare expected_romaji, decoded_romaji and low_chars before timing refinement. Prefer RomajiASR or NextFire for Japanese and MMS_FA for non-Japanese. RomajiASR uses space-delimited mora tokens, including cl and N. Confirm uncertain evidence against the recording or local candidate scores. Correct confirmed readings via apply_readings or edit_lyrics, save, then rerun alignment.',
+    description: 'Read-only acoustic pronunciation evidence from a succeeded alignment job, applied or unapplied. Compare expected_romaji, decoded_romaji and low_chars before timing refinement. Prefer Karatimer RomajiASR or NextFire for Japanese and MMS_FA for non-Japanese. Karatimer NEST exposes kana/English phoneme evidence and window queries; candidate pronunciation scoring is currently unavailable for that adapter. RomajiASR uses space-delimited mora tokens, including cl and N. Confirm uncertain evidence against the recording or local candidate scores. Correct confirmed readings via apply_readings or edit_lyrics, save, then rerun alignment.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       project_id: id(), job_id: id(),
@@ -128,7 +128,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       const rows = result.fusion_review.filter(row =>
         (!line_ids || line_ids.includes(row.line_id)) &&
         (start_ms === undefined || end_ms === undefined || (row.final_ms && row.final_ms[0] < end_ms && row.final_ms[1] > start_ms)));
-      return { project_id, job_id, revision: result.binding.revision, models: result.fusion_models,
+      return { project_id, job_id, revision: result.binding.revision, models: result.fusion_models, members: result.fusion_members,
         total: rows.length, offset, pending_review: rows.slice(offset,offset + limit) };
     },
   });
@@ -181,7 +181,7 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
   registry.register({
     name: 'list_alignment_models',
     description:
-      'List installed forced-alignment models and their availability status (ready, missing, invalid).',
+      'List installed forced-alignment models, package identity, native input and extension capabilities, and default_fusion_model_ids. Select at least two distinct ready IDs for fusion; display names can repeat.',
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     inputSchema: {
       refresh: z
@@ -193,10 +193,15 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       const catalog = await client.listAlignmentModels(refresh);
       return {
         source: catalog.source,
+        default_fusion_model_ids: catalog.default_fusion_model_ids,
         error: catalog.error,
         items: catalog.items.map((item) => ({
           id: item.id,
           name: item.name,
+          label: item.label,
+          version: item.version,
+          package_id: item.package_id,
+          supports_smart_extend: item.supports_smart_extend,
           type: item.type,
           status: item.status,
           input_unit: item.input_unit,
@@ -229,16 +234,23 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
       convert_particles: z.boolean().default(true).describe('Normalize Japanese particles (は→わ / へ→え / を→お).'),
       normalize_input: z.boolean().default(true).describe('Convert readings to the model vocabulary. Disable for native characters or space-separated native mora tokens.'),
       strip_tone_digits: z.boolean().default(false).describe('Strip tone digits from pinyin/romanized tokens.'),
+      audio_source: z.enum(['vocals','original']).default('vocals'),
+      crop_vocals: z.boolean().default(true),
+      use_hints: z.boolean().default(false),
+      line_blank: z.boolean().default(false),
+      rest_blank: z.boolean().default(false),
+      rest_token: z.boolean().default(false),
       smart_extend: z.enum(smartExtendModes).default('auto').describe('Use the model recommendation, or explicitly turn end extension on or off.'),
     },
     execute: async (
-      { project_id, model_id, fusion_model_ids, revision, convert_particles, normalize_input, strip_tone_digits, smart_extend, detail, line_ids, vocal_result_id, line_role, ...selection },
+      { project_id, model_id, fusion_model_ids, revision, convert_particles, normalize_input, strip_tone_digits, smart_extend, detail, line_ids, vocal_result_id, line_role, audio_source, crop_vocals, use_hints, line_blank, rest_blank, rest_token, ...selection },
       { client },
     ) => {
       const targetRevision = revision ?? (await client.getDocumentEnvelope(project_id)).revision;
       const { options: scope, envelope_ms, warnings } = await resolveScope(client,project_id,targetRevision,{...selection,line_role});
       const summary = await client.previewAlignment(project_id, targetRevision, model_id, {
         fusion_model_ids,
+        audio_source, crop_vocals, use_hints, line_blank, rest_blank, rest_token,
         convert_particles,
         normalize_input,
         strip_tone_digits,
@@ -321,6 +333,8 @@ export function registerAlignmentTools(registry: ToolRegistry): void {
         }
         const summary = await client.previewAlignment(args.project_id, targetRevision, args.model_id, {
           fusion_model_ids: args.fusion_model_ids,
+          audio_source: args.audio_source, crop_vocals: args.crop_vocals, use_hints: args.use_hints,
+          line_blank: args.line_blank, rest_blank: args.rest_blank, rest_token: args.rest_token,
           convert_particles: args.convert_particles,
           normalize_input: args.normalize_input,
           strip_tone_digits: args.strip_tone_digits,

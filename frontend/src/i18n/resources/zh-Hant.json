@@ -1551,7 +1551,6 @@
   "alignment.fusion": "多模型融合（日語）",
   "alignment.fusionMembers": "參與融合的模型",
   "alignment.fusionMinimum": "請至少選擇兩個模型",
-  "alignment.fusionHint": "共用所選人聲，各模型自動處理尾音，時間等權融合。",
   "alignment.model": "對齊模型",
   "alignment.selectModel": "請選擇模型",
   "alignment.modelMissing": "原選擇已不可用，請重新選擇",

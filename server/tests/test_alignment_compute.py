@@ -213,7 +213,7 @@ def test_fusion_reuses_vocals_and_runs_every_model_once(tmp_path, monkeypatch):
                   rest_token=False, clear_unmatched=False, merge_short_gaps=False, gap_threshold_ms=500)
     root = tmp_path/'projects'
     runner = AlignmentRunner(db, root, models)
-    with pytest.raises(ValueError, match='分离人声'):
+    with pytest.raises(ValueError, match='重新预览|分离人声'):
         runner.validate('p', dict(params, audio_source='original'))
     runner.validate('p', params)
     calls = []
@@ -228,7 +228,8 @@ def test_fusion_reuses_vocals_and_runs_every_model_once(tmp_path, monkeypatch):
     result = run_alignment(request, lambda *args:None, lambda:False)
     assert len(calls) == 1
     assert AcousticBackend.calls == AcousticBackend.closes == 4
-    assert result['fusion_models'] == ['a','b','c','model']
+    assert result['fusion_models'] == ids
+    assert [m['name'] for m in result['fusion_members']] == ['a','b','c','model']
     assert result['object_timings']['w']['start']['source'] == 'fusion'
 
 
@@ -261,9 +262,9 @@ def test_uncropped_fusion_uses_manual_segments_only_for_interpolation(tmp_path, 
 
     def align(revision):
         opts = dict(revision=revision, smart_extend='auto', normalize_input=True, convert_particles=False,
-                    strip_tone_digits=False, scope_ids=None, line_role='all')
+                    strip_tone_digits=False, scope_ids=None, line_role='all', crop_vocals=False)
         token, _ = models.preview([m['id'] for m in models.scan()['items']], opts)
-        params = dict(**opts, model_preview=token, crop_vocals=False, use_hints=False, line_blank=False,
+        params = dict(**opts, model_preview=token, use_hints=False, line_blank=False,
                       rest_blank=False, rest_token=False, clear_unmatched=False, merge_short_gaps=False,
                       gap_threshold_ms=500)
         runner.validate('p', params)
