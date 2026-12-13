@@ -56,7 +56,18 @@
       }
     ],
     "directory": "NextFire-karaoke-ja-Latn",
-    "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/"
+    "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+    "package_id": "nextfire",
+    "category": "alignment",
+    "name": "NextFire",
+    "version": "2ab2b5f",
+    "declaration": {
+      "type": "wav2vec2-ctc",
+      "weights": "model.safetensors",
+      "package_id": "nextfire",
+      "version": "2ab2b5f",
+      "revision": "2ab2b5f46539ee284703c281f286b01d2410ee12"
+    }
   },
   "demucs": {
     "signature": "955717e8",
@@ -88,7 +99,17 @@
         "size": 1262047414,
         "sha256": "20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680"
       }
-    ]
+    ],
+    "package_id": "mms-fa",
+    "category": "alignment",
+    "name": "MMS_FA",
+    "version": "1",
+    "declaration": {
+      "type": "torchaudio-mms-fa",
+      "weights": "model.pt",
+      "package_id": "mms-fa",
+      "version": "1"
+    }
   },
   "bs_karaoke": {
     "directory": "bs-karaoke",
@@ -108,6 +129,128 @@
         "size": 1903,
         "sha256": "1d3b58b473025183d0d3c91e7a444cb5f1418d9f34e8f46b8d2fb10d2cc8ab34",
         "url": "https://huggingface.co/becruily/bs-roformer-karaoke/resolve/f7849ae934209184dc288d1018cd8a76a7fc8b3c/config_karaoke_frazer_becruily.yaml"
+      }
+    ],
+    "package_id": "bs-karaoke",
+    "category": "vocal",
+    "name": "BS Karaoke",
+    "version": "f7849ae"
+  },
+  "sources": {
+    "karatimer_v2": {
+      "source": "https://github.com/Jerry-at-GH/karatimer",
+      "revision": "9fdd56ef55fcbdd04c2bae3139ed89d2260ea492",
+      "license": "CC-BY-NC-SA-4.0",
+      "files": [
+        {
+          "name": "karatimer.safetensors",
+          "size": 2082567244,
+          "sha256": "8b1eed1477ecdb143af648e4d1e4377142180d547910d50f23e311a3658e956c",
+          "url": "https://github.com/Jerry-at-GH/karatimer/releases/download/v2.0/karatimer.safetensors"
+        }
+      ]
+    },
+    "romajiasr_config": {
+      "source": "https://github.com/Xiantaidu/RomajiASR",
+      "revision": "79f92eedc7e8f87ca3bc4dcf5d3178cb68c550af",
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "name": "model_safetensors.zip",
+          "size": 351633921,
+          "sha256": "76e1cd94bb4b6ac0a0e2736ea816077a4484c1a6b06afa88688122c714a39d25",
+          "url": "https://github.com/Xiantaidu/RomajiASR/releases/download/v1.0.0/model_safetensors.zip"
+        }
+      ]
+    }
+  },
+  "karatimer_romajiasr": {
+    "package_id": "karatimer-romajiasr",
+    "category": "alignment",
+    "name": "Karatimer RomajiASR",
+    "version": "2.0",
+    "directory": "Karatimer-RomajiASR-v2.0",
+    "source": "https://github.com/Jerry-at-GH/karatimer",
+    "revision": "9fdd56ef55fcbdd04c2bae3139ed89d2260ea492",
+    "license": "CC-BY-NC-SA-4.0",
+    "license_url": "https://github.com/Jerry-at-GH/karatimer/blob/9fdd56ef55fcbdd04c2bae3139ed89d2260ea492/LICENSE",
+    "split": {
+      "source": "karatimer_v2",
+      "prefix": "syllables"
+    },
+    "declaration": {
+      "type": "karatimer-romajiasr",
+      "weights": "model.safetensors",
+      "version": "2.0",
+      "package_id": "karatimer-romajiasr"
+    },
+    "files": [
+      {
+        "name": "LICENSE",
+        "size": 20850,
+        "sha256": "e66c269d4819aaab34b49ef5220c4ddab6756f21bb5180761a4eb8561f2b7bbd",
+        "url": "https://raw.githubusercontent.com/Jerry-at-GH/karatimer/9fdd56ef55fcbdd04c2bae3139ed89d2260ea492/LICENSE"
+      },
+      {
+        "name": "NOTICE",
+        "size": 17893,
+        "sha256": "fb94068fd1f7e1a1aceef6dd766527e6430e33df9a70ba6e07d02ab49f9a43c5",
+        "url": "https://raw.githubusercontent.com/Jerry-at-GH/karatimer/9fdd56ef55fcbdd04c2bae3139ed89d2260ea492/NOTICE"
+      },
+      {
+        "name": "config.json",
+        "size": 1641,
+        "sha256": "a7c43dcd9857c9ad1e2c1591932eeac781b918865a5c2657f208b5c04c4ad7a2",
+        "from_source": "romajiasr_config",
+        "archive_member": "config.json"
+      },
+      {
+        "name": "phoneme_vocab.json",
+        "size": 2176,
+        "sha256": "4e96b35f058685aa1ac63b1c9e1cc386fa75d85ede5d55997fbbac6e7ec932bb",
+        "from_source": "romajiasr_config",
+        "archive_member": "phoneme_vocab.json"
+      }
+    ]
+  },
+  "karatimer_nest": {
+    "package_id": "karatimer-nest",
+    "category": "alignment",
+    "name": "Karatimer NEST",
+    "version": "2.0",
+    "directory": "Karatimer-NEST-v2.0",
+    "source": "https://github.com/Jerry-at-GH/karatimer",
+    "revision": "9fdd56ef55fcbdd04c2bae3139ed89d2260ea492",
+    "license": "CC-BY-NC-SA-4.0",
+    "license_url": "https://github.com/Jerry-at-GH/karatimer/blob/9fdd56ef55fcbdd04c2bae3139ed89d2260ea492/LICENSE",
+    "split": {
+      "source": "karatimer_v2",
+      "prefix": "main"
+    },
+    "declaration": {
+      "type": "karatimer-nest",
+      "weights": "model.safetensors",
+      "version": "2.0",
+      "package_id": "karatimer-nest"
+    },
+    "files": [
+      {
+        "name": "LICENSE",
+        "size": 20850,
+        "sha256": "e66c269d4819aaab34b49ef5220c4ddab6756f21bb5180761a4eb8561f2b7bbd",
+        "url": "https://raw.githubusercontent.com/Jerry-at-GH/karatimer/9fdd56ef55fcbdd04c2bae3139ed89d2260ea492/LICENSE"
+      },
+      {
+        "name": "NOTICE",
+        "size": 17893,
+        "sha256": "fb94068fd1f7e1a1aceef6dd766527e6430e33df9a70ba6e07d02ab49f9a43c5",
+        "url": "https://raw.githubusercontent.com/Jerry-at-GH/karatimer/9fdd56ef55fcbdd04c2bae3139ed89d2260ea492/NOTICE"
+      },
+      {
+        "name": "english.tsv.gz",
+        "size": 816268,
+        "sha256": "84c6fb854ab741d81742686f3d542c660f2c3b3964eb38c228fe773fb326a350",
+        "url": "https://raw.githubusercontent.com/Jerry-at-GH/karatimer/9fdd56ef55fcbdd04c2bae3139ed89d2260ea492/karatimer/english.tsv.gz"
       }
     ]
   }

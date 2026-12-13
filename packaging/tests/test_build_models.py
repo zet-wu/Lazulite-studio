@@ -42,3 +42,22 @@ def test_model_archives_install_and_failed_download_can_retry(tmp_path, monkeypa
     package = tmp_path/'package'; package.mkdir()
     install(package, 'bs-karaoke', (output/'bs-karaoke.zip').as_uri(), category='vocal')
     assert all((package/'vocal-models/bs-karaoke'/name).is_file() for name in BS_FILES)
+
+
+def test_split_keeps_heads_and_tensor_values(tmp_path):
+    import torch
+    from safetensors.torch import save_file, load_file
+    source = tmp_path / 'all.safetensors'
+    tensors = {'main.encoder.weight': torch.arange(8, dtype=torch.float32).reshape(2, 4),
+               'main.voice.output.bias': torch.ones(3, dtype=torch.bfloat16),
+               'main.vowel.bias': torch.zeros(8), 'letters.tokens.bias': torch.ones(32),
+               'syllables.tokens.bias': torch.ones(161)}
+    save_file(tensors, source)
+    output = tmp_path / 'main.safetensors'
+    record = build_models.split_weights(source, output, 'main')
+    actual = load_file(output)
+    assert record['tensor_count'] == 3
+    assert set(actual) == {'encoder.weight', 'voice.output.bias', 'vowel.bias'}
+    for key, value in actual.items():
+        expected = tensors['main.' + key]
+        assert value.dtype == expected.dtype and torch.equal(value, expected)
