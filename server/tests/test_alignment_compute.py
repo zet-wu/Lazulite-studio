@@ -230,3 +230,51 @@ def test_fusion_reuses_vocals_and_runs_every_model_once(tmp_path, monkeypatch):
     assert AcousticBackend.calls == AcousticBackend.closes == 4
     assert result['fusion_models'] == ['a','b','c','model']
     assert result['object_timings']['w']['start']['source'] == 'fusion'
+
+
+def test_uncropped_fusion_uses_manual_segments_only_for_interpolation(tmp_path, monkeypatch):
+    from lazulite.audio import separation
+    from lazulite.alignment.japanese import backend
+    from server import alignment_postprocessing
+    from server.alignment_models import AlignmentModels
+    from server.tests.test_alignment_models import model
+
+    _, db, revision = prepare(tmp_path, monkeypatch)
+    root = tmp_path/'projects'
+    model(tmp_path/'models', 'second')
+    models = AlignmentModels()
+    runner = AlignmentRunner(db, root, models)
+    snapshot, _ = runner.snapshot('p', revision)
+    snapshot['lyrics']['draftTtml'] = snapshot['lyrics']['draftTtml'].replace(
+        'あlove漢字', 'あ</span><span studio:id="b" studio:null="begin end">い</span>'
+        '<span studio:id="c" studio:null="begin end">う')
+    revision = RevisionStore(db, root).create('p', snapshot, revision)['id']
+    monkeypatch.setattr(separation, 'DemucsSeparator', lambda config: Separator())
+    monkeypatch.setattr(backend, 'open_backend', lambda path, device: AcousticBackend(None))
+
+    def predict(*args, segments, **kwargs):
+        assert len(segments) == 1 and segments[0].core_start == 0
+        return {'w': {'start': {'time': 0.05}, 'end': {'time': 0.2}},
+                'c': {'start': {'time': 1.5}, 'end': {'time': 1.6}}}
+
+    monkeypatch.setattr(alignment_postprocessing, 'object_timings', predict)
+
+    def align(revision):
+        opts = dict(revision=revision, smart_extend='auto', normalize_input=True, convert_particles=False,
+                    strip_tone_digits=False, scope_ids=None, line_role='all')
+        token, _ = models.preview([m['id'] for m in models.scan()['items']], opts)
+        params = dict(**opts, model_preview=token, crop_vocals=False, use_hints=False, line_blank=False,
+                      rest_blank=False, rest_token=False, clear_unmatched=False, merge_short_gaps=False,
+                      gap_threshold_ms=500)
+        runner.validate('p', params)
+        request = dict(database=str(db.path), root=str(root), project_id='p', params=params,
+                       asset_path=str(root/'p/source/original'), job_id=revision)
+        return run_alignment(request, lambda *args:None, lambda:False)
+
+    snapshot['acoustics'] = align(revision)['acoustics']
+    snapshot['acoustics']['segments'] = [
+        {'id':'first','beginMs':100,'endMs':350}, {'id':'last','beginMs':1500,'endMs':1600}]
+    result = align(RevisionStore(db, root).create('p', snapshot, revision)['id'])
+    timings = result['object_timings']
+    assert timings['w']['start']['time'] == 0.05
+    assert (timings['b']['start']['time'], timings['b']['end']['time']) == (0.2, 0.35)

@@ -20,7 +20,7 @@ def previous_timings(snapshot):
     return times
 
 
-def combine(snapshot, projection, predictions, segments, notes):
+def combine(snapshot, projection, predictions, segments, notes, *, interpolation_segments=None):
     old = previous_timings(snapshot)
     predicted = {key for row in predictions.values() for key in row}
     targets = [
@@ -38,7 +38,9 @@ def combine(snapshot, projection, predictions, segments, notes):
     }
     cores = [(round(s.core_start * 1000), round(s.core_end * 1000)) for s in segments]
     intervals = [(round(n["onset_ms"]), round(n["offset_ms"])) for n in notes or ()]
-    result, review = fuse_timings(targets, candidates, cores, intervals)
+    result, review = fuse_timings(
+        targets, candidates, cores, intervals, interpolation_segments=interpolation_segments
+    )
 
     def endpoint(value):
         return {"time": value / 1000, "source": "fusion"}

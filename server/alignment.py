@@ -154,8 +154,9 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
         samples, rate = vocal.resolve_vocal_audio(pid, metadata)
         audio = AudioBuffer(samples.T, rate, metadata['audio_result_id'])
     lower, upper = alignment_envelope(snapshot, params['scope_ids'], params.get('scope_envelope_ids')) if params.get('scope_ids') is not None else (0, duration_ms)
+    vocal_rows, normalization = intersect_segments(selected_segments or (metadata['segments'] if metadata else []), duration_ms)
     if params['crop_vocals']:
-        rows, automatic_normalization = intersect_segments(selected_segments if selected_segments else metadata['segments'], duration_ms)
+        rows, automatic_normalization = vocal_rows, normalization
     else:
         rows = [{'id':'alignment-range','beginMs':lower,'endMs':upper}]
     rows = [{**row,'beginMs':max(row['beginMs'],lower),'endMs':min(row['endMs'],upper)} for row in rows]
@@ -231,7 +232,14 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     extra = {}
     if 'members' in primary:
         from .alignment_fusion import combine
-        timings, review = combine(snapshot, projection, dict(reversed(predictions.items())), prepared.segments, notes)
+        interpolation_segments = None
+        if not params['crop_vocals']:
+            interpolation_segments = [
+                (max(lower, row['beginMs']), min(upper, row['endMs']))
+                for row in vocal_rows if row['beginMs'] < upper and lower < row['endMs']
+            ]
+        timings, review = combine(snapshot, projection, dict(reversed(predictions.items())), prepared.segments,
+                                  notes, interpolation_segments=interpolation_segments)
         extra = {'fusion_models':list(reversed(predictions)), 'fusion_review':review}
     # Execution metadata must not persist the installation path of the model.
     result_data = asdict(result)
@@ -246,4 +254,4 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
             raise ValueError('项目版本已改变，请重新运行')
         if cancelled(): raise VocalCancelled()
         persist_phonetics(root, pid, request['job_id'], acoustic, decoded, result, snapshot)
-    return {'kind':'alignment', **extra, 'smart_extend':smart_extend_meta, 'selection':params.get('scope_ids'), 'line_role':params.get('line_role', 'all'), 'vocal_result_id': metadata['id'] if metadata and params['audio_source'] == 'vocals' else None, 'vocal_segments': intersect_segments(selected_segments or metadata['segments'], duration_ms)[0] if metadata else None, 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}
+    return {'kind':'alignment', **extra, 'smart_extend':smart_extend_meta, 'selection':params.get('scope_ids'), 'line_role':params.get('line_role', 'all'), 'vocal_result_id': metadata['id'] if metadata and params['audio_source'] == 'vocals' else None, 'vocal_segments': vocal_rows if metadata else None, 'object_timings':timings, 'alignment':result_data, 'mapping':projection['mapping'], 'scope':projection['scope'], 'acoustics':new_acoustics, 'normalization':automatic_normalization, 'summary':projection['summary']}
