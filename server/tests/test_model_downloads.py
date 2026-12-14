@@ -100,7 +100,7 @@ def test_corrupt_existing_directory_and_readonly_deployment_are_preserved(tmp_pa
     finally:downloads.close()
 
 
-@pytest.mark.parametrize('entry',['MMS_FA/../../escape','other/model.pt','MMS_FA\\escape'])
+@pytest.mark.parametrize('entry',['/MMS_FA/model.pt','MMS_FA/../../escape','C:/escape','MMS_FA\\escape','other/model.pt','MMS_FA'])
 def test_verified_installer_rejects_paths_and_cleans_only_its_staging(tmp_path,entry):
     pkg=package(tmp_path,members={entry:'bad'})
     target=tmp_path/'models';target.mkdir();(target/'user.txt').write_text('keep')
@@ -160,3 +160,82 @@ def test_http_readonly_service_rejects_installation(tmp_path):
         assert result.status_code==200 and not result.json()['can_install']
         assert all(p['id']!='hubert-mora-ctc' for group in result.json()['groups'] for p in group['packages'])
         assert client.post('/api/v1/model-downloads',json={'package_ids':['karatimer-romajiasr']}).status_code==403
+
+
+def test_snapshot_reuses_cache_and_enqueue_scans_each_category_once(tmp_path, monkeypatch):
+    packages = [
+        package(tmp_path, identity='pkg-a', name='ModelA'),
+        package(tmp_path, identity='pkg-b', name='ModelB'),
+        package(tmp_path, identity='pkg-c', name='ModelC'),
+    ]
+    downloads = service(tmp_path, packages)
+    scan_calls = []
+    original_scan = downloads.scan
+    def tracked_scan(category, refresh=False):
+        scan_calls.append((category, refresh))
+        return original_scan(category, refresh=refresh)
+    monkeypatch.setattr(downloads, 'scan', tracked_scan)
+
+    pitch_captures = []
+    original_capture = downloads.catalogs['pitch'].capture
+    def tracked_capture(*args, **kwargs):
+        pitch_captures.append(args[0])
+        return original_capture(*args, **kwargs)
+    monkeypatch.setattr(downloads.catalogs['pitch'], 'capture', tracked_capture)
+
+    try:
+        downloads.snapshot()
+        assert scan_calls == [('alignment', False), ('vocal', False), ('pitch', False)]
+        assert len(pitch_captures) == 3
+
+        scan_calls.clear()
+        pitch_captures.clear()
+        downloads.snapshot()
+        downloads.snapshot()
+        assert scan_calls == [('alignment', False), ('vocal', False), ('pitch', False)] * 2
+        assert pitch_captures == []
+
+        scan_calls.clear()
+        downloads.snapshot(refresh=True)
+        assert scan_calls == [('alignment', True), ('vocal', True), ('pitch', True)]
+        assert len(pitch_captures) == 3
+
+        scan_calls.clear()
+        reply = downloads.enqueue(['pkg-a', 'pkg-b', 'pkg-c'])['items']
+        assert scan_calls == [('alignment', True)]
+        for item in reply:
+            assert wait(downloads, item['task_id'])['status'] == 'completed'
+        assert ('alignment', True) in scan_calls[1:]
+    finally:
+        downloads.close()
+
+
+def test_unreadable_target_directory_returns_invalid_instead_of_500_or_403(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from server.app import create_app
+    from server.auth import Settings
+
+    root = tmp_path / 'portable'; root.mkdir()
+    pkg = package(tmp_path)
+    (root / 'model-downloads.json').write_text(json.dumps({'schema': 2, 'packages': [pkg]}))
+    app = create_app(root / 'data', Settings(mode='local'), runtime_identity={'data_dir': str(root / 'data')})
+    blocked = root / 'models' / 'MMS_FA'
+    blocked.mkdir(parents=True)
+
+    original_iterdir = Path.iterdir
+    def guarded_iterdir(path):
+        if path == blocked:
+            raise PermissionError('access denied')
+        return original_iterdir(path)
+    monkeypatch.setattr(Path, 'iterdir', guarded_iterdir)
+
+    with TestClient(app) as client:
+        catalog = client.get('/api/v1/model-downloads')
+        assert catalog.status_code == 200
+        mms = next(p for g in catalog.json()['groups'] for p in g['packages'] if p['id'] == 'mms-fa')
+        assert mms['status'] == 'invalid' and '权限' in mms['reason']
+
+        enqueued = client.post('/api/v1/model-downloads', json={'package_ids': ['mms-fa']})
+        assert enqueued.status_code == 200
+        item = enqueued.json()['items'][0]
+        assert item['status'] == 'failed' and '权限' in item['error']

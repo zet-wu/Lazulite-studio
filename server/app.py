@@ -722,7 +722,7 @@ def create_app(
                 pitch_models.apply(body['path'])
             devices.refresh()
             device = devices.snapshot('pitch')['pitch']
-            return {**pitch_models.scan(device['actual']), 'device': device}
+            return {**pitch_models.scan(device['actual'], True), 'device': device}
         except (ValueError, OSError) as exc: fail('pitch_directory_invalid', str(exc), 422)
 
     def capture_vocal(pid, params):
@@ -770,8 +770,10 @@ def create_app(
         package_ids: list[str] = Field(min_length=1, max_length=20)
 
     @api.get('/model-downloads')
-    def downloads_catalog(_=Depends(auth)):
-        return model_downloads.snapshot()
+    def downloads_catalog(refresh: bool = False, _=Depends(auth)):
+        if refresh:
+            devices.refresh()
+        return model_downloads.snapshot(refresh)
 
     @api.post('/model-downloads')
     def downloads_start(body: DownloadRequest, _=Depends(write)):
@@ -813,7 +815,7 @@ def create_app(
             summary = project_alignment(snapshot, use_hints, model=selected, particle_analyzer=configured_reading_proposer,
                                         scope_ids=scope_ids, line_role=line_role, **reading_options(options, selected))['summary']
             return {**summary, **({'fusion_models':[m['id'] for m in selected['members']],
-                                  'fusion_members':[{'id':m['id'],'name':m['name'],'type':m['type']} for m in selected['members']],
+                                  'fusion_members':[{'id':m['id'],'name':m['name'],'type':m['type'],'label':m.get('label',m['name'])} for m in selected['members']],
                                   'phonetics_model': selected['name']} if 'members' in selected else {}), 'model_preview':key, 'input_unit': selected['input_unit'],
                     'smart_extend_applied': resolve_smart_extend(smart_extend, selected)}
         except AlignmentRevisionMismatchError as exc: alignment_revision_mismatch(exc)

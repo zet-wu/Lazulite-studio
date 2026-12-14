@@ -83,7 +83,9 @@ class AlignmentRunner:
                                        particle_analyzer=self.particle_analyzer, **effective)
         if params['scope_ids'] is not None: alignment_envelope(snapshot, params['scope_ids'], params.get('scope_envelope_ids'))
         params['_model'] = model
-        params.update(effective, smart_extend_applied=resolve_smart_extend(params['smart_extend'], model))
+        if 'members' not in model:
+            params.update(effective)
+        params['smart_extend_applied'] = resolve_smart_extend(params['smart_extend'], model)
         if not projection['summary']['line_count']: raise ValueError('没有未跳过的歌词行')
         if not projection['summary']['emitting_count']: raise ValueError('没有可用读音，无法计算')
         reason = alignment_unavailable()
@@ -129,7 +131,8 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     if cancelled(): raise VocalCancelled()
     check_snapshot(params['_model'])
     from .alignment_models import reading_options
-    primary_projection = build_alignment_projection(snapshot, params['use_hints'], model=params['_model'], scope_ids=params.get('scope_ids'), line_role=params.get('line_role', 'all'), **{k:params[k] for k in ('normalize_input','strip_tone_digits','convert_particles')})
+    primary = params['_model']
+    primary_projection = build_alignment_projection(snapshot, params['use_hints'], model=primary, scope_ids=params.get('scope_ids'), line_role=params.get('line_role', 'all'), **reading_options(params, primary))
     vocal = VocalRunner(db, root, cleanup=False, media_lifetime=media_lifetime)
     acoustics = snapshot['acoustics']; new_acoustics = None
     selected_id = params.get('vocal_result_id') or acoustics['analysisId']
@@ -196,22 +199,24 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
     silence_ends = non_silent_ends(audio) if params['smart_extend_applied'] else None
 
     # Run in reverse priority order so only the primary model's CTC evidence is retained.
-    primary = params['_model']
     predictions = {}
     member_extensions = {}
     members = primary.get('members', [primary])
     for model in reversed(members):
         if cancelled(): raise VocalCancelled()
+        member_reading = reading_options(params, model)
         if model is not members[0]:
             projection = build_alignment_projection(snapshot, params['use_hints'], model=model,
                 scope_ids=params.get('scope_ids'), line_role=params.get('line_role','all'),
-                **reading_options(params, model))
+                **member_reading)
         else:
             projection = primary_projection
         backend = open_backend(model['path'], device=params.get('devices', {}).get('alignment', {}).get('actual', os.getenv('STUDIO_COMPUTE_DEVICE','cpu')))
         try:
-            config = JapaneseConfig(hint_mode='auto' if params['use_hints'] else 'off', latin_normalize=params['normalize_input'],
-                                    **{k:params[k] for k in ('line_blank', 'rest_blank', 'rest_token', 'strip_tone_digits')})
+            config = JapaneseConfig(hint_mode='auto' if params['use_hints'] else 'off',
+                                    latin_normalize=member_reading['normalize_input'],
+                                    strip_tone_digits=member_reading['strip_tone_digits'],
+                                    **{k:params[k] for k in ('line_blank', 'rest_blank', 'rest_token')})
             events = lambda event: emit('stage', event.stage)
             acoustic = compute_acoustics(prepared, backend=backend, include_activity=config.rest_blank or config.rest_token,
                                          cancel=cancelled, event_sink=events)
@@ -236,9 +241,11 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
             result, projection['mapping'], audio,
             applied, segments=prepared.segments, notes=notes,
             silence_ends=silence_ends, extension_report=object_sources)
-        member_extensions[identity] = {**smart_extend_meta, 'applied': applied,
-                                      'source': smart_extend_meta['source'] if applied else 'off',
-                                      'objects': object_sources}
+        member_extensions[identity] = (
+            {**smart_extend_meta, 'applied': True, 'objects': object_sources}
+            if applied
+            else {'applied': False, 'source': 'off', 'pitch_job_id': None, 'pitch_model_id': None, 'fallback_reason': None, 'objects': object_sources}
+        )
         if model is not members[0]:
             del acoustic, decoded, result
     timings = predictions[primary.get('id', primary['name'])]
@@ -255,6 +262,7 @@ def _run_alignment(request, emit, cancelled, media_lifetime):
                                   notes, interpolation_segments=interpolation_segments)
         extra = {'fusion_models':list(reversed(predictions)), 'fusion_review':review,
                  'fusion_members': [{'id': m.get('id', m['name']), 'name': m['name'], 'type': m['type'],
+                                     'label': m.get('label', m['name']),
                                      'smart_extend': member_extensions[m.get('id', m['name'])]} for m in members]}
     # Execution metadata must not persist the installation path of the model.
     result_data = asdict(result)

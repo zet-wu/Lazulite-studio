@@ -322,8 +322,123 @@ def test_same_named_native_members_keep_distinct_votes_and_match_single_recommen
     result=run(ids,'fusion')
     assert result['fusion_models']==ids and set(combined[0])==set(ids)
     assert len(result['fusion_members'])==2
+    assert len({m['label'] for m in result['fusion_members']})==2
     for index,identity in enumerate(ids):
         candidate=combined[0][identity]
         single=run(identity,'single'+str(index),mode='on')
         assert single['object_timings']==candidate
         assert not single['smart_extend']['applied']
+
+
+def test_fusion_keeps_per_member_strip_tone_digits_and_does_not_leak_smart_extend(tmp_path, monkeypatch):
+    import json
+    from lazulite.audio import separation
+    from lazulite.alignment.japanese import backend, run as jp_run
+    from server import alignment as alignment_mod
+    from server.alignment_models import AlignmentModels
+    from server.pitch import cache_directory
+    from server.tests.test_alignment_models import karatimer
+
+    _, db, revision = prepare(tmp_path, monkeypatch)
+    karatimer(tmp_path / 'models', 'Karatimer-RomajiASR-v2.0')
+    models = AlignmentModels()
+    catalog = models.scan()
+    ids = [m['id'] for m in catalog['items']]
+    assert len(ids) == 2
+
+    snapshot, _ = AlignmentRunner(db, tmp_path / 'projects').snapshot('p', revision)
+    snapshot['lyrics']['draftTtml'] = (
+        '<tt xmlns="http://www.w3.org/ns/ttml" xmlns:studio="urn:lazulite:studio:draft">'
+        '<body><p xml:id="l" studio:null="begin end">'
+        '<span studio:id="w" studio:null="begin end">あ</span>'
+        '<span studio:id="w2" studio:null="begin end">a1</span></p></body></tt>'
+    )
+    revision = RevisionStore(db, tmp_path / 'projects').create('p', snapshot, revision)['id']
+
+    opts = dict(revision=revision, smart_extend='auto', normalize_input=True, convert_particles=False,
+                strip_tone_digits=True, scope_ids=None, line_role='all')
+    token, _ = models.preview(ids, opts)
+    params = dict(**opts, model_preview=token, use_hints=False, line_blank=False, rest_blank=False,
+                  rest_token=False, clear_unmatched=False, merge_short_gaps=False, gap_threshold_ms=500)
+    root = tmp_path / 'projects'
+    runner = AlignmentRunner(db, root, models)
+    runner.validate('p', params)
+    assert params['strip_tone_digits'] is True
+
+    monkeypatch.setattr(separation, 'DemucsSeparator', lambda config: Separator())
+    monkeypatch.setattr(backend, 'open_backend', lambda path, device: AcousticBackend(None))
+
+    seen = []
+    orig_proj = alignment_mod.build_alignment_projection
+    def capture_proj(*args, model=None, strip_tone_digits=False, **kwargs):
+        out = orig_proj(*args, model=model, strip_tone_digits=strip_tone_digits, **kwargs)
+        seen.append(('proj', model['type'], strip_tone_digits, [i['model_text'] for i in out['summary']['inputs']]))
+        return out
+    monkeypatch.setattr(alignment_mod, 'build_alignment_projection', capture_proj)
+
+    orig_decode = jp_run.decode_japanese
+    def capture_decode(acoustic, req, *, config, **kwargs):
+        seen.append(('decode', config.strip_tone_digits, [u.reading for l in req.lines for u in l.units]))
+        return orig_decode(acoustic, req, config=config, **kwargs)
+    monkeypatch.setattr(jp_run, 'decode_japanese', capture_decode)
+
+    # First run with no cached pitch: smart_extend fallback_reason must not leak to Karatimer member.
+    res_fallback = run_alignment(
+        dict(database=str(db.path), root=str(root), project_id='p', params=params,
+             asset_path=str(root / 'p/source/original'), job_id='fusion-tone-fallback'),
+        lambda *args: None, lambda: False,
+    )
+    assert res_fallback['smart_extend']['applied'] is True
+    assert res_fallback['smart_extend']['fallback_reason'] == 'pitch_not_available'
+
+    # Both members ran in reverse order (mms-fa first, then karatimer primary).
+    proj_calls = [item for item in seen if item[0] == 'proj']
+    decode_calls = [item for item in seen if item[0] == 'decode']
+    assert any(kind == 'torchaudio-mms-fa' and flag is True and texts == ['a', 'a'] for _, kind, flag, texts in proj_calls)
+    assert any(kind == 'karatimer-romajiasr' and flag is False for _, kind, flag, _ in proj_calls)
+    assert [flag for _, flag, _ in decode_calls] == [True, False]
+
+    by_type = {m['type']: m for m in res_fallback['fusion_members']}
+    assert by_type['torchaudio-mms-fa']['smart_extend']['applied'] is True
+    assert by_type['torchaudio-mms-fa']['smart_extend']['fallback_reason'] == 'pitch_not_available'
+    assert by_type['karatimer-romajiasr']['smart_extend']['applied'] is False
+    assert by_type['karatimer-romajiasr']['smart_extend']['source'] == 'off'
+    assert by_type['karatimer-romajiasr']['smart_extend']['pitch_job_id'] is None
+    assert by_type['karatimer-romajiasr']['smart_extend']['pitch_model_id'] is None
+    assert by_type['karatimer-romajiasr']['smart_extend']['fallback_reason'] is None
+
+    # Seed cached pitch and run again: pitch_job_id / pitch_model_id must not leak to Karatimer member.
+    rid = res_fallback['vocal_result_id']
+    with db.connect() as conn:
+        asset = conn.execute("SELECT source_asset_id FROM projects WHERE id='p'").fetchone()[0]
+    with db.transaction() as conn:
+        conn.execute("INSERT INTO jobs(id,project_id,kind,status,request_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                     ('pitch-cache', 'p', 'pitch', 'succeeded', json.dumps({'vocal_result_id': rid}), 'now', 'now'))
+    pitch_path = cache_directory(db, 'p') / 'pitch-cache.json'
+    pitch_path.parent.mkdir(parents=True, exist_ok=True)
+    pitch_path.write_text(json.dumps({
+        'job_id': 'pitch-cache', 'model_id': 'GAME-1.0-small',
+        'notes': [{'onset_ms': 600, 'offset_ms': 1000, 'pitch': 60}],
+        'binding': {'project_id': 'p', 'asset_id': asset, 'vocal_result_id': rid},
+    }))
+    snapshot['acoustics'] = res_fallback['acoustics']
+    revision = RevisionStore(db, root).create('p', snapshot, revision)['id']
+    opts['revision'] = revision
+    token, _ = models.preview(ids, opts)
+    params = dict(**opts, model_preview=token, use_hints=False, line_blank=False, rest_blank=False,
+                  rest_token=False, clear_unmatched=False, merge_short_gaps=False, gap_threshold_ms=500)
+    runner.validate('p', params)
+    res_pitch = run_alignment(
+        dict(database=str(db.path), root=str(root), project_id='p', params=params,
+             asset_path=str(root / 'p/source/original'), job_id='fusion-tone-pitch'),
+        lambda *args: None, lambda: False,
+    )
+    by_type = {m['type']: m for m in res_pitch['fusion_members']}
+    assert by_type['torchaudio-mms-fa']['smart_extend']['applied'] is True
+    assert by_type['torchaudio-mms-fa']['smart_extend']['pitch_job_id'] == 'pitch-cache'
+    assert by_type['torchaudio-mms-fa']['smart_extend']['pitch_model_id'] == 'GAME-1.0-small'
+    assert by_type['karatimer-romajiasr']['smart_extend']['applied'] is False
+    assert by_type['karatimer-romajiasr']['smart_extend']['source'] == 'off'
+    assert by_type['karatimer-romajiasr']['smart_extend']['pitch_job_id'] is None
+    assert by_type['karatimer-romajiasr']['smart_extend']['pitch_model_id'] is None
+    assert by_type['karatimer-romajiasr']['smart_extend']['fallback_reason'] is None

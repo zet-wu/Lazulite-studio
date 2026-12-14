@@ -57,9 +57,9 @@ class ModelDownloads:
         self.thread = None
         self.closed = False
 
-    def scan(self, category):
+    def scan(self, category, refresh=False):
         catalog = self.catalogs[category]
-        return catalog.scan(self.device()) if category == 'pitch' else catalog.scan(True)
+        return catalog.scan(self.device(), refresh) if category == 'pitch' else catalog.scan(refresh)
 
     def installed(self, package, scanned):
         identity = package['id']
@@ -74,14 +74,19 @@ class ModelDownloads:
         if self.installed(package, scanned): return {'status':'installed','reason':None}
         directory = self.catalogs[package['category']].directory()
         target = directory/package['directory'] if directory else None
-        if target and (target.is_symlink() or target.exists() and (not target.is_dir() or any(target.iterdir()))):
-            error = next((i.get('reason') for i in scanned['items'] if i.get('directory_name',i['name']) == package['directory'] and i['status'] != 'ready'), None)
-            return {'status':'invalid','reason':error or '目标目录已有文件，但模型未通过检查；请检查或移走后重试'}
+        if target:
+            try:
+                occupied = target.is_symlink() or target.exists() and (not target.is_dir() or any(target.iterdir()))
+            except OSError as exc:
+                return {'status':'invalid','reason':f'目标目录无法读取，请检查权限后重试：{exc}'}
+            if occupied:
+                error = next((i.get('reason') for i in scanned['items'] if i.get('directory_name',i['name']) == package['directory'] and i['status'] != 'ready'), None)
+                return {'status':'invalid','reason':error or '目标目录已有文件，但模型未通过检查；请检查或移走后重试'}
         return {'status':'missing','reason':None}
 
-    def snapshot(self):
+    def snapshot(self, refresh=False):
         with self.lock:
-            scanned = {category:self.scan(category) for category in CATEGORIES}
+            scanned = {category:self.scan(category, refresh=refresh) for category in CATEGORIES}
             tasks = [self.public(t) for t in self.tasks.values()]
             return {'can_install':self.can_install,'reason':self.reason,'default_package_ids':list(DEFAULT_PACKAGES),
                     'recommended_pitch_package_id':'game-small' if self.device() == 'cpu' else 'game-medium',
@@ -104,6 +109,15 @@ class ModelDownloads:
         with self.lock:
             if self.closed: raise ValueError('下载服务正在关闭')
             if not self.can_install: raise PermissionError(self.reason)
+            categories = {
+                self.packages[identity]['category']
+                for identity in ids
+                if identity in self.packages
+                and not self.packages[identity].get('bundled')
+                and self.packages[identity].get('url')
+                and self.catalogs[self.packages[identity]['category']].directory() is not None
+            }
+            scanned = {category:self.scan(category, refresh=True) for category in sorted(categories)}
             results = []
             for identity in ids:
                 package = self.packages.get(identity)
@@ -116,7 +130,7 @@ class ModelDownloads:
                 if directory is None:
                     results.append({'package_id':identity,'status':'failed','error':'请先应用模型总目录'}); continue
                 target = str(directory.resolve())
-                state = self.package_status(package,self.scan(category))
+                state = self.package_status(package,scanned[category])
                 if state['status'] == 'installed':
                     results.append({'package_id':identity,'status':'installed'}); continue
                 if state['status'] == 'invalid':
@@ -185,7 +199,7 @@ class ModelDownloads:
             try:
                 install_verified(package,Path(task['directory']),cancel=task['_cancel'].is_set,
                                  progress=progress,validate=lambda path:self.validate(package,path),commit=commit)
-                scanned = self.scan(task['category'])
+                scanned = self.scan(task['category'], refresh=True)
                 if not self.installed(package,scanned): raise ValueError('安装后模型仍不可用，请检查模型目录')
                 self.refresh()
                 with self.lock: task.update(status='completed',can_cancel=False)

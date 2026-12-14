@@ -137,6 +137,9 @@ export type AlignmentPreviewSummary = {
   input_version?: string;
   input_unit?: 'char' | 'mora_token' | 'kana_phoneme';
   smart_extend_applied?: boolean;
+  fusion_models?: string[];
+  fusion_members?: Array<{ id: string; name: string; type: string; label?: string }>;
+  phonetics_model?: string;
   inputs?: Array<{ unit_id: string; object_id: string; problem: string | null; unknown_characters: string[]; [key: string]: unknown }>;
 };
 
@@ -657,7 +660,7 @@ export class StudioClient {
     return this.json<{
       binding: { revision: string; project_id: string };
       fusion_models?: string[];
-      fusion_members?: Array<{id:string;name:string;type:string;smart_extend?:SmartExtendMetadata}>;
+      fusion_members?: Array<{id:string;name:string;type:string;label?:string;smart_extend?:SmartExtendMetadata}>;
       fusion_review?: { line_id: string; object_id: string; final_ms: [number,number] | null; reasons: string[] }[];
     }>(`/jobs/${encodeURIComponent(jobId)}/result?fusion_review=true`);
   }

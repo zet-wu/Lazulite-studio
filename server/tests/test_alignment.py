@@ -252,6 +252,12 @@ def test_fusion_review_only_on_explicit_job_query(tmp_path, monkeypatch):
         assert preview.status_code == 200, preview.text
         assert preview.json()['fusion_models'] == ids
         assert [m['name'] for m in preview.json()['fusion_members']] == ['model','second']
+        assert [m['label'] for m in preview.json()['fusion_members']] == ['model','second']
+        from server.tests.test_alignment_models import karatimer
+        karatimer(tmp_path/'models','left'); karatimer(tmp_path/'models','right')
+        dup_ids = [m['id'] for m in client.get('/api/v1/alignment-models', params={'refresh': True}).json()['items'] if m['type'] == 'karatimer-romajiasr']
+        dup_preview = client.get('/api/v1/projects/p/alignment-preview', params=dict(revision=revision, model='fusion', fusion_model_ids=dup_ids)).json()
+        assert [m['label'] for m in dup_preview['fusion_members']] == ['Karatimer RomajiASR (left)', 'Karatimer RomajiASR (right)']
         params = dict(revision=revision, normalize_input=True, strip_tone_digits=False, convert_particles=True,
             model_preview=preview.json()['model_preview'], use_hints=False, line_blank=False, rest_blank=False,
             rest_token=False, clear_unmatched=False, merge_short_gaps=False, gap_threshold_ms=500)

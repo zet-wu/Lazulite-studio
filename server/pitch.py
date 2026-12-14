@@ -178,7 +178,7 @@ def pitch_router(db, models, devices, *, auth, project_exists):
         if refresh:
             devices.refresh()
         device = devices.snapshot('pitch')['pitch']
-        return {**models.scan(device['actual']), 'device': device}
+        return {**models.scan(device['actual'], refresh), 'device': device}
 
     @router.get('/projects/{pid}/pitch')
     def pitch(pid: str, asset_id: str, vocal_result_id: str, start_ms: int | None = Query(default=None, ge=0),

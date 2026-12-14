@@ -155,11 +155,16 @@ def inspect_phonetics(db, job, query):
             output.append(row)
         model = job['request']['_model']
         adapter = model['type']
+        is_nextfire = (
+            model.get('package_id') == 'nextfire'
+            if model.get('package_id') is not None
+            else 'nextfire' in model['name'].lower()
+        )
         response = {'schema_version': 'studio-alignment-phonetics-v1', 'project_id': pid, 'job_id': jid,
                     'detail': 'full' if full else query.detail,
                     'model': {'name': model['name'], 'adapter': adapter,
                               'input_unit': evidence.get('input_unit', 'char'),
-                              'is_japanese_specialized': adapter in ('hubert-mora-ctc', 'karatimer-romajiasr', 'karatimer-nest') or adapter == 'wav2vec2-ctc' and 'nextfire' in model['name'].lower()},
+                              'is_japanese_specialized': adapter in ('hubert-mora-ctc', 'karatimer-romajiasr', 'karatimer-nest') or adapter == 'wav2vec2-ctc' and is_nextfire},
                     'low_confidence_threshold': query.low_confidence_threshold, 'top1_min_prob': .40, 'lines': output}
         if window is not None:
             response['window'] = window

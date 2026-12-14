@@ -127,7 +127,7 @@ class AlignmentModels:
                     if not any((child/name).exists() for name in ('alignment-model.json','config.json','vocab.json','phoneme_vocab.json')): continue
                     try:
                         snapshot = model_snapshot(child)
-                        identity = next((key for key,value in previous.items() if {k:v for k,v in value.items() if k != 'id'} == snapshot), uuid.uuid4().hex)
+                        identity = next((key for key,value in previous.items() if {k:v for k,v in value.items() if k not in ('id', 'label')} == snapshot), uuid.uuid4().hex)
                         snapshot = {**snapshot, 'id': identity}
                         self.models[identity] = snapshot
                         items.append({'id':identity,'name':snapshot['name'],'directory_name':child.name,
@@ -149,6 +149,8 @@ class AlignmentModels:
                     item['label'] = f"{item['name']} ({item.get('directory_name', item['name'])})"
                 else:
                     item['label'] = item['name']
+                if item['id'] is not None:
+                    self.models[item['id']]['label'] = item['label']
             self.catalog = {'directory':str(root or ''),'source':'portable' if self.package_root else 'environment', 'default_fusion_model_ids': defaults,
                             'editable':self.package_root is not None,'items':items,'error':error}
             return self.catalog

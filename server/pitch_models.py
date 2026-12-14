@@ -1,6 +1,7 @@
 """Local catalog for optional official GAME 1.0 model directories."""
 import os
 from pathlib import Path
+import threading
 from zipfile import ZipFile, BadZipFile
 
 SIZES = {'small': 46886125, 'medium': 184550485, 'large': 366297733}
@@ -36,6 +37,9 @@ def check_snapshot(snapshot):
 class PitchModels:
     def __init__(self, preferences, package_root):
         self.preferences, self.package_root = preferences, package_root
+        self.catalog = None
+        self._scan_key = None
+        self.lock = threading.RLock()
 
     def directory(self):
         if self.package_root is not None:
@@ -52,10 +56,13 @@ class PitchModels:
         list(directory.iterdir())
         current = self.preferences.read()
         self.preferences.patch({'pitch.models_dir': path}, current['revision'])
+        with self.lock:
+            self.catalog = None
+            self._scan_key = None
 
     def resolve(self, device, preference=None):
         preference = preference or self.preferences.read()['values'].get('studio:pitch-model', 'auto')
-        ready = [item['id'] for item in self.scan(device)['items'] if item['status'] == 'ready']
+        ready = [item['id'] for item in self.scan(device, refresh=True)['items'] if item['status'] == 'ready']
         requested = _model_id(preference) if preference in SIZES else preference
         return next((identity for identity in (requested, recommended_model(device), *ready) if identity in ready), None)
 
@@ -82,20 +89,27 @@ class PitchModels:
         return {'id': model_id, 'name': model_id, 'type': 'game', 'directory': str(directory),
                 'languages': sorted(languages), 'files': files}
 
-    def scan(self, device):
-        directory = self.directory()
-        items = []
-        for size, download_bytes in SIZES.items():
-            model_id = _model_id(size)
-            entry = {'id': model_id, 'name': model_id, 'type': 'game', 'size': size,
-                     'license': LICENSE, 'release_url': RELEASE, 'download_bytes': download_bytes,
-                     'status': 'ready', 'languages': []}
-            try:
-                entry['languages'] = self.capture(model_id)['languages']
-            except FileNotFoundError as exc:
-                entry.update(status='missing', reason=str(exc))
-            except (OSError, ValueError) as exc:
-                entry.update(status='invalid', reason=str(exc))
-            items.append(entry)
-        return {'schema_version': 'studio-pitch-models-v1', 'directory': str(directory or ''),
-                'editable': self.package_root is not None, 'recommended_model_id': recommended_model(device), 'items': items}
+    def scan(self, device, refresh=False):
+        with self.lock:
+            directory = self.directory()
+            recommended = recommended_model(device)
+            cache_key = (str(directory or ''), recommended)
+            if not refresh and self.catalog is not None and self._scan_key == cache_key:
+                return self.catalog
+            items = []
+            for size, download_bytes in SIZES.items():
+                model_id = _model_id(size)
+                entry = {'id': model_id, 'name': model_id, 'type': 'game', 'size': size,
+                         'license': LICENSE, 'release_url': RELEASE, 'download_bytes': download_bytes,
+                         'status': 'ready', 'languages': []}
+                try:
+                    entry['languages'] = self.capture(model_id)['languages']
+                except FileNotFoundError as exc:
+                    entry.update(status='missing', reason=str(exc))
+                except (OSError, ValueError) as exc:
+                    entry.update(status='invalid', reason=str(exc))
+                items.append(entry)
+            self._scan_key = cache_key
+            self.catalog = {'schema_version': 'studio-pitch-models-v1', 'directory': str(directory or ''),
+                            'editable': self.package_root is not None, 'recommended_model_id': recommended, 'items': items}
+            return self.catalog

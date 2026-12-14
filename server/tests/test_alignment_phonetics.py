@@ -152,6 +152,44 @@ def test_replacement_and_project_deletion_remove_cache(tmp_path):
         response = client.post(f'/api/v1/projects/{pid}/music', json=binding(client, pid, upload(client)), headers=HEADERS)
         assert response.status_code == 200, response.text
         assert not directory.exists()
+
+
+def test_nextfire_specialized_prefers_package_id_and_falls_back_to_name(tmp_path):
+    client, db = setup(tmp_path)
+    with client:
+        cases = [
+            ('pkg-renamed', {'name': 'CustomJA', 'type': 'wav2vec2-ctc', 'package_id': 'nextfire', 'path': '/m'}, True),
+            ('pkg-other', {'name': 'NextFire-Clone', 'type': 'wav2vec2-ctc', 'package_id': 'other', 'path': '/m'}, False),
+            ('legacy-name', {'name': 'NextFire', 'type': 'wav2vec2-ctc', 'path': '/m'}, True),
+        ]
+        for jid, model_meta, expected in cases:
+            params = {'_model': model_meta, 'convert_particles': True, 'latin_normalize': True, 'strip_tone_digits': False}
+            with db.transaction() as conn:
+                conn.execute('INSERT INTO jobs(id,project_id,kind,status,request_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
+                             (jid, 'p', 'alignment', 'succeeded', json.dumps(params), '2026-12-03', '2026-12-03'))
+            cache(tmp_path, jid)
+            res = client.post(f'/api/v1/jobs/{jid}/phonetics', json={})
+            assert res.status_code == 200
+            assert res.json()['model']['is_japanese_specialized'] is expected
         directory.mkdir(parents=True); (directory / 'emissions.npz').write_bytes(b'new')
         assert client.delete(f'/api/v1/projects/{pid}', headers=HEADERS).status_code == 200
         assert not directory.exists()
+
+
+def test_nextfire_specialized_prefers_package_id_and_falls_back_to_name(tmp_path):
+    client, db = setup(tmp_path)
+    with client:
+        cases = [
+            ('pkg-renamed', {'name': 'CustomJA', 'type': 'wav2vec2-ctc', 'package_id': 'nextfire', 'path': '/m'}, True),
+            ('pkg-other', {'name': 'NextFire-Clone', 'type': 'wav2vec2-ctc', 'package_id': 'other', 'path': '/m'}, False),
+            ('legacy-name', {'name': 'NextFire', 'type': 'wav2vec2-ctc', 'path': '/m'}, True),
+        ]
+        for jid, model_meta, expected in cases:
+            params = {'_model': model_meta, 'convert_particles': True, 'latin_normalize': True, 'strip_tone_digits': False}
+            with db.transaction() as conn:
+                conn.execute('INSERT INTO jobs(id,project_id,kind,status,request_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
+                             (jid, 'p', 'alignment', 'succeeded', json.dumps(params), '2026-12-03', '2026-12-03'))
+            cache(tmp_path, jid)
+            res = client.post(f'/api/v1/jobs/{jid}/phonetics', json={})
+            assert res.status_code == 200
+            assert res.json()['model']['is_japanese_specialized'] is expected

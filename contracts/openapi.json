@@ -2899,6 +2899,16 @@
     "/model-downloads": {
       "get": {
         "operationId": "getModelDownloads",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -2909,6 +2919,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
           }
         }
       },
@@ -2958,6 +2971,15 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
           }
         }
       }
@@ -2985,6 +3007,12 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
           }
         }
       }
@@ -3012,6 +3040,12 @@
                 }
               }
             }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
           }
         }
       }
@@ -4618,6 +4652,40 @@
           },
           "smart_extend_applied": {
             "type": "boolean"
+          },
+          "fusion_models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fusion_members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "type"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "phonetics_model": {
+            "type": "string"
           }
         }
       },
@@ -6787,7 +6855,12 @@
             "type": "string"
           },
           "category": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "alignment",
+              "vocal",
+              "pitch"
+            ]
           },
           "name": {
             "type": "string"
@@ -6829,6 +6902,18 @@
               "string",
               "null"
             ]
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "required_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "bundled": {
             "type": "boolean"

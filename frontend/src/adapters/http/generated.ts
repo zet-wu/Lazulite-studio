@@ -1620,6 +1620,14 @@ export interface components {
             }[];
             input_unit: components["schemas"]["AlignmentInputUnit"];
             smart_extend_applied: boolean;
+            fusion_models?: string[];
+            fusion_members?: {
+                id: string;
+                name: string;
+                type: string;
+                label?: string;
+            }[];
+            phonetics_model?: string;
         };
         AlignmentResult: {
             /** @constant */
@@ -2239,7 +2247,8 @@ export interface components {
         };
         ModelDownloadPackage: {
             id: string;
-            category: string;
+            /** @enum {string} */
+            category: "alignment" | "vocal" | "pitch";
             name: string;
             version: string;
             directory: string;
@@ -2249,6 +2258,8 @@ export interface components {
             size: number | null;
             unpacked_size: number | null;
             url?: string | null;
+            sha256?: string | null;
+            required_files?: string[];
             bundled?: boolean;
             source: string;
             license: string;
@@ -4006,7 +4017,9 @@ export interface operations {
     };
     getModelDownloads: {
         parameters: {
-            query?: never;
+            query?: {
+                refresh?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4022,6 +4035,7 @@ export interface operations {
                     "application/json": components["schemas"]["ModelDownloadCatalog"];
                 };
             };
+            default: components["responses"]["Error"];
         };
     };
     enqueueModelDownloads: {
@@ -4050,6 +4064,9 @@ export interface operations {
                     };
                 };
             };
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
         };
     };
     getModelDownloadTask: {
@@ -4072,6 +4089,8 @@ export interface operations {
                     "application/json": components["schemas"]["ModelDownloadTask"];
                 };
             };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
         };
     };
     cancelModelDownloadTask: {
@@ -4094,6 +4113,8 @@ export interface operations {
                     "application/json": components["schemas"]["ModelDownloadTask"];
                 };
             };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
         };
     };
 }
