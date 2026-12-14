@@ -2266,6 +2266,7 @@ export interface components {
         };
         ModelDownloadGroup: {
             id: string;
+            editable: boolean;
             directory: string;
             target_directory: string;
             busy: boolean;

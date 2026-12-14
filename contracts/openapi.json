@@ -6930,6 +6930,7 @@
         "type": "object",
         "required": [
           "id",
+          "editable",
           "directory",
           "target_directory",
           "busy",
@@ -6938,6 +6939,9 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "editable": {
+            "type": "boolean"
           },
           "directory": {
             "type": "string"

@@ -12148,6 +12148,12 @@
   },
   "downloads.recommended": {
     "context": "Model download settings, package status and installation actions",
+    "source": "推荐",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.recommendedHint": {
+    "context": "Model download settings, package status and installation actions",
     "source": "适合当前计算设备",
     "params": [],
     "parameterNotes": {}
@@ -12161,6 +12167,12 @@
   "downloads.state.missing": {
     "context": "Model download settings, package status and installation actions",
     "source": "未安装",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.bundledMissing": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "随主包提供但缺失",
     "params": [],
     "parameterNotes": {}
   },

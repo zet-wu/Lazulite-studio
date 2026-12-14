@@ -78,7 +78,8 @@ class ModelDownloads:
             try:
                 occupied = target.is_symlink() or target.exists() and (not target.is_dir() or any(target.iterdir()))
             except OSError as exc:
-                return {'status':'invalid','reason':f'目标目录无法读取，请检查权限后重试：{exc}'}
+                detail = str(exc) if self.package_root is not None else (exc.strerror or type(exc).__name__)
+                return {'status':'invalid','reason':f'目标目录无法读取，请检查权限后重试：{detail}'}
             if occupied:
                 error = next((i.get('reason') for i in scanned['items'] if i.get('directory_name',i['name']) == package['directory'] and i['status'] != 'ready'), None)
                 return {'status':'invalid','reason':error or '目标目录已有文件，但模型未通过检查；请检查或移走后重试'}
@@ -88,10 +89,13 @@ class ModelDownloads:
         with self.lock:
             scanned = {category:self.scan(category, refresh=refresh) for category in CATEGORIES}
             tasks = [self.public(t) for t in self.tasks.values()]
+            editable = self.package_root is not None
             return {'can_install':self.can_install,'reason':self.reason,'default_package_ids':list(DEFAULT_PACKAGES),
                     'recommended_pitch_package_id':'game-small' if self.device() == 'cpu' else 'game-medium',
-                    'groups':[{'id':category,'directory':str(self.catalogs[category].directory() or ''),
-                               'target_directory':str(self.catalogs[category].directory().resolve()) if self.catalogs[category].directory() else '',
+                    'groups':[{'id':category,
+                               'editable':editable,
+                               'directory':str(self.catalogs[category].directory() or '') if editable else '',
+                               'target_directory':str(self.catalogs[category].directory().resolve()) if editable and self.catalogs[category].directory() else '',
                                'busy':any(t['category'] == category and t['status'] in ACTIVE for t in tasks),
                                'packages':[{**p,**self.package_status(p,scanned[category])} for p in self.packages.values() if p['category'] == category]}
                               for category in CATEGORIES], 'tasks':tasks}

@@ -135,7 +135,9 @@ def test_http_downloads_work_without_project_and_block_directory_patch_bypasses(
     custom=tmp_path/'custom';custom.mkdir()
     with TestClient(app) as client:
         try:
-            assert client.get('/api/v1/model-downloads').json()['can_install']
+            catalog = client.get('/api/v1/model-downloads')
+            assert catalog.json()['can_install']
+            assert all(group['editable'] is True and group['directory'] and group['target_directory'] for group in catalog.json()['groups'])
             assert client.post('/api/v1/model-downloads',json={'package_ids':['mms-fa'],'url':'file:///ignored'}).status_code==422
             task=client.post('/api/v1/model-downloads',json={'package_ids':['mms-fa']}).json()['items'][0]['task_id']
             assert entered.wait(2)
@@ -151,14 +153,46 @@ def test_http_downloads_work_without_project_and_block_directory_patch_bypasses(
         finally:release.set()
 
 
-def test_http_readonly_service_rejects_installation(tmp_path):
+def test_http_readonly_service_rejects_installation(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from server.app import create_app
     from server.auth import Settings
+    models_dir = tmp_path / 'srv-models'
+    vocal_dir = tmp_path / 'srv-vocal'
+    pitch_dir = tmp_path / 'srv-pitch'
+    for d in (models_dir, vocal_dir, pitch_dir):
+        d.mkdir()
+    blocked = models_dir / 'Karatimer-RomajiASR-v2.2.1'
+    blocked.mkdir()
+    monkeypatch.setenv('STUDIO_ALIGNMENT_MODELS_DIR', str(models_dir))
+    monkeypatch.setenv('STUDIO_VOCAL_MODELS_DIR', str(vocal_dir))
+    monkeypatch.setenv('STUDIO_PITCH_MODELS_DIR', str(pitch_dir))
+
+    original_iterdir = Path.iterdir
+    def guarded_iterdir(path):
+        if path == blocked:
+            raise PermissionError(13, 'Permission denied', str(path))
+        return original_iterdir(path)
+    monkeypatch.setattr(Path, 'iterdir', guarded_iterdir)
+
     with TestClient(create_app(tmp_path/'data',Settings(trusted_gateway=True))) as client:
         result=client.get('/api/v1/model-downloads')
         assert result.status_code==200 and not result.json()['can_install']
-        assert all(p['id']!='hubert-mora-ctc' for group in result.json()['groups'] for p in group['packages'])
+        groups = result.json()['groups']
+        assert len(groups) == 3
+        for group in groups:
+            assert group['editable'] is False
+            assert group['directory'] == ''
+            assert group['target_directory'] == ''
+        payload_text = result.text
+        for secret in (str(models_dir), str(vocal_dir), str(pitch_dir)):
+            assert secret not in payload_text
+        romaji = next(p for g in groups for p in g['packages'] if p['id'] == 'karatimer-romajiasr')
+        nest = next(p for g in groups for p in g['packages'] if p['id'] == 'karatimer-nest')
+        assert romaji['version'] == '2.2.1' and romaji['directory'] == 'Karatimer-RomajiASR-v2.2.1'
+        assert romaji['status'] == 'invalid' and 'Permission denied' in romaji['reason']
+        assert nest['version'] == '2.2.1' and nest['directory'] == 'Karatimer-NEST-v2.2.1'
+        assert all(p['id']!='hubert-mora-ctc' for group in groups for p in group['packages'])
         assert client.post('/api/v1/model-downloads',json={'package_ids':['karatimer-romajiasr']}).status_code==403
 
 

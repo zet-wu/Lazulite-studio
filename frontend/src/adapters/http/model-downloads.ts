@@ -1,6 +1,7 @@
 import {apiJson} from './client';
 import type {components} from './generated';
 export type ModelDownloadCatalog = components['schemas']['ModelDownloadCatalog'];
+export type ModelDownloadGroup = components['schemas']['ModelDownloadGroup'];
 export type ModelDownloadTask = components['schemas']['ModelDownloadTask'];
 export type ModelDownloadPackage = components['schemas']['ModelDownloadPackage'];
 export const activeDownload = (task: ModelDownloadTask) => ['queued','downloading','verifying','extracting','installing'].includes(task.status);

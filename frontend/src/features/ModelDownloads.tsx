@@ -58,9 +58,11 @@ export function ModelDownloads({catalog,initialGroup,returnToModels}:{catalog:Mo
       {catalog.groups.map(group=><section key={group.id} data-category={group.id} className={`${fields.group} ${styles.section}`}>
         <h3 tabIndex={-1}>{t(groupLabels[group.id as keyof typeof groupLabels])}</h3>
         <div className={styles.directory}>
-          <span className={styles.path} title={group.directory}>{group.directory||t('downloads.noDirectory')}</span>
-          {group.directory&&<IconButton icon="copy" data-role="inline" label={t('downloads.copyPath')} onClick={()=>{void navigator.clipboard.writeText(group.directory).catch(cause=>setError((cause as Error).message));}}/>}
-          <button data-role="inline" onClick={()=>returnToModels(group.id)}>{t('downloads.directorySettings')}</button>
+          {group.editable?<>
+            <span className={styles.path} title={group.directory}>{group.directory||t('downloads.noDirectory')}</span>
+            {group.directory&&<IconButton icon="copy" data-role="inline" label={t('downloads.copyPath')} onClick={()=>{void navigator.clipboard.writeText(group.directory).catch(cause=>setError((cause as Error).message));}}/>}
+            <button data-role="inline" onClick={()=>returnToModels(group.id)}>{t('downloads.directorySettings')}</button>
+          </>:<span className={styles.serverDirectory}>{t('alignment.directoryServer')}</span>}
         </div>
         {group.id==='alignment'&&<div className={styles.batch}>
           <button data-role="primary" disabled={busy||!catalog.can_install||!pending.length} onClick={()=>void enqueue(pending.map(p=>p.id))}>{t('downloads.japaneseDefaults')}</button>
@@ -68,20 +70,27 @@ export function ModelDownloads({catalog,initialGroup,returnToModels}:{catalog:Mo
         </div>}
         <ul className={`${fields.cards} ${styles.list}`}>{group.packages.map(pkg=>{
           const task=catalog.tasks.filter(item=>item.package_id===pkg.id&&item.directory===group.target_directory).at(-1);
-          const active=task&&activeDownload(task);
-          const state=active?(!task.can_cancel&&task.status!=='installing'?'cancelling':task.status):pkg.status==='installed'?'installed':task?.status==='failed'||task?.status==='cancelled'?task.status:pkg.status;
+          const active=Boolean(task&&activeDownload(task));
+          const state=active?(!task!.can_cancel&&task!.status!=='installing'?'cancelling':task!.status):pkg.status==='installed'?'installed':task?.status==='failed'||task?.status==='cancelled'?task.status:pkg.bundled&&pkg.status==='missing'?'bundledMissing':pkg.status;
+          const statusTitle=pkg.bundled&&pkg.status!=='installed'?t('downloads.bundledMissing'):undefined;
+          const meta=active&&task!.total_bytes>0?`${formatBytes(task!.received_bytes)} / ${formatBytes(task!.total_bytes)}`:pkg.bundled?t('downloads.bundled'):pkg.size!==null?formatBytes(pkg.size):t('downloads.manual');
+          const errorText=!active&&pkg.status!=='installed'?(pkg.status==='invalid'?pkg.reason:undefined)||(task?.status==='failed'?task.error?.message:undefined):undefined;
           return <li key={pkg.id} className={`${fields.card} ${styles.package}`}>
-            <div className={styles.header}><strong>{pkg.name}</strong><small>{pkg.version}</small>
+            <div className={styles.header}>
+              <strong className={styles.name} title={pkg.name}>{pkg.name}</strong>
+              {pkg.id===catalog.recommended_pitch_package_id&&<span className={styles.recommended} title={t('downloads.recommendedHint')}>{t('downloads.recommended')}</span>}
+              <small className={styles.version}>{pkg.version}</small>
               {!active&&pkg.status!=='installed'&&!pkg.bundled&&pkg.url&&<IconButton icon={task?.status==='failed'?'refresh':'download'} data-role="secondary" label={t(task?.status==='failed'?'downloads.retry':'downloads.download',{name:pkg.name})} disabled={busy||!catalog.can_install||pkg.status==='invalid'} onClick={()=>void enqueue([pkg.id])}/>}
-              {active&&<IconButton icon="close" data-role="secondary" label={t('downloads.cancel',{name:pkg.name})} disabled={!task.can_cancel} onClick={()=>void cancel(task.id)}/>}
+              {active&&<IconButton icon="close" data-role="secondary" label={t('downloads.cancel',{name:pkg.name})} disabled={!task!.can_cancel} onClick={()=>void cancel(task!.id)}/>}
             </div>
-            <div className={styles.details}><span>{t(`downloads.state.${state}`)}</span><span>{pkg.bundled?t('downloads.bundled'):pkg.size!==null?formatBytes(pkg.size):t('downloads.manual')}</span></div>
-            {active&&(task.total_bytes>0
-              ?<><progress aria-label={t('downloads.progress',{name:pkg.name})} max={task.total_bytes} value={task.received_bytes}/><small>{formatBytes(task.received_bytes)} / {formatBytes(task.total_bytes)}</small></>
-              :<progress aria-label={t('downloads.progress',{name:pkg.name})}/>)}
-            {(pkg.reason||(pkg.status!=='installed'&&task?.error?.message))&&<small className={styles.error}>{pkg.reason||task?.error?.message}</small>}
-            {pkg.bundled&&pkg.status!=='installed'&&<small>{t('downloads.bundledMissing')}</small>}
-            {pkg.id===catalog.recommended_pitch_package_id&&<small>{t('downloads.recommended')}</small>}
+            <div className={styles.details}>
+              <span className={styles.status} title={statusTitle}>{t(`downloads.state.${state}`)}</span>
+              <span className={styles.meta}>{meta}</span>
+            </div>
+            {active&&(task!.total_bytes>0
+              ?<progress className={styles.progress} aria-label={t('downloads.progress',{name:pkg.name})} max={task!.total_bytes} value={task!.received_bytes}/>
+              :<progress className={styles.progress} aria-label={t('downloads.progress',{name:pkg.name})}/>)}
+            {errorText&&<small className={styles.error}>{errorText}</small>}
           </li>;
         })}</ul>
       </section>)}
