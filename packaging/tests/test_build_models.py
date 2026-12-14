@@ -50,7 +50,7 @@ def test_model_archives_install_and_failed_download_can_retry(tmp_path, monkeypa
 
 
 def test_split_keeps_heads_and_tensor_values(tmp_path):
-    import torch
+    torch = pytest.importorskip('torch')
     from safetensors.torch import save_file, load_file
     source = tmp_path / 'all.safetensors'
     tensors = {'main.encoder.weight': torch.arange(8, dtype=torch.float32).reshape(2, 4),
@@ -94,7 +94,7 @@ def test_models_manifest_targets_karatimer_v221():
 
 def test_split_and_from_source_record_upstream_attribution(tmp_path, monkeypatch):
     import zipfile
-    import torch
+    torch = pytest.importorskip('torch')
     from safetensors.torch import save_file, load_file
 
     weights = tmp_path / 'karatimer.safetensors'

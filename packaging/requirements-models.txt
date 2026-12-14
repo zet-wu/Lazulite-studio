@@ -1,3 +1,4 @@
 # CPU-only torch is installed via --index-url https://download.pytorch.org/whl/cpu
 torch==2.14.1
+numpy==2.5.3
 safetensors==0.8.0
