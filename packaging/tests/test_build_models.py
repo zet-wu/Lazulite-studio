@@ -7,7 +7,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import build_models
-from download_models import extract_model, install, BS_FILES
+from download_models import extract_model, install
+BS_FILES = ('bs_roformer_karaoke_frazer_becruily.ckpt', 'config_karaoke_frazer_becruily.yaml')
 
 
 def test_model_archives_install_and_failed_download_can_retry(tmp_path, monkeypatch):
@@ -40,7 +41,9 @@ def test_model_archives_install_and_failed_download_can_retry(tmp_path, monkeypa
         assert (model/'alignment-model.json').exists() == (name == 'MMS_FA')
 
     package = tmp_path/'package'; package.mkdir()
-    install(package, 'bs-karaoke', (output/'bs-karaoke.zip').as_uri(), category='vocal')
+    spec = next(p for p in json.loads((output/'model-downloads.json').read_text())['packages'] if p['directory']=='bs-karaoke')
+    spec.update(category='vocal',url=(output/'bs-karaoke.zip').as_uri())
+    install(package, spec)
     assert all((package/'vocal-models/bs-karaoke'/name).is_file() for name in BS_FILES)
 
 

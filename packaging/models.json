@@ -253,5 +253,84 @@
         "url": "https://raw.githubusercontent.com/Jerry-at-GH/karatimer/9fdd56ef55fcbdd04c2bae3139ed89d2260ea492/karatimer/english.tsv.gz"
       }
     ]
-  }
+  },
+  "external_downloads": [
+    {
+      "id": "game-small",
+      "category": "pitch",
+      "name": "GAME 1.0 small",
+      "version": "1.0",
+      "file": "GAME-1.0-small.zip",
+      "directory": "GAME-1.0-small",
+      "size": 46886125,
+      "sha256": "3d3e1ac0a83234b2a163a3d43043455d15670765eaa25ef6285c399da1ccc576",
+      "unpacked_size": 50907318,
+      "url": "https://github.com/openvpi/GAME/releases/download/v1.0.0/GAME-1.0-small.zip",
+      "source": "https://github.com/openvpi/GAME/releases/tag/v1.0.0",
+      "license": "CC-BY-NC-SA-4.0",
+      "required_files": [
+        "config.yaml",
+        "lang_map.json",
+        "model.pt"
+      ],
+      "distribution": "upstream"
+    },
+    {
+      "id": "game-medium",
+      "category": "pitch",
+      "name": "GAME 1.0 medium",
+      "version": "1.0",
+      "file": "GAME-1.0-medium.zip",
+      "directory": "GAME-1.0-medium",
+      "size": 184550485,
+      "sha256": "8c5b3e531e2905b935e664e2f533921cd637243770fab5282413bdb5051ca60c",
+      "unpacked_size": 199766326,
+      "url": "https://github.com/openvpi/GAME/releases/download/v1.0.0/GAME-1.0-medium.zip",
+      "source": "https://github.com/openvpi/GAME/releases/tag/v1.0.0",
+      "license": "CC-BY-NC-SA-4.0",
+      "required_files": [
+        "config.yaml",
+        "lang_map.json",
+        "model.pt"
+      ],
+      "distribution": "upstream"
+    },
+    {
+      "id": "game-large",
+      "category": "pitch",
+      "name": "GAME 1.0 large",
+      "version": "1.0",
+      "file": "GAME-1.0-large.zip",
+      "directory": "GAME-1.0-large",
+      "size": 366297733,
+      "sha256": "f45eac9fbb92b82fe67c00f29efad52954469897eb64e5bd5924a43dc5deb9b6",
+      "unpacked_size": 396395183,
+      "url": "https://github.com/openvpi/GAME/releases/download/v1.0.0/GAME-1.0-large.zip",
+      "source": "https://github.com/openvpi/GAME/releases/tag/v1.0.0",
+      "license": "CC-BY-NC-SA-4.0",
+      "required_files": [
+        "config.yaml",
+        "lang_map.json",
+        "model.pt"
+      ],
+      "distribution": "upstream"
+    },
+    {
+      "id": "demucs",
+      "category": "vocal",
+      "name": "Demucs",
+      "version": "4.0.1",
+      "directory": "demucs",
+      "size": 0,
+      "unpacked_size": 84141932,
+      "source": "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/955717e8-8726e21a.th",
+      "license": "MIT",
+      "bundled": true,
+      "required_files": [
+        "htdemucs.yaml",
+        "955717e8-8726e21a.th"
+      ],
+      "distribution": "bundled"
+    }
+  ]
 }

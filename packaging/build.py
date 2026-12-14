@@ -321,18 +321,26 @@ def deploy_windows_runtime(root):
     return copied
 
 
-def model_downloads(root, tag, repository, models=None):
+def model_downloads(root, tag, repository, models=None, download_manifest=None):
     if not tag.strip() or tag == 'latest' or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
         raise ValueError('需要明确的模型资源 Release 标签和 owner/repository')
     if models is None:
         models = json.loads((ROOT / 'packaging/models.json').read_text(encoding='utf-8'))
     base = f'https://github.com/{repository}/releases/download/{quote(tag, safe="")}'
-    align_names = (models['nextfire']['directory'], models['mms_fa']['directory'])
-    vocal_name = models['bs_karaoke']['directory']
-    write_json(root / 'model-downloads.json', {
-        'release_tag': tag, 'repository': repository,
-        'models': {name: f'{base}/{name}.zip' for name in align_names},
-        'vocal_models': {vocal_name: f'{base}/{vocal_name}.zip'}})
+    if download_manifest is None:
+        raise ValueError('需要模型作业生成的 model-downloads.json 清单')
+    catalog = json.loads(Path(download_manifest).read_text(encoding='utf-8'))
+    if catalog['schema'] != 2: raise ValueError('模型下载清单版本无效')
+    expected_ids={spec['package_id'] for spec in models.values() if isinstance(spec,dict) and 'directory' in spec}
+    if {p['id'] for p in catalog['packages'] if p.get('distribution')=='studio'} != expected_ids:
+        raise ValueError('模型清单与当前构建来源不一致')
+    for item in catalog['packages']:
+        if item.get('distribution') == 'studio':
+            expected = f"{base}/{item['file']}"
+            if item.get('url') not in (None, expected): raise ValueError('模型清单来自其他 Release')
+            item['url'] = expected
+    write_json(root / 'model-downloads.json', {**catalog,'release_tag':tag,'repository':repository})
+    shutil.copy2(ROOT/'server/model_installation.py',root/'model_installation.py')
     for module in ('download_models.py', 'download_align_models.py', 'download_vocal_models.py'):
         shutil.copy2(ROOT / 'packaging' / module, root / module)
     for category in ('align', 'vocal'):
@@ -343,7 +351,7 @@ def model_downloads(root, tag, repository, models=None):
     (root / 'models').mkdir()
 
 
-def build(target, output, model_release_tag, model_repository, *, frontend_dist=None, frontend_licenses=None, ffmpeg_cache=None):
+def build(target, output, model_release_tag, model_repository, *, frontend_dist=None, frontend_licenses=None, ffmpeg_cache=None, model_download_manifest=None):
     runtime = json.loads((ROOT / 'packaging/runtime-manifest.json').read_text())
     models = json.loads((ROOT / 'packaging/models.json').read_text())
     check_build_host(target)
@@ -409,7 +417,7 @@ def build(target, output, model_release_tag, model_repository, *, frontend_dist=
     ffmpeg(root, spec['ffmpeg'], downloads, work, cache_dir=ffmpeg_cache)
     if 'node' in spec:
         node_runtime(root, spec['node'], downloads, work)
-    model_downloads(root, model_release_tag, model_repository, models=models)
+    model_downloads(root, model_release_tag, model_repository, models=models, download_manifest=model_download_manifest)
     for family in ('demucs',):
         for item in models[family]['files']:
             destination = root / 'vocal-models' / family / item['name']
@@ -475,6 +483,7 @@ def main():
     parser.add_argument('--target', choices=TARGETS)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--model-release-tag')
+    parser.add_argument('--model-download-manifest', type=Path)
     parser.add_argument('--model-repository', default='zet-wu/Lazulite-studio')
     parser.add_argument('--frontend-dist', type=Path)
     parser.add_argument('--frontend-licenses', type=Path)
@@ -495,6 +504,8 @@ def main():
         parser.error('output 必须为仓库外的空目录')
     output.mkdir(parents=True, exist_ok=True)
     kwargs = {}
+    if args.model_download_manifest is not None:
+        kwargs['model_download_manifest'] = args.model_download_manifest.resolve()
     if args.frontend_dist is not None:
         kwargs['frontend_dist'] = args.frontend_dist.resolve()
         kwargs['frontend_licenses'] = args.frontend_licenses.resolve()

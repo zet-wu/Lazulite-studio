@@ -167,7 +167,7 @@ class PreferencePatch(BaseModel):
     changes: dict[str, str | None]
 
 
-def settings_router(settings, *, auth, write, on_change=None):
+def settings_router(settings, *, auth, write, on_change=None, patch_guard=None):
     from fastapi.responses import JSONResponse
     router = APIRouter()
     def response(value):
@@ -181,7 +181,9 @@ def settings_router(settings, *, auth, write, on_change=None):
     def patch_settings(body: PreferencePatch, if_match: str = Header(), _=Depends(write)):
         try:
             if not re.fullmatch(r'"\d+"', if_match): raise ValueError('需要偏好版本 ETag')
-            updated = settings.patch(body.changes, int(if_match.strip('"')))
+            from contextlib import nullcontext
+            with patch_guard(body.changes) if patch_guard is not None else nullcontext():
+                updated = settings.patch(body.changes, int(if_match.strip('"')))
             if on_change is not None:
                 on_change()
             return response(updated)

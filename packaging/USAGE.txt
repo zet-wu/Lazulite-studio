@@ -16,27 +16,27 @@ Lazulite Studio 本地打包版
 - 项目数据与设置保存在程序目录下的 data/，运行日志保存在 logs/。
 
 三、安装可选模型
-以下目录均相对于解压后的程序根目录。
+在设置「模型下载」中管理歌词对齐、人声分离和音高音符模型。项目列表也能打开设置。下载在后台继续，关闭设置页不会取消；退出主程序会终止未完成任务。
 
-1. 对齐模型（NextFire / MMS_FA）
-- 自动下载：Windows 双击 download-align-models.cmd，macOS 双击 download-align-models.command，按菜单选择模型即可，下载完成后位于 models/。
-- 手动安装：下载对应 Release 中的 NextFire-karaoke-ja-Latn.zip 或 MMS_FA.zip，保留压缩包内的模型目录直接解压到 models/，形成：
-  models/NextFire-karaoke-ja-Latn/
-  models/MMS_FA/
-- 安装后在设置「模型与计算 → 对齐模型管理」中点击刷新即可选用。MMS_FA 通用模型在部分歌曲上结束时间可能偏早，建议配合「智能延长结束时间」选项使用。
+1. 歌词对齐
+- 可分别安装 Karatimer RomajiASR v2.0、Karatimer NEST v2.0、NextFire 和 MMS_FA。
+- 「下载缺少的日语模型」补齐默认融合的前三种模型，保留已经安装的模型。
+- 手动安装：将本 Release 对应 ZIP 中的单个模型目录解压到已应用的歌词对齐总目录。默认目录是 models/，例如 models/Karatimer-RomajiASR-v2.0/。
+- 在「模型与资源」中刷新后可选用。推荐延长策略随模型提供，多模型融合分别采用各成员的推荐结果。
 
-2. BS Karaoke 主唱分离模型
-- 默认已内置 Demucs（位于 vocal-models/demucs/）。如需更好的和声与背景人声分离效果，可额外安装 BS Karaoke（较耗时，不建议仅用 CPU 推理；macOS 版使用 CPU）。
-- 自动下载：Windows 双击 download-vocal-models.cmd，macOS 双击 download-vocal-models.command，输入 Y 开始下载，完成后位于 vocal-models/bs-karaoke/。
-- 手动安装：下载 bs-karaoke.zip，保留压缩包内的 bs-karaoke/ 目录解压到 vocal-models/，形成：
-  vocal-models/bs-karaoke/bs_roformer_karaoke_frazer_becruily.ckpt
-  vocal-models/bs-karaoke/config_karaoke_frazer_becruily.yaml
-- 安装后在设置「模型与计算 → 人声分离模型管理」中刷新并手动切换模型。切换模型只影响后续新分离，已有音频可继续复用，如需按新模型重算请使用「重新分离」。
+2. 人声分离
+- Demucs 随主包提供，默认目录为 vocal-models/demucs/。自定义目录缺少 Demucs 时，可恢复默认目录或手动导入。
+- BS Karaoke 可在设置单独下载，也可将本 Release 的 bs-karaoke.zip 解压到 vocal-models/，保留 bs-karaoke/ 子目录。切换模型影响后续分离；已有结果可以继续复用。
 
-四、下载脚本注意事项
-- 若目标模型目录已存在且非空，脚本会自动跳过；若目录内容损坏，请先手动移走该目录再重试。
-- 下载过程中按 Ctrl+C 取消或失败时，会自动清理 tmp/ 中的临时文件，不影响已安装的模型。
-- 如果在设置中修改过自定义模型总目录，请恢复默认，或将下载后的模型子目录移入你的自定义目录后再刷新。
+3. 音高与音符
+- GAME 1.0 small、medium、large 分别下载。CPU 推荐 small，其他设备推荐 medium；安装不会改变已选规格。
+- 手动安装时保留 GAME-1.0-small 等目录名，解压到已应用的音高模型总目录，默认是 pitch-models/。
+
+四、下载与手动安装注意事项
+- 三类总目录在「模型与资源」中配置；下载页显示已应用的目录。该类有活动下载时，先完成或取消再修改目录。
+- 下载会核验大小、SHA-256、压缩包目录和必要文件。已有非空目标不会覆盖；损坏目录请检查或移走后重试。
+- 断网、取消或校验失败只清理本任务的临时文件，已经安装的模型保留。
+- 也可双击 download-align-models.cmd / .command 或 download-vocal-models.cmd / .command 使用菜单。脚本与设置使用同一发行清单，并读取已应用的自定义目录。
 
 五、AI / MCP 工具接入（可选）
 - Studio 启动后默认在本机回环地址提供内置 Streamable HTTP MCP 端点：http://127.0.0.1:15173/mcp （若修改了 data/settings.json 中的 port，则对应更换端口）。

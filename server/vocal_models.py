@@ -30,9 +30,10 @@ class VocalModels(AlignmentModels):
         value = os.getenv('STUDIO_VOCAL_MODELS_DIR')
         return Path(value) if value else None
 
-    def describe(self, kind):
+    def describe(self, kind, *, path=None):
         root = self.directory()
-        path = root / kind if root else Path(os.environ['STUDIO_DEMUCS_REPO']) if kind == 'demucs' and os.getenv('STUDIO_DEMUCS_REPO') else None
+        if path is None:
+            path = root / kind if root else Path(os.environ['STUDIO_DEMUCS_REPO']) if kind == 'demucs' and os.getenv('STUDIO_DEMUCS_REPO') else None
         if path is None:
             raise ValueError('人声模型总目录尚未配置')
         if kind == 'bs-karaoke':

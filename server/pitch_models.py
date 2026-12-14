@@ -59,13 +59,13 @@ class PitchModels:
         requested = _model_id(preference) if preference in SIZES else preference
         return next((identity for identity in (requested, recommended_model(device), *ready) if identity in ready), None)
 
-    def capture(self, model_id):
+    def capture(self, model_id, *, directory=None):
         if model_id not in {_model_id(size) for size in SIZES}:
             raise ValueError('GAME 模型 ID 无效')
         root = self.directory()
-        if root is None:
+        if root is None and directory is None:
             raise FileNotFoundError('GAME 模型总目录尚未配置')
-        directory = (root / model_id).resolve()
+        directory = Path(directory) if directory is not None else (root / model_id).resolve()
         if missing := next((name for name in _FILES if not (directory / name).is_file()), None):
             raise FileNotFoundError(f'缺少模型文件：{missing}')
         paths = [directory / name for name in _FILES]

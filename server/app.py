@@ -690,6 +690,10 @@ def create_app(
     from .pitch import PitchRunner, pitch_router
     from .pitch_models import PitchModels
     pitch_models = PitchModels(preferences, model_catalog.package_root)
+    from .model_downloads import ModelDownloads
+    model_downloads = ModelDownloads({'alignment':model_catalog,'vocal':vocal_models,'pitch':pitch_models},
+                                     model_catalog.package_root,can_install=cfg.mode == 'local',
+                                     refresh=devices.refresh,device=lambda:devices.snapshot('pitch')['pitch']['actual'])
     pitch_runner = PitchRunner(db, vocal_runner, pitch_models, devices)
     api.include_router(pitch_router(db, pitch_models, devices, auth=auth, project_exists=project))
 
@@ -704,7 +708,8 @@ def create_app(
     def vocal_directory(body: dict, _=Depends(write)):
         try:
             if set(body) != {'path'}: raise ValueError('需要模型目录或默认目录')
-            result = vocal_models.apply(body['path'])
+            with model_downloads.directory_change('vocal'):
+                result = vocal_models.apply(body['path'])
             devices.refresh()
             return result
         except (ValueError, OSError) as exc: fail('vocal_directory_invalid', str(exc), 422)
@@ -713,7 +718,8 @@ def create_app(
     def pitch_directory(body: dict, _=Depends(write)):
         try:
             if set(body) != {'path'}: raise ValueError('需要模型目录或默认目录')
-            pitch_models.apply(body['path'])
+            with model_downloads.directory_change('pitch'):
+                pitch_models.apply(body['path'])
             devices.refresh()
             device = devices.snapshot('pitch')['pitch']
             return {**pitch_models.scan(device['actual']), 'device': device}
@@ -747,7 +753,8 @@ def create_app(
     def alignment_models_directory(body: dict, _=Depends(write)):
         try:
             if set(body) != {'path'}: raise ValueError('需要模型目录或默认目录')
-            result = model_catalog.apply(body['path'])
+            with model_downloads.directory_change('alignment'):
+                result = model_catalog.apply(body['path'])
             devices.refresh()
             return result
         except (ValueError, OSError) as exc: fail('alignment_directory_invalid', str(exc), 422)
@@ -757,6 +764,30 @@ def create_app(
              reason='revision_mismatch', current_revision=exc.current_revision,
              params={'expected_revision': exc.expected_revision, 'current_revision': exc.current_revision,
                      'next_action': 'reload_project_and_preview_alignment'})
+
+    class DownloadRequest(BaseModel):
+        model_config = ConfigDict(extra='forbid')
+        package_ids: list[str] = Field(min_length=1, max_length=20)
+
+    @api.get('/model-downloads')
+    def downloads_catalog(_=Depends(auth)):
+        return model_downloads.snapshot()
+
+    @api.post('/model-downloads')
+    def downloads_start(body: DownloadRequest, _=Depends(write)):
+        try: return model_downloads.enqueue(body.package_ids)
+        except PermissionError as exc: fail('model_installation_unavailable',str(exc),403)
+        except ValueError as exc: fail('model_download_invalid',str(exc),422)
+
+    @api.get('/model-downloads/{task_id}')
+    def downloads_task(task_id: str, _=Depends(auth)):
+        try: return model_downloads.get(task_id)
+        except KeyError: fail('model_download_not_found','下载任务不存在',404)
+
+    @api.post('/model-downloads/{task_id}/cancel')
+    def downloads_cancel(task_id: str, _=Depends(write)):
+        try: return model_downloads.cancel(task_id)
+        except KeyError: fail('model_download_not_found','下载任务不存在',404)
 
     @api.get('/projects/{pid}/alignment-preview')
     def alignment_preview(pid: str, revision: str, model: str, fusion_model_ids: list[str] | None = Query(default=None), vocal_result_id: str | None = None,
@@ -906,16 +937,18 @@ def create_app(
         )
 
     app = FastAPI(title="Lazulite Studio API", version="0.3.0")
-    api.include_router(settings_router(preferences, auth=auth, write=write, on_change=devices.refresh))
+    api.include_router(settings_router(preferences, auth=auth, write=write, on_change=devices.refresh, patch_guard=model_downloads.settings_change))
     app.state.jobs = job_service
     app.state.event_hub = event_hub
     app.state.media_lifetime = media_lifetime
+    app.state.model_downloads = model_downloads
     @app.on_event("startup")
     async def start_media():
         media_lifetime.start()
     app.include_router(api)
     @app.on_event("shutdown")
     async def shutdown_jobs():
+        model_downloads.close()
         event_hub.close()
         media_lifetime.close()
         job_service.close()

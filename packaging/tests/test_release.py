@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+import hashlib,json
 from unittest.mock import Mock
 
 import pytest
@@ -9,21 +10,23 @@ import release
 
 
 def assets(root):
-    names = [f'LazuliteStudio-{target}.7z' for target in release.TARGETS] + sorted(release.MODEL_ASSETS)
+    names = [f'LazuliteStudio-{target}.7z' for target in release.TARGETS] + sorted(release.MODEL_FILES)
     for name in names:
         (root / name).write_bytes(b'asset')
+    packages=[{'distribution':'studio','file':name,'size':5,'sha256':hashlib.sha256(b'asset').hexdigest()} for name in release.MODEL_ASSETS]
+    (root/'model-downloads.json').write_text(json.dumps({'schema':2,'packages':packages}))
     return names
 
 
 def test_requires_models_and_contiguous_main_volumes(tmp_path):
     assets(tmp_path)
-    assert len(release.assets_in(tmp_path)) == 6
+    assert len(release.assets_in(tmp_path)) == len(release.TARGETS)+len(release.MODEL_FILES)
     cpu = tmp_path / 'LazuliteStudio-windows-x64-cpu.7z'
     cpu.rename(cpu.with_suffix('.7z.001'))
     with pytest.raises(ValueError):
         release.assets_in(tmp_path)
     cpu.with_suffix('.7z.002').write_bytes(b'volume')
-    assert len(release.assets_in(tmp_path)) == 7
+    assert len(release.assets_in(tmp_path)) == len(release.TARGETS)+len(release.MODEL_FILES)+1
     (tmp_path / 'bs-karaoke.zip').unlink()
     with pytest.raises(ValueError, match='模型附件缺失'):
         release.assets_in(tmp_path)
@@ -41,7 +44,7 @@ def test_draft_replaces_managed_assets_but_preserves_other_assets(tmp_path, monk
     release.prepare_draft(tmp_path)
     deleted = [call.args[0][4] for call in calls.call_args_list if call.args[0][2] == 'delete-asset']
     assert set(deleted) == set(names)
-    assert sum(call.args[0][2] == 'upload' for call in calls.call_args_list) == 6
+    assert sum(call.args[0][2] == 'upload' for call in calls.call_args_list) == len(release.TARGETS)+len(release.MODEL_FILES)
 
 
 @pytest.mark.parametrize('moved', [False, True])

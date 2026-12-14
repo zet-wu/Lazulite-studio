@@ -89,6 +89,7 @@ def object_timings(result, mapping, audio, smart_extend=False, *, segments, note
             extended = min(limit, rms_cap, core_cap)
             source = 'rms_fallback'
         if extension_report is not None:
-            extension_report[object_ids[index]] = source
+            extension_report[object_ids[index]] = {'source':source,
+                'fallback_reason':'note_chain_not_matched' if chain_end is None and chains else None}
         timing['end'] = {'time':extended,'source':'smart_end_extension'}
     return timings

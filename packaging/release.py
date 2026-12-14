@@ -1,5 +1,6 @@
 """Prepare a release draft with completed archives; never publish automatically."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,7 @@ def load_targets(manifest_path=PACKAGING / 'runtime-manifest.json'):
 
 
 MODEL_ASSETS = load_model_assets()
+MODEL_FILES = MODEL_ASSETS | {'model-downloads.json'}
 TARGETS = load_targets()
 ARCHIVE_RE = re.compile(rf"LazuliteStudio-({'|'.join(re.escape(target) for target in TARGETS)})\.7z(?:\.(\d{{3,}}))?")
 
@@ -29,11 +31,11 @@ ARCHIVE_RE = re.compile(rf"LazuliteStudio-({'|'.join(re.escape(target) for targe
 def assets_in(directory):
     files = sorted(Path(directory).iterdir())
     groups = {target: [] for target in TARGETS}
-    missing_models = MODEL_ASSETS - {p.name for p in files}
+    missing_models = MODEL_FILES - {p.name for p in files}
     if missing_models:
         raise ValueError(f'模型附件缺失：{sorted(missing_models)}')
     for path in files:
-        if path.name in MODEL_ASSETS and path.is_file() and 0 < path.stat().st_size < 2 * 1024**3:
+        if path.name in MODEL_FILES and path.is_file() and 0 < path.stat().st_size < 2 * 1024**3:
             continue
         match = ARCHIVE_RE.fullmatch(path.name)
         if not match or not path.is_file() or not 0 < path.stat().st_size < 2 * 1024**3:
@@ -42,6 +44,16 @@ def assets_in(directory):
     for target, parts in groups.items():
         if not parts or (parts != [0] and (len(parts) < 2 or sorted(parts) != list(range(1, len(parts) + 1)))):
             raise ValueError(f'{target} 附件缺失、分卷不连续或混入完整包')
+    catalog = json.loads((Path(directory)/'model-downloads.json').read_text(encoding='utf-8'))
+    if catalog['schema'] != 2: raise ValueError('模型下载清单版本无效')
+    packages = [p for p in catalog['packages'] if p.get('distribution') == 'studio']
+    if {p['file'] for p in packages} != MODEL_ASSETS:
+        raise ValueError('模型下载清单与发行附件不一致')
+    for item in packages:
+        asset = Path(directory)/item['file']
+        with asset.open('rb') as stream: checksum = hashlib.file_digest(stream,'sha256').hexdigest()
+        if asset.stat().st_size != item['size'] or checksum != item['sha256']:
+            raise ValueError(f"模型附件与清单大小或摘要不符：{item['file']}")
     return files
 
 
@@ -62,14 +74,14 @@ def prepare_draft(directory):
     existing = next((item for page in pages for item in page if item['tag_name'] == tag), None)
     if existing and not existing['draft']:
         raise ValueError('该版本已经发布，请使用新版本号；不会覆盖已发布附件')
-    notes = f'''Lazulite Studio {tag} 预发布\n\n源码提交：{commit}\n\n下载适合系统的完整 .7z 包。CUDA 若有分卷，下载全部 .7z.001、.7z.002 等文件，放在同一目录，从 .001 解压。\n\nWindows：双击 start.exe；macOS：双击 start.command。主包包含运行时、词典和 Demucs，BS Karaoke 与对齐权重单独提供。双击 download-align-models.cmd（Windows）或 download-align-models.command（macOS）选择对齐模型；双击 download-vocal-models.cmd 或 download-vocal-models.command，以 Y/N 确认下载 BS Karaoke。也可手动下载本 Release 的 NextFire-karaoke-ja-Latn.zip 和 MMS_FA.zip，解压到程序根 models/，保留 ZIP 内的模型目录，然后在设置的模型管理中刷新。自定义总目录用户可恢复默认或自行移入所选目录。BS Karaoke 也可手动下载 bs-karaoke.zip，解压到程序根 vocal-models/，保留 bs-karaoke/ 子目录，然后在人声分离模型设置中刷新并选择。\n\nmacOS 未经开发者签名或公证；此版本标记为预发布，供试用反馈。\n'''
+    notes = f'Lazulite Studio {tag} 预发布\n\n源码提交：{commit}\n\n下载适合系统的完整 .7z 包。CUDA 若有分卷，请下载全部分卷，放在同一目录，从 .7z.001 解压。\n\nWindows 双击 start.exe；macOS 双击 start.command。主包包含运行时、词典和 Demucs。在设置「模型下载」中安装歌词对齐、BS Karaoke 和 GAME 模型，项目列表也能打开设置。\n\n手动安装时，将本 Release 的对齐模型 ZIP 解压到 models/，将 bs-karaoke.zip 解压到 vocal-models/，保留压缩包内的模型目录。GAME 从设置所列的固定上游版本获取，解压到 pitch-models/。使用自定义目录时解压到已应用的对应目录，并在「模型与资源」中刷新。\n\nmacOS 未经开发者签名或公证；此版本供试用反馈。\n'
     if existing:
         # Preserve the user's title and release notes. Pin a new tag to the built SHA.
         subprocess.run(['gh', 'release', 'edit', tag, '--draft', '--prerelease',
                         '--target', commit], check=True)
         # Clear old managed archives so a failed rerun cannot mix build versions.
         for asset in existing['assets']:
-            if asset['name'] in MODEL_ASSETS or ARCHIVE_RE.fullmatch(asset['name']):
+            if asset['name'] in MODEL_FILES or ARCHIVE_RE.fullmatch(asset['name']):
                 subprocess.run(['gh', 'release', 'delete-asset', tag, asset['name'], '--yes'], check=True)
     else:
         with tempfile.TemporaryDirectory() as temp:

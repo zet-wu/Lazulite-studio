@@ -1148,6 +1148,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/model-downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getModelDownloads"];
+        put?: never;
+        post: operations["enqueueModelDownloads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-downloads/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getModelDownloadTask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/model-downloads/{taskId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cancelModelDownloadTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2171,6 +2219,62 @@ export interface components {
          * @enum {string}
          */
         AlignmentLineRole: "all" | "main" | "background";
+        ModelDownloadError: {
+            code: string;
+            message: string;
+        };
+        ModelDownloadTask: {
+            id: string;
+            package_id: string;
+            /** @enum {string} */
+            category: "alignment" | "vocal" | "pitch";
+            directory: string;
+            /** @enum {string} */
+            status: "queued" | "downloading" | "verifying" | "extracting" | "installing" | "completed" | "failed" | "cancelled";
+            received_bytes: number;
+            total_bytes: number;
+            can_cancel: boolean;
+            retryable: boolean;
+            error: components["schemas"]["ModelDownloadError"] | null;
+        };
+        ModelDownloadPackage: {
+            id: string;
+            category: string;
+            name: string;
+            version: string;
+            directory: string;
+            /** @enum {string} */
+            status: "installed" | "missing" | "invalid";
+            reason: string | null;
+            size: number | null;
+            unpacked_size: number | null;
+            url?: string | null;
+            bundled?: boolean;
+            source: string;
+            license: string;
+        };
+        ModelDownloadGroup: {
+            id: string;
+            directory: string;
+            target_directory: string;
+            busy: boolean;
+            packages: components["schemas"]["ModelDownloadPackage"][];
+        };
+        ModelDownloadCatalog: {
+            can_install: boolean;
+            reason: string | null;
+            default_package_ids: string[];
+            recommended_pitch_package_id: string;
+            groups: components["schemas"]["ModelDownloadGroup"][];
+            tasks: components["schemas"]["ModelDownloadTask"][];
+        };
+        ModelDownloadEnqueueItem: {
+            package_id: string;
+            /** @enum {string} */
+            status: "queued" | "already_queued" | "installed" | "failed";
+            task_id?: string;
+            error?: string;
+        };
     };
     responses: {
         /** @description Session expired */
@@ -3896,6 +4000,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PitchModels"];
+                };
+            };
+        };
+    };
+    getModelDownloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDownloadCatalog"];
+                };
+            };
+        };
+    };
+    enqueueModelDownloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    package_ids: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ModelDownloadEnqueueItem"][];
+                    };
+                };
+            };
+        };
+    };
+    getModelDownloadTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDownloadTask"];
+                };
+            };
+        };
+    };
+    cancelModelDownloadTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDownloadTask"];
                 };
             };
         };

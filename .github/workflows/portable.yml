@@ -72,7 +72,7 @@ jobs:
           release = json.load(open(sys.argv[1]))
           assert not release['isDraft'], 'Preview models must be published'
           manifest = json.load(open('packaging/models.json'))
-          expected = {f"{spec['directory']}.zip" for spec in manifest.values() if isinstance(spec, dict) and 'directory' in spec}
+          expected = {f"{spec['directory']}.zip" for spec in manifest.values() if isinstance(spec, dict) and 'directory' in spec} | {'model-downloads.json'}
           actual = {a['name'] for a in release['assets']}
           assert expected <= actual, f'Missing model ZIPs: {sorted(expected - actual)}'
           PY
@@ -130,6 +130,20 @@ jobs:
         with:
           name: frontend-bundle
           path: ${{ runner.temp }}/frontend-bundle
+      - name: Download model catalog from the release build
+        if: github.event_name != 'workflow_dispatch' || github.workflow != 'Build portable previews'
+        uses: actions/download-artifact@v8
+        with:
+          name: model-downloads.json
+          skip-decompress: true
+          path: ${{ runner.temp }}/model-catalog
+      - name: Download the published preview model catalog
+        if: github.event_name == 'workflow_dispatch' && github.workflow == 'Build portable previews'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODEL_TAG: ${{ inputs.model_release_tag }}
+        run: gh release download "$MODEL_TAG" --pattern model-downloads.json --dir "$RUNNER_TEMP/model-catalog"
       - name: Set build output directory
         shell: python
         env:
@@ -170,6 +184,7 @@ jobs:
           python packaging/build.py \
             --model-release-tag "$MODEL_TAG" \
             --model-repository "$MODEL_REPOSITORY" \
+            --model-download-manifest "$RUNNER_TEMP/model-catalog/model-downloads.json" \
             --target '${{ matrix.target }}' \
             --output "$BUILD_OUTPUT" \
             --frontend-dist "$RUNNER_TEMP/frontend-bundle/dist" \

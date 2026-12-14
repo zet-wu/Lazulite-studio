@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import zipfile
+from urllib.parse import quote
 
 from archive import download, digest
 
@@ -39,16 +40,20 @@ def source_file(manifest, source_id, cache):
     return download(item['url'], cache / source_id / item['name'], item['sha256'], item['size'])
 
 
-def model_files(spec, manifest, cache, model):
+def model_files(spec, manifest, cache, model, resolved_sources):
+    def shared(identity):
+        if identity not in resolved_sources:
+            resolved_sources[identity] = source_file(manifest, identity, cache)
+        return resolved_sources[identity]
     conversion = None
     if 'split' in spec:
         split = spec['split']
-        source = source_file(manifest, split['source'], cache)
+        source = shared(split['source'])
         conversion = split_weights(source, model / 'model.safetensors', split['prefix'])
     for item in spec['files']:
         target = model / item['name']
         if 'from_source' in item:
-            source = source_file(manifest, item['from_source'], cache)
+            source = shared(item['from_source'])
             with zipfile.ZipFile(source) as archive:
                 data = archive.read(item['archive_member'])
             if len(data) != item['size'] or hashlib.sha256(data).hexdigest() != item['sha256']:
@@ -84,6 +89,7 @@ def build(output, cache, *, release_base=None, families=None):
     cache.mkdir(parents=True, exist_ok=True)
     manifest = json.loads((ROOT / 'models.json').read_text(encoding='utf-8'))
     results, packages = [], []
+    resolved_sources = {}
     for family, spec in manifest.items():
         if not isinstance(spec, dict) or 'directory' not in spec or families is not None and family not in families:
             continue
@@ -95,7 +101,7 @@ def build(output, cache, *, release_base=None, families=None):
                 model = Path(work) / name
                 model.mkdir()
                 # Materialize before ZIP writing so a failed source never produces an asset.
-                files = list(model_files(spec, manifest, cache, model))
+                files = list(model_files(spec, manifest, cache, model, resolved_sources))
                 if family == 'mms_fa' and not (model / 'alignment-model.json').exists():
                     declaration = model / 'alignment-model.json'
                     declaration.write_text('{"type":"torchaudio-mms-fa","weights":"model.pt"}\n')
@@ -110,12 +116,13 @@ def build(output, cache, *, release_base=None, families=None):
             partial.unlink(missing_ok=True)
         result = {'file': archive.name, 'size': archive.stat().st_size, 'sha256': digest(archive)}
         results.append(result)
-        packages.append({'id': spec.get('package_id', family), 'category': spec.get('category', 'alignment'),
+        packages.append({'distribution':'studio', 'id': spec.get('package_id', family), 'category': spec.get('category', 'alignment'),
                          'name': spec.get('name', name), 'version': spec.get('version', '1'),
                          'directory': name, 'file': archive.name, 'size': result['size'], 'sha256': result['sha256'],
                          'unpacked_size': unpacked, 'required_files': required,
                          'url': f'{release_base.rstrip("/")}/{archive.name}' if release_base else None,
                          'source': spec['source'], 'license': spec['license']})
+    packages.extend(manifest.get('external_downloads', []))
     (output / 'model-downloads.json').write_text(json.dumps({'schema': 2, 'packages': packages}, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(results, indent=2))
     return results
@@ -126,6 +133,12 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--cache', type=Path, required=True)
     parser.add_argument('--release-base')
+    parser.add_argument('--release-tag')
+    parser.add_argument('--repository')
     parser.add_argument('--families', nargs='+')
     args = parser.parse_args()
-    build(args.output.resolve(), args.cache.resolve(), release_base=args.release_base, families=args.families)
+    base = args.release_base
+    if args.release_tag:
+        if not args.repository: parser.error('--release-tag 需要 --repository')
+        base = f'https://github.com/{args.repository}/releases/download/{quote(args.release_tag,safe="")}'
+    build(args.output.resolve(), args.cache.resolve(), release_base=base, families=args.families)

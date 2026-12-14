@@ -15,7 +15,7 @@ function escapeRegExp(value) {
     .filter(spec => spec && typeof spec === 'object' && spec.directory)
     .map(spec => escapeRegExp(`${spec.directory}.zip`))
     .join('|');
-  const allowedPattern = new RegExp(`^(?:LazuliteStudio-(?:${targets})\\.7z(?:\\.\\d{3,})?|${modelZips})$`);
+  const allowedPattern = new RegExp(`^(?:LazuliteStudio-(?:${targets})\\.7z(?:\\.\\d{3,})?|${modelZips}|model-downloads\\.json)$`);
   const root = path.resolve(process.env.INPUT_PATH);
   const files = fs.readdirSync(root).sort();
   if (!files.length || files.some(name => !allowedPattern.test(name))) {

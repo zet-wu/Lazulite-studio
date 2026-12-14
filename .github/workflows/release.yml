@@ -39,12 +39,12 @@ jobs:
           import json, os
           manifest = json.load(open('packaging/models.json'))
           model_zips = [f"{spec['directory']}.zip" for spec in manifest.values() if isinstance(spec, dict) and 'directory' in spec]
-          pattern = '{LazuliteStudio-*.7z*,' + ','.join(model_zips) + '}'
+          pattern = '{LazuliteStudio-*.7z*,model-downloads.json,' + ','.join(model_zips) + '}'
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write(f'asset_pattern={pattern}\n')
           PY
   build:
-    needs: source
+    needs: [source, models]
     uses: ./.github/workflows/portable.yml
     with:
       target: all
@@ -61,8 +61,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12.10'
-      - name: Build shared model ZIPs
-        run: python packaging/build_models.py --output "$RUNNER_TEMP/model-assets" --cache "$RUNNER_TEMP/model-cache"
+      - name: Install model split dependencies
+        run: python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r packaging/requirements-models.txt
+      - name: Build shared model ZIPs and download catalog
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          MODEL_REPOSITORY: ${{ github.repository }}
+        run: python packaging/build_models.py --output "$RUNNER_TEMP/model-assets" --cache "$RUNNER_TEMP/model-cache" --release-tag "$RELEASE_TAG" --repository "$MODEL_REPOSITORY"
       - name: Cache archive upload client
         id: upload-client-cache
         uses: actions/cache@v4
