@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import type {ModelDownloadCatalog,ModelDownloadTask} from '../../../src/adapters/http/model-downloads';
 
 function catalog():ModelDownloadCatalog {
-  const pkg=(id:string,name:string,category:string,directory:string,status:'missing'|'installed'='missing')=>({id,name,category,directory,status,version:'2.0',reason:null,size:1048576,unpacked_size:2097152,url:'https://example.test/model.zip',source:'fixture',license:'fixture'});
+  const pkg=(id:string,name:string,category:ModelDownloadTask['category'],directory:string,status:'missing'|'installed'='missing')=>({id,name,category,directory,status,version:'2.0',reason:null,size:1048576,unpacked_size:2097152,url:'https://example.test/model.zip',source:'fixture',license:'fixture'});
   return {can_install:true,reason:null,default_package_ids:['karatimer-romajiasr','karatimer-nest','nextfire'],recommended_pitch_package_id:'game-small',tasks:[],groups:[
     {id:'alignment',directory:'/custom/很长的模型目录/with spaces/歌词对齐',target_directory:'/models',busy:false,packages:[pkg('karatimer-romajiasr','Karatimer RomajiASR','alignment','Karatimer-RomajiASR-v2.0'),pkg('karatimer-nest','Karatimer NEST','alignment','Karatimer-NEST-v2.0'),pkg('nextfire','NextFire','alignment','NextFire','installed'),pkg('mms-fa','MMS_FA','alignment','MMS_FA')]},
     {id:'vocal',directory:'/vocals',target_directory:'/vocals',busy:false,packages:[{...pkg('demucs','Demucs','vocal','demucs','installed'),bundled:true,size:0},pkg('bs-karaoke','BS Karaoke','vocal','bs-karaoke')]},
@@ -10,7 +10,7 @@ function catalog():ModelDownloadCatalog {
   ]};
 }
 
-test('downloads work from project list, preserve tasks across closing, and return focus to resource entry',async({page},info)=>{
+test('downloads work from project list, preserve tasks across closing, and return focus to resource entry',async({page})=>{
   const state=catalog();const submitted:string[][]=[];
   await page.route('**/api/v1/model-downloads',async route=>{
     if(route.request().method()==='POST'){
@@ -38,7 +38,6 @@ test('downloads work from project list, preserve tasks across closing, and retur
   await expect(dialog.getByText('/custom/很长的模型目录/with spaces/歌词对齐',{exact:true})).toBeVisible();
   const batch=dialog.getByRole('button',{name:'下载缺少的日语模型',exact:true});
   await expect(dialog.getByText('待下载 2 个，共 2.0 MB',{exact:false})).toBeVisible();
-  await page.screenshot({path:info.outputPath('model-downloads-light.png')});
   await batch.click();
   await expect.poll(()=>submitted).toEqual([['karatimer-romajiasr','karatimer-nest']]);
   await expect(batch).toBeDisabled();
@@ -61,8 +60,6 @@ test('downloads work from project list, preserve tasks across closing, and retur
   const task=state.tasks.at(-1)!;task.status='failed';task.can_cancel=false;task.retryable=true;task.error={code:'network_error',message:'网络连接中断，请重试'};state.groups[2].busy=false;
   await expect(dialog.getByText('网络连接中断，请重试',{exact:true})).toBeVisible();
   await expect(dialog.getByRole('button',{name:'重新下载 GAME 1.0 medium'})).toBeEnabled();
-  await page.evaluate(()=>{document.documentElement.dataset.theme='dark';document.documentElement.classList.add('dark');});
-  await page.screenshot({path:info.outputPath('model-downloads-dark.png')});
   await dialog.getByRole('button',{name:'返回模型与资源',exact:true}).click();
   await expect(page.getByRole('button',{name:'模型与资源',exact:true})).toBeFocused();
   const after=(await (await page.request.get('/api/v1/settings')).json()).values['studio:pitch-model'];

@@ -151,6 +151,6 @@ function ModelSettingsPage({page,close,initialGroup,openDownloads,returnToModels
   return <SettingsPanel embedded hideTitle title={t('settings.modelsResources')} close={close}
     feedback={downloads.isError?{id:'download-catalog-error',text:downloads.error.message,actions:<button data-role="secondary" onClick={()=>void downloads.refetch()}>{t('common.retry')}</button>}:null}>
     {page==='models'?<><VocalModels onDownload={()=>openDownloads('vocal')} directoryLocked={directoryLocked('vocal')}/><AlignmentModelsDialog embedded close={close} onDownload={()=>openDownloads('alignment')} directoryLocked={directoryLocked('alignment')}/><PitchModels onDownload={()=>openDownloads('pitch')} directoryLocked={directoryLocked('pitch')}/><DictionaryManager embedded close={close}/></>:
-      downloads.data?<ModelDownloads catalog={downloads.data} initialGroup={initialGroup} returnToModels={returnToModels}/>:<p>{t('alignment.checkingModels')}</p>}
+      downloads.data?<ModelDownloads catalog={downloads.data} initialGroup={initialGroup} returnToModels={returnToModels}/>:downloads.isPending?<p>{t('alignment.checkingModels')}</p>:null}
   </SettingsPanel>;
 }

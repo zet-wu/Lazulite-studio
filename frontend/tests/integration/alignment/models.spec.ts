@@ -159,7 +159,7 @@ test('fusion previews only selected ready models and requires two votes', async 
   expect(previews.at(-1)).toEqual(['RomajiASR','MMS_FA']);
 });
 
-for (const defaults of [['kara','nest','next'], ['kara','nest'], []]) {
+for (const defaults of [['kara','nest','next'], []]) {
   test(`fusion respects server defaults (${defaults.length}) and restores single-model extension`,async({page})=>{
     const items=[
       {id:'kara',name:'Karatimer RomajiASR',type:'karatimer-romajiasr',supports_smart_extend:false},

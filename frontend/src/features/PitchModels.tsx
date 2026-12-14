@@ -1,7 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { pitchApi, type PitchModels as PitchModelsCatalog } from '../adapters/http/pitch';
+import { pitchApi } from '../adapters/http/pitch';
 import { usePreference } from '../adapters/studio-preferences';
 import { errorMessage } from '../domain/messages';
 import { formatMessage } from '../i18n';
@@ -17,60 +17,47 @@ export function PitchModels({onDownload,directoryLocked=false}:{onDownload?:()=>
   const [preference, select] = usePreference('studio:pitch-model', 'auto');
   const selected = ['small','medium','large'].includes(preference) ? `GAME-1.0-${preference}` : preference;
   const directoryId = useId();
-  const [catalog, setCatalog] = useState<PitchModelsCatalog | null>(null);
+  const query = useQuery({
+    queryKey: ['pitch-models'],
+    queryFn: () => pitchApi.models(true),
+    staleTime: 0,
+  });
+  const catalog = query.data ?? null;
   const tabStop = selected === 'auto' || catalog?.items.some(item => item.id === selected && item.status === 'ready') ? selected : 'auto';
-  const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(true);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [mutating, setMutating] = useState(false);
   const [error, setError] = useState('');
+  const [dismissedAt, setDismissedAt] = useState(0);
+  const busy = mutating || query.isFetching;
+  const draftValue = draft ?? catalog?.directory ?? '';
+  const queryError = query.isError && query.errorUpdatedAt !== dismissedAt ? formatMessage(errorMessage(query.error)) : '';
+  const feedbackText = error || queryError;
 
   const refresh = async (syncDraft = false) => {
-    setBusy(true);
+    setMutating(true);
     setError('');
     try {
       const value = await pitchApi.models(true);
-      setCatalog(value);
       cache.setQueryData(['pitch-models'], value);
-      if (syncDraft || !catalog) setDraft(value.directory);
+      if (syncDraft) setDraft(null);
     } catch (cause) {
       setError(formatMessage(errorMessage(cause)));
     } finally {
-      setBusy(false);
+      setMutating(false);
     }
   };
 
-  useEffect(() => {
-    let alive = true;
-    void pitchApi
-      .models(true)
-      .then((value) => {
-        if (!alive) return;
-        setCatalog(value);
-        setDraft(value.directory);
-        cache.setQueryData(['pitch-models'], value);
-      })
-      .catch((cause) => {
-        if (alive) setError(formatMessage(errorMessage(cause)));
-      })
-      .finally(() => {
-        if (alive) setBusy(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [cache]);
-
   const updateDirectory = async (path: string | null) => {
-    setBusy(true);
+    setMutating(true);
     setError('');
     try {
       const value = await pitchApi.directory(path === null ? null : path.trim());
-      setCatalog(value);
-      setDraft(value.directory);
       cache.setQueryData(['pitch-models'], value);
+      setDraft(null);
     } catch (cause) {
       setError(formatMessage(errorMessage(cause)));
     } finally {
-      setBusy(false);
+      setMutating(false);
     }
   };
 
@@ -78,7 +65,7 @@ export function PitchModels({onDownload,directoryLocked=false}:{onDownload?:()=>
     <SettingsPanel
       embedded
       title={t('pitch.models')}
-      feedback={error ? { id: 'pitch-models-error', text: error, onDismiss: () => setError('') } : null}
+      feedback={feedbackText ? { id: 'pitch-models-error', text: feedbackText, onDismiss: () => { if (error) setError(''); else setDismissedAt(query.errorUpdatedAt); } } : null}
       close={() => undefined}
       headerActions={
         <>{onDownload&&<IconButton icon="download" data-role="secondary" data-model-download-category="pitch" label={t('downloads.open')} onClick={onDownload}/>}<IconButton
@@ -99,14 +86,14 @@ export function PitchModels({onDownload,directoryLocked=false}:{onDownload?:()=>
               name="pitch-model-directory"
               autoComplete="off"
               spellCheck={false}
-              value={draft}
+              value={draftValue}
               onChange={(event) => setDraft(event.target.value)}
               disabled={busy||directoryLocked}
-              title={draft}
+              title={draftValue}
             />
           </SettingField>
           <div className={styles.directoryActions}>
-            <button data-role="primary" disabled={busy || directoryLocked || !draft.trim()} onClick={() => void updateDirectory(draft)}>
+            <button data-role="primary" disabled={busy || directoryLocked || !draftValue.trim()} onClick={() => void updateDirectory(draftValue)}>
               {t('alignment.applyDirectory')}
             </button>
             <button data-role="secondary" disabled={busy||directoryLocked} onClick={() => void updateDirectory(null)}>

@@ -144,6 +144,7 @@ function FullAlignmentPanel({
   const activeJob = jobs.data?.items.find((j) => ['vocal', 'alignment', 'pitch'].includes(j.kind) && ACTIVE_STATUSES.has(j.status));
   const available = catalog?.items.filter(item => item.status === 'ready' && item.id) ?? [];
   const selectedModel = catalog?.items.find(item => item.id === model && item.status === 'ready');
+  const effectiveSmartExtend = fusion || selectedModel?.supports_smart_extend === false ? 'auto' : options.smart_extend;
   const toneRestriction = fusion || selectedModel?.supports_tone_digits === false
     ? t('alignment.toneDigitsUnsupported')
     : !options.normalize_input ? t('alignment.toneDigitsNeedConversion') : undefined;
@@ -284,6 +285,10 @@ function FullAlignmentPanel({
         setMembers(data.default_fusion_model_ids);
         singleSmartExtend.current = defaults.smart_extend;
         const selected = resolveDefaultModel(data.items, defaultModel);
+        const selectedItem = data.items.find((item) => item.id === selected.id && item.status === 'ready');
+        if (selectedItem?.supports_smart_extend === false) {
+          setOptions((current) => ({ ...current, smart_extend: 'auto' }));
+        }
         setModel(selected.id);
         setDefaultMissing(selected.missing);
         setSummary(null);
@@ -314,8 +319,9 @@ function FullAlignmentPanel({
     if (!dialog || (fusion ? members.length < 2 : !selectedModel)) return;
     if(fusion&&members.some(id=>!available.some(item=>item.id===id))){setPreviewError(t('alignment.modelMissing'));return;}
     let alive = true;
+    const previewOptions = effectiveSmartExtend === options.smart_extend ? options : { ...options, smart_extend: effectiveSmartExtend };
     void alignmentApi
-      .preview(pid, previewRevision, model, options, fusion ? members : undefined)
+      .preview(pid, previewRevision, model, previewOptions, fusion ? members : undefined)
       .then((data) => {
         if (alive && serial === previewSerial.current) {
           setSummary(data);
@@ -361,6 +367,7 @@ function FullAlignmentPanel({
     if (!summary?.emitting_count) return;
     const selected: AlignmentRunOptions = {
       ...options,
+      smart_extend: effectiveSmartExtend,
       model_preview: summary!.model_preview,
       gap_threshold_ms: threshold,
     };
@@ -496,21 +503,31 @@ function FullAlignmentPanel({
             <Select
               value={model}
               onChange={(e) => {
-                if (e.target.value !== model) {
+                const next = e.target.value;
+                if (next !== model) {
                   setSummary(null);
-                  if (e.target.value === 'fusion') {
+                  const nextModel = catalog?.items.find((item) => item.id === next && item.status === 'ready');
+                  if (!fusion && selectedModel?.supports_smart_extend !== false) {
                     singleSmartExtend.current = options.smart_extend;
+                  }
+                  if (next === 'fusion') {
                     setOptions(current => ({ ...current, audio_source: 'vocals', smart_extend: 'auto', strip_tone_digits: false }));
+                  } else {
+                    const nextSmartExtend = nextModel?.supports_smart_extend === false ? 'auto' : singleSmartExtend.current;
+                    if (options.smart_extend !== nextSmartExtend) {
+                      setOptions(current => ({ ...current, smart_extend: nextSmartExtend }));
+                    }
                   }
-                  if (fusion && e.target.value !== 'fusion') {
-                    setOptions(current => ({ ...current, smart_extend: singleSmartExtend.current }));
-                  }
-                  setModel(e.target.value);
+                  setModel(next);
                 }
               }}
             >
               <option value="">{t('alignment.selectModel')}</option>
-              {available.length >= 2 && <option value="fusion">{t('alignment.fusion')}</option>}
+              {(available.length >= 2 || fusion) && (
+                <option value="fusion" disabled={available.length < 2}>
+                  {t('alignment.fusion')}
+                </option>
+              )}
               {model && !fusion && !catalog?.items.some((item) => item.id === model && item.status === 'ready') && (
                 <option value={model} disabled>
                   {t('alignment.modelMissing')}
@@ -574,6 +591,7 @@ function FullAlignmentPanel({
               recommended={selectedModel?.recommended_smart_extend}
               onChange={(value) => {
                 setSummary(null);
+                singleSmartExtend.current = value;
                 setOptions({ ...options, smart_extend: value });
               }}
             />}

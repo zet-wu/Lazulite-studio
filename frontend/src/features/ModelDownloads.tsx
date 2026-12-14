@@ -76,8 +76,10 @@ export function ModelDownloads({catalog,initialGroup,returnToModels}:{catalog:Mo
               {active&&<IconButton icon="close" data-role="secondary" label={t('downloads.cancel',{name:pkg.name})} disabled={!task.can_cancel} onClick={()=>void cancel(task.id)}/>}
             </div>
             <div className={styles.details}><span>{t(`downloads.state.${state}`)}</span><span>{pkg.bundled?t('downloads.bundled'):pkg.size!==null?formatBytes(pkg.size):t('downloads.manual')}</span></div>
-            {active&&<><progress aria-label={t('downloads.progress',{name:pkg.name})} max={task.total_bytes} value={task.received_bytes}/><small>{formatBytes(task.received_bytes)} / {formatBytes(task.total_bytes)}</small></>}
-            {(pkg.reason||task?.error)&&<small className={styles.error}>{pkg.reason||task?.error?.message}</small>}
+            {active&&(task.total_bytes>0
+              ?<><progress aria-label={t('downloads.progress',{name:pkg.name})} max={task.total_bytes} value={task.received_bytes}/><small>{formatBytes(task.received_bytes)} / {formatBytes(task.total_bytes)}</small></>
+              :<progress aria-label={t('downloads.progress',{name:pkg.name})}/>)}
+            {(pkg.reason||(pkg.status!=='installed'&&task?.error?.message))&&<small className={styles.error}>{pkg.reason||task?.error?.message}</small>}
             {pkg.bundled&&pkg.status!=='installed'&&<small>{t('downloads.bundledMissing')}</small>}
             {pkg.id===catalog.recommended_pitch_package_id&&<small>{t('downloads.recommended')}</small>}
           </li>;
