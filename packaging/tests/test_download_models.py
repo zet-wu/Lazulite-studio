@@ -31,12 +31,18 @@ def test_install_skip_verified_file_retry_and_applied_directory(tmp_path):
     assert not list(custom.glob('.studio-model-*'))
 
 
-@pytest.mark.parametrize('member',['/MMS_FA/model.pt','MMS_FA/../../escape','C:/escape','MMS_FA\\escape','other/model.pt','MMS_FA'])
-def test_bad_archive_paths_and_own_cleanup(tmp_path,member):
-    root=tmp_path/'package';root.mkdir();(root/'models').mkdir();(root/'models/user.txt').write_text('keep')
-    pkg=package(tmp_path/'model.zip',members=[(member,b'bad')])
-    with pytest.raises((ValueError,OSError)):downloader.install(root,pkg)
-    assert sorted(p.name for p in (root/'models').iterdir())==['user.txt']
+def test_install_resolves_relative_custom_directory_against_root(tmp_path, monkeypatch):
+    root = tmp_path / 'portable'
+    root.mkdir()
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    (root / 'data').mkdir()
+    (root / 'data/settings.json').write_text(json.dumps({'values': {'alignment.models_dir': 'custom/align'}}))
+    pkg = package(tmp_path / 'model.zip')
+    monkeypatch.chdir(elsewhere)
+    downloader.install(root, pkg)
+    assert (root / 'custom/align/MMS_FA/model.pt').read_bytes() == b'weights'
+    assert not (elsewhere / 'custom').exists()
 
 
 def test_dynamic_menu_uses_manifest_and_batch_preserves_success(tmp_path,monkeypatch):

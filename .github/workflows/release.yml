@@ -35,9 +35,10 @@ jobs:
             commit="$SOURCE_COMMIT"
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          python3 - <<'PY'
-          import json, os
-          manifest = json.load(open('packaging/models.json'))
+          TARGET_COMMIT="$commit" python3 - <<'PY'
+          import json, os, subprocess
+          raw = subprocess.check_output(['git', 'show', f"{os.environ['TARGET_COMMIT']}:packaging/models.json"], text=True)
+          manifest = json.loads(raw)
           model_zips = [f"{spec['directory']}.zip" for spec in manifest.values() if isinstance(spec, dict) and 'directory' in spec]
           pattern = '{LazuliteStudio-*.7z*,model-downloads.json,' + ','.join(model_zips) + '}'
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
@@ -62,7 +63,24 @@ jobs:
         with:
           python-version: '3.12.10'
       - name: Install model split dependencies
-        run: python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r packaging/requirements-models.txt
+        run: |
+          python - <<'PY'
+          import pathlib, subprocess, sys
+          reqs = [
+              line.strip()
+              for line in pathlib.Path('packaging/requirements-models.txt').read_text(encoding='utf-8').splitlines()
+              if line.strip() and not line.strip().startswith('#')
+          ]
+          torch_reqs = [r for r in reqs if r.split('==', 1)[0].strip() == 'torch']
+          other_reqs = [r for r in reqs if r not in torch_reqs]
+          if torch_reqs:
+              subprocess.run(
+                  [sys.executable, '-m', 'pip', 'install', '--index-url', 'https://download.pytorch.org/whl/cpu', *torch_reqs],
+                  check=True,
+              )
+          if other_reqs:
+              subprocess.run([sys.executable, '-m', 'pip', 'install', *other_reqs], check=True)
+          PY
       - name: Build shared model ZIPs and download catalog
         env:
           RELEASE_TAG: ${{ inputs.tag }}
@@ -87,6 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.source.outputs.commit }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:

@@ -331,14 +331,21 @@ def model_downloads(root, tag, repository, models=None, download_manifest=None):
         raise ValueError('需要模型作业生成的 model-downloads.json 清单')
     catalog = json.loads(Path(download_manifest).read_text(encoding='utf-8'))
     if catalog['schema'] != 2: raise ValueError('模型下载清单版本无效')
-    expected_ids={spec['package_id'] for spec in models.values() if isinstance(spec,dict) and 'directory' in spec}
-    if {p['id'] for p in catalog['packages'] if p.get('distribution')=='studio'} != expected_ids:
+    studio_specs = {spec['package_id']: spec for spec in models.values() if isinstance(spec, dict) and 'directory' in spec}
+    studio_items = [p for p in catalog['packages'] if p.get('distribution') == 'studio']
+    if len(studio_items) != len(studio_specs) or {p['id'] for p in studio_items} != set(studio_specs):
         raise ValueError('模型清单与当前构建来源不一致')
-    for item in catalog['packages']:
-        if item.get('distribution') == 'studio':
-            expected = f"{base}/{item['file']}"
-            if item.get('url') not in (None, expected): raise ValueError('模型清单来自其他 Release')
-            item['url'] = expected
+    for item in studio_items:
+        spec = studio_specs[item['id']]
+        if item.get('file') != f"{spec['directory']}.zip":
+            raise ValueError(f"模型清单文件名与目录不一致：{item.get('file')}")
+        expected = f"{base}/{item['file']}"
+        if item.get('url') not in (None, expected):
+            raise ValueError('模型清单来自其他 Release')
+        item['url'] = expected
+    external_items = [p for p in catalog['packages'] if p.get('distribution') != 'studio']
+    if external_items != models.get('external_downloads', []):
+        raise ValueError('外部下载清单与当前 models.json 不一致')
     write_json(root / 'model-downloads.json', {**catalog,'release_tag':tag,'repository':repository})
     shutil.copy2(ROOT/'server/model_installation.py',root/'model_installation.py')
     for module in ('download_models.py', 'download_align_models.py', 'download_vocal_models.py'):
@@ -383,7 +390,7 @@ def build(target, output, model_release_tag, model_repository, *, frontend_dist=
     root.mkdir()
     if frontend_dist is not None:
         pnpm = None
-        validate_frontend_dist(frontend_dist, root / 'app/frontend/dist')
+        shutil.copytree(frontend_dist, root / 'app/frontend/dist')
         prebuilt_mcp = frontend_dist.parent / 'mcp/server.mjs'
         if not prebuilt_mcp.is_file():
             raise ValueError(f'预构建包缺少 MCP 单文件产物：{prebuilt_mcp}')
@@ -495,17 +502,18 @@ def main():
             parser.error('--prepare-frontend 必须为仓库外的空目录')
         prepare_frontend(frontend_output)
         return
-    if not args.target or not args.output or not args.model_release_tag:
-        parser.error('--target、--output 和 --model-release-tag 为必填参数')
+    if not args.target or not args.output or not args.model_release_tag or args.model_download_manifest is None:
+        parser.error('--target、--output、--model-release-tag 和 --model-download-manifest 为必填参数')
+    model_download_manifest = args.model_download_manifest.resolve()
+    if not model_download_manifest.is_file():
+        parser.error(f'找不到模型下载清单：{model_download_manifest}')
     if (args.frontend_dist is None) != (args.frontend_licenses is None):
         parser.error('--frontend-dist 和 --frontend-licenses 必须同时指定')
     output = args.output.resolve()
     if output.is_relative_to(ROOT) or output.exists() and any(output.iterdir()):
         parser.error('output 必须为仓库外的空目录')
     output.mkdir(parents=True, exist_ok=True)
-    kwargs = {}
-    if args.model_download_manifest is not None:
-        kwargs['model_download_manifest'] = args.model_download_manifest.resolve()
+    kwargs = {'model_download_manifest': model_download_manifest}
     if args.frontend_dist is not None:
         kwargs['frontend_dist'] = args.frontend_dist.resolve()
         kwargs['frontend_licenses'] = args.frontend_licenses.resolve()

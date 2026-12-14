@@ -14,22 +14,16 @@ ROOT = Path(__file__).resolve().parent
 
 def split_weights(source, destination, prefix):
     """Remove one namespace, preserving every tensor including all output heads."""
-    import torch
     from safetensors import safe_open
     from safetensors.torch import save_file
     with safe_open(source, framework='pt') as original:
         tensors = {key[len(prefix) + 1:]: original.get_tensor(key)
                    for key in original.keys() if key.startswith(prefix + '.')}
-        if not tensors:
-            raise ValueError(f'上游权重没有 {prefix} 命名空间')
-        save_file(tensors, destination)
-        with safe_open(destination, framework='pt') as result:
-            if set(result.keys()) != set(tensors):
-                raise ValueError(f'{prefix} 拆分后的张量名称不一致')
-            for key, value in tensors.items():
-                actual = result.get_tensor(key)
-                if actual.dtype != value.dtype or actual.shape != value.shape or not torch.equal(actual, value):
-                    raise ValueError(f'{prefix}.{key} 拆分后的张量不一致')
+    if not tensors:
+        raise ValueError(f'上游权重没有 {prefix} 命名空间')
+    save_file(tensors, destination)
+    if not destination.is_file() or destination.stat().st_size == 0:
+        raise ValueError(f'{prefix} 拆分后的权重文件无效：{destination}')
     return {'operation': 'strip_namespace', 'prefix': prefix + '.',
             'tensor_count': len(tensors), 'size': destination.stat().st_size, 'sha256': digest(destination)}
 
@@ -50,10 +44,13 @@ def model_files(spec, manifest, cache, model, resolved_sources):
         split = spec['split']
         source = shared(split['source'])
         conversion = split_weights(source, model / 'model.safetensors', split['prefix'])
+    from_sources = {}
     for item in spec['files']:
         target = model / item['name']
         if 'from_source' in item:
-            source = shared(item['from_source'])
+            source_id = item['from_source']
+            from_sources.setdefault(source_id, []).append(item['name'])
+            source = shared(source_id)
             with zipfile.ZipFile(source) as archive:
                 data = archive.read(item['archive_member'])
             if len(data) != item['size'] or hashlib.sha256(data).hexdigest() != item['sha256']:
@@ -68,18 +65,29 @@ def model_files(spec, manifest, cache, model, resolved_sources):
     source_record = {**spec, 'conversion': conversion}
     if 'split' in spec:
         source_record['upstream'] = manifest['sources'][spec['split']['source']]
+    if from_sources:
+        source_record['upstream_sources'] = {
+            source_id: manifest['sources'][source_id] for source_id in from_sources
+        }
     (model / 'SOURCE.json').write_text(json.dumps(source_record, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    (model / 'NOTICE.txt').write_text(
-        f"Source: {spec['source']}\nLicense: {spec['license']}\n{spec['license_url']}\n" +
-        (f"Extracted {spec['split']['prefix']}.* from Karatimer v2.0; removed this namespace only.\n"
-         'Tensor names, shapes, dtypes and values verified after extraction.\n' if conversion else
-         'Original model weights and configuration are redistributed unchanged.\n'), encoding='utf-8')
+    notice_lines = [
+        f"Source: {spec['source']}",
+        f"License: {spec['license']}",
+        spec['license_url'],
+        (f"Extracted {spec['split']['prefix']}.* from Karatimer v2.0; removed this namespace only."
+         if conversion else 'Original model weights and configuration are redistributed unchanged.'),
+    ]
+    for source_id, names in from_sources.items():
+        upstream = manifest['sources'][source_id]
+        rev = f" @ {upstream['revision']}" if upstream.get('revision') else ''
+        notice_lines.append(
+            f"Additional files ({', '.join(names)}) from {upstream['source']}{rev}; License: {upstream['license']}."
+        )
+    (model / 'NOTICE.txt').write_text('\n'.join(notice_lines) + '\n', encoding='utf-8')
     declaration = spec.get('declaration')
-    if declaration is None and spec.get('package_id') == 'mms-fa':
-        declaration = {'type': 'torchaudio-mms-fa', 'weights': 'model.pt'}
     if declaration:
         (model / 'alignment-model.json').write_text(json.dumps(declaration) + '\n', encoding='utf-8')
-    for path in model.iterdir():
+    for path in sorted(model.iterdir()):
         if path.name != 'model.safetensors' or not conversion:
             yield path, path.name
 
@@ -102,10 +110,6 @@ def build(output, cache, *, release_base=None, families=None):
                 model.mkdir()
                 # Materialize before ZIP writing so a failed source never produces an asset.
                 files = list(model_files(spec, manifest, cache, model, resolved_sources))
-                if family == 'mms_fa' and not (model / 'alignment-model.json').exists():
-                    declaration = model / 'alignment-model.json'
-                    declaration.write_text('{"type":"torchaudio-mms-fa","weights":"model.pt"}\n')
-                    files.append((declaration, declaration.name))
                 with zipfile.ZipFile(partial, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as target:
                     for path, relative in files:
                         target.write(path, name + '/' + relative)

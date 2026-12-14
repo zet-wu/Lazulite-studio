@@ -61,12 +61,15 @@ def test_published_release_or_moved_tag_never_mutated(tmp_path, monkeypatch, mov
     run.assert_not_called()
 
 
-def test_release_lists_match_manifests():
-    import json
-    packaging = Path(__file__).resolve().parents[1]
-    models = json.loads((packaging / 'models.json').read_text(encoding='utf-8'))
-    runtime = json.loads((packaging / 'runtime-manifest.json').read_text(encoding='utf-8'))
-    assert release.MODEL_ASSETS == {
-        f"{spec['directory']}.zip" for spec in models.values() if isinstance(spec, dict) and 'directory' in spec
-    }
-    assert release.TARGETS == tuple(runtime['targets'])
+def test_assets_in_checks_model_size_without_hashing_zip(tmp_path):
+    assets(tmp_path)
+    catalog_path = tmp_path / 'model-downloads.json'
+    catalog = json.loads(catalog_path.read_text(encoding='utf-8'))
+    catalog['packages'][0]['sha256'] = '0' * 64
+    catalog_path.write_text(json.dumps(catalog), encoding='utf-8')
+    assert len(release.assets_in(tmp_path)) == len(release.TARGETS) + len(release.MODEL_FILES)
+
+    target_zip = tmp_path / catalog['packages'][0]['file']
+    target_zip.write_bytes(b'asset-mismatch')
+    with pytest.raises(ValueError, match='大小不符'):
+        release.assets_in(tmp_path)

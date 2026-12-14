@@ -57,14 +57,19 @@ def test_windows_runtime_is_deployed_beside_nested_tools(tmp_path):
 
 def test_failed_build_does_not_leave_publishable_archives(tmp_path, monkeypatch):
     output = tmp_path / 'build'
-    def fail(target, output, model_release_tag, model_repository):
+    manifest = tmp_path / 'model-downloads.json'
+    manifest.write_text('{"schema": 2, "packages": []}', encoding='utf-8')
+    def fail(target, output, model_release_tag, model_repository, *, model_download_manifest=None):
         artifacts = output / 'artifacts'
         artifacts.mkdir()
         (artifacts / 'unverified.7z.001').write_bytes(b'not verified')
         (artifacts / 'unverified.7z.002').write_bytes(b'not verified')
         raise RuntimeError('simulated assembly failure')
     monkeypatch.setattr(build, 'build', fail)
-    monkeypatch.setattr(sys, 'argv', ['build.py', '--target', 'windows-x64-cpu', '--output', str(output), '--model-release-tag', 'v1'])
+    monkeypatch.setattr(sys, 'argv', [
+        'build.py', '--target', 'windows-x64-cpu', '--output', str(output),
+        '--model-release-tag', 'v1', '--model-download-manifest', str(manifest),
+    ])
     with pytest.raises(SystemExit) as error:
         build.main()
     assert error.value.code == 1
@@ -233,10 +238,74 @@ def test_ffmpeg_uses_matching_cache_without_downloading(tmp_path, monkeypatch):
 
 def test_main_requires_both_prebuilt_frontend_flags(tmp_path, monkeypatch):
     output = tmp_path / 'out'
+    manifest = tmp_path / 'model-downloads.json'
+    manifest.write_text('{"schema": 2, "packages": []}', encoding='utf-8')
     monkeypatch.setattr(sys, 'argv', [
         'build.py', '--target', 'windows-x64-cpu', '--output', str(output),
-        '--model-release-tag', 'v1', '--frontend-dist', str(tmp_path / 'dist'),
+        '--model-release-tag', 'v1', '--model-download-manifest', str(manifest),
+        '--frontend-dist', str(tmp_path / 'dist'),
     ])
     with pytest.raises(SystemExit) as error:
         build.main()
     assert error.value.code != 0
+
+
+def test_main_requires_model_download_manifest(tmp_path, monkeypatch):
+    output = tmp_path / 'out'
+    monkeypatch.setattr(sys, 'argv', [
+        'build.py', '--target', 'windows-x64-cpu', '--output', str(output),
+        '--model-release-tag', 'v1',
+    ])
+    with pytest.raises(SystemExit) as error:
+        build.main()
+    assert error.value.code != 0
+    assert not output.exists()
+
+    monkeypatch.setattr(sys, 'argv', [
+        'build.py', '--target', 'windows-x64-cpu', '--output', str(output),
+        '--model-release-tag', 'v1', '--model-download-manifest', str(tmp_path / 'missing.json'),
+    ])
+    with pytest.raises(SystemExit) as error:
+        build.main()
+    assert error.value.code != 0
+    assert not output.exists()
+
+
+def test_model_downloads_validates_external_downloads_and_studio_filename(tmp_path):
+    import json
+    models = {
+        'bs_karaoke': {'directory': 'bs-karaoke', 'package_id': 'bs-karaoke'},
+        'external_downloads': [{'id': 'game-small', 'distribution': 'upstream', 'url': 'https://example.com/game.zip'}],
+    }
+    studio_item = {
+        'id': 'bs-karaoke', 'distribution': 'studio', 'category': 'vocal',
+        'name': 'BS Karaoke', 'version': '1', 'directory': 'bs-karaoke',
+        'file': 'bs-karaoke.zip', 'url': None, 'size': 5, 'unpacked_size': 5,
+        'sha256': '0' * 64, 'required_files': ['a'],
+    }
+    manifest = tmp_path / 'model-downloads.json'
+
+    bad_file = tmp_path / 'root-bad-file'
+    bad_file.mkdir()
+    manifest.write_text(json.dumps({
+        'schema': 2,
+        'packages': [{**studio_item, 'file': 'wrong.zip'}, *models['external_downloads']],
+    }))
+    with pytest.raises(ValueError, match='文件名与目录不一致'):
+        build.model_downloads(bad_file, 'v1.0.0', 'owner/repo', models=models, download_manifest=manifest)
+
+    bad_ext = tmp_path / 'root-bad-ext'
+    bad_ext.mkdir()
+    manifest.write_text(json.dumps({
+        'schema': 2,
+        'packages': [studio_item, {'id': 'game-small', 'distribution': 'upstream', 'url': 'https://example.com/tampered.zip'}],
+    }))
+    with pytest.raises(ValueError, match='外部下载清单'):
+        build.model_downloads(bad_ext, 'v1.0.0', 'owner/repo', models=models, download_manifest=manifest)
+
+    good = tmp_path / 'root-good'
+    good.mkdir()
+    manifest.write_text(json.dumps({'schema': 2, 'packages': [studio_item, *models['external_downloads']]}))
+    build.model_downloads(good, 'v1.0.0', 'owner/repo', models=models, download_manifest=manifest)
+    written = json.loads((good / 'model-downloads.json').read_text(encoding='utf-8'))
+    assert written['packages'][1] == models['external_downloads'][0]

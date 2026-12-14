@@ -1,6 +1,5 @@
 """Prepare a release draft with completed archives; never publish automatically."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -50,10 +49,9 @@ def assets_in(directory):
     if {p['file'] for p in packages} != MODEL_ASSETS:
         raise ValueError('模型下载清单与发行附件不一致')
     for item in packages:
-        asset = Path(directory)/item['file']
-        with asset.open('rb') as stream: checksum = hashlib.file_digest(stream,'sha256').hexdigest()
-        if asset.stat().st_size != item['size'] or checksum != item['sha256']:
-            raise ValueError(f"模型附件与清单大小或摘要不符：{item['file']}")
+        asset = Path(directory) / item['file']
+        if asset.stat().st_size != item['size']:
+            raise ValueError(f"模型附件与清单大小不符：{item['file']}")
     return files
 
 

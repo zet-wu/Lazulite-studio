@@ -15,7 +15,11 @@ def install(root, package):
     settings=root/'data/settings.json'
     values=json.loads(settings.read_text(encoding='utf-8'))['values'] if settings.is_file() else {}
     custom=values.get(package['category']+'.models_dir')
-    directory=Path(custom) if custom else root/defaults[package['category']]
+    if custom:
+        custom_path=Path(custom)
+        directory=custom_path if custom_path.is_absolute() else (root/custom_path).resolve()
+    else:
+        directory=root/defaults[package['category']]
     target=directory/package['directory']
     if target.is_dir() and all((target/f).is_file() and (target/f).stat().st_size for f in package['required_files']):
         validate_layout(package,target)
