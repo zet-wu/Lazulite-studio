@@ -75,7 +75,11 @@ test('audio-edit-export-persistence', async ({ page }) => {
   await page.getByRole('button', { name: '重做', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '词 hello demo ', exact: true })).toHaveValue('hello demo ');
   await save(page);
-  await page.getByRole('button', { name: '声谱图', exact: true }).click();
+  await page.locator('[data-settings-button]').click();
+  const trackSettings=page.getByRole('dialog',{name:'设置',exact:true});
+  await trackSettings.getByRole('button',{name:'时间轴',exact:true}).click();
+  await trackSettings.getByRole('switch',{name:'声谱图',exact:true}).check();
+  await page.keyboard.press('Escape');
   await expect(page.locator('[data-spectrum-ready]')).toHaveAttribute('data-spectrum-ready', /[1-9]/);
   await expect.poll(() => page.locator('[role=slider] canvas').first().evaluate((canvas: HTMLCanvasElement) => canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0))).toBe(true);
   await screenshot(page, '02-waveform-spectrum-light-1440.png');
@@ -157,10 +161,12 @@ test('desktop-guidance-and-settings', async ({ page }) => {
   await page.locator('[data-settings-button]').click();
   const settings = page.getByRole('dialog', { name: '设置', exact: true });
   await settings.getByRole('button', { name: '编辑', exact: true }).click();
-  await expect(settings.getByText('仅桌面完整版支持', { exact: true })).toBeVisible();
-  await expect(settings.getByRole('switch', { name: /助词/ })).toBeVisible();
+  await expect(settings.getByRole('switch', { name: /助词/ })).toBeDisabled();
   await settings.getByRole('button', { name: '模型与资源', exact: true }).click();
   await expect(settings.getByText('仅桌面完整版支持', { exact: true })).toBeVisible();
+  await settings.getByRole('button',{name:'模型下载',exact:true}).click();
+  await expect(settings.getByText('仅桌面完整版支持',{exact:true})).toBeVisible();
+  await expect(settings.getByRole('button',{name:'下载缺少的日语模型'})).toHaveCount(0);
   await screenshot(page, '04-desktop-guidance-settings.png');
   await page.keyboard.press('Escape');
   await save(page);

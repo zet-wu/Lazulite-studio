@@ -1,3 +1,4 @@
+import {ModelDownloadMonitor} from '../features/ModelDownloads';
 import {applyTheme} from '../shared/theme';
 import { FloatingTrayProvider, useTrayEntry } from '../features/FloatingTray';
 import { errorMessage, message } from '../domain/messages';
@@ -250,7 +251,7 @@ function PreferenceGate({ children }: { children: ReactNode }) {
   useEffect(() => { if (mock || query.isSuccess) applyTheme(preferences.getItem('lazulite-editor-theme') === 'dark' ? 'dark' : 'light'); }, [mock, query.isSuccess]);
   if (!mock && query.isPending) return <><ApplicationHeader ready={false}/><main className={styles.centerState}>{t('app.preferencesLoading')}</main></>;
   if (!mock && query.isError) return <><ApplicationHeader ready={false}/><main className={styles.centerState}>{t('app.preferencesFailed')}<button data-role="secondary" onClick={() => query.refetch()}>{t('common.retry')}</button></main></>;
-  return <ApplicationFrame preferenceError={error} dismissPreferenceError={dismissError}>{children}</ApplicationFrame>;
+  return <ApplicationFrame preferenceError={error} dismissPreferenceError={dismissError}><ModelDownloadMonitor/>{children}</ApplicationFrame>;
 }
 function ApplicationHeader({ready = false}: {ready?: boolean}) {
   const [activeMenuId, onMenuChange] = useState<string | null>(null);

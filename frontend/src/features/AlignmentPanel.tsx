@@ -85,6 +85,13 @@ function FullAlignmentPanel({
   const caps = useQuery({ queryKey: ['capabilities'], queryFn: () => studioApi.getCapabilities() });
   const jobs = useProjectJobs(pid, visible);
   const [dialog, setDialog] = useState(false);
+  const catalogQuery=useQuery({queryKey:['alignment-models'],queryFn:()=>alignmentApi.models(),enabled:dialog});
+  const memberLabels=useRef<Record<string,string>>({});
+  useEffect(()=>{
+    if(!dialog||!catalogQuery.data)return;
+    for(const item of catalogQuery.data.items)if(item.id)memberLabels.current[item.id]=item.label??item.name;
+    setCatalog(catalogQuery.data);
+  },[dialog,catalogQuery.data]);
   const [options, setOptions] = useState(defaultAlignmentOptions);
   const [summary, setSummary] = useState<AlignmentSummary | null>(null);
   const [gapDraft, setGapDraft] = useState('500');
@@ -271,6 +278,8 @@ function FullAlignmentPanel({
       if (!saved) throw new MessageError(describeMessage('alignment.saveRequired'));
       const data = await alignmentApi.models();
       if (mounted.current) {
+        queryClient.setQueryData(['alignment-models'],data);
+        for(const item of data.items)if(item.id)memberLabels.current[item.id]=item.label??item.name;
         setCatalog(data);
         setMembers(data.default_fusion_model_ids);
         singleSmartExtend.current = defaults.smart_extend;
@@ -303,6 +312,7 @@ function FullAlignmentPanel({
     setSummary(null);
     setPreviewError('');
     if (!dialog || (fusion ? members.length < 2 : !selectedModel)) return;
+    if(fusion&&members.some(id=>!available.some(item=>item.id===id))){setPreviewError(t('alignment.modelMissing'));return;}
     let alive = true;
     void alignmentApi
       .preview(pid, previewRevision, model, options, fusion ? members : undefined)
@@ -526,6 +536,7 @@ function FullAlignmentPanel({
                     setMembers(ids => checked ? [...ids, item.id!] : ids.filter(id => id !== item.id));
                   }} />
               ))}
+              {members.filter(id=>!available.some(item=>item.id===id)).map(id=><BooleanField key={id} label={`${memberLabels.current[id]??''} (${t('alignment.modelMissing')})`} checked onChange={()=>setMembers(ids=>ids.filter(value=>value!==id))}/>)}
               {members.length < 2 && <small className={styles.description} role="status">{t('alignment.fusionMinimum')}</small>}
             </fieldset>
           )}

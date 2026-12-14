@@ -22,10 +22,10 @@ export function alignmentDefaults(raw = preferences.getItem('studio:alignment-de
   return {...defaults, ...stored, normalize_input: typeof stored.normalize_input === 'boolean' ? stored.normalize_input : defaults.normalize_input,
     smart_extend: smartExtend, model_preview: '', scope_ids:null, scope_envelope_ids:null, convert_particles: particlesEnabled()};
 }
-export function resolveDefaultModel(items: {name:string; type:string|null; status:string; id:string|null}[], raw = preferences.getItem('studio:alignment-model')) {
+export function resolveDefaultModel(items: {name:string; directory_name?:string; type:string|null; status:string; id:string|null}[], raw = preferences.getItem('studio:alignment-model')) {
   if (!raw) return {id: '', missing: false};
   const stored = JSON.parse(raw) as {name:string; type:string};
-  const model = items.find(item => item.name === stored.name && item.type === stored.type && item.status === 'ready');
+  const model = items.find(item => (item.directory_name??item.name) === stored.name && item.type === stored.type && item.status === 'ready');
   return {id:model?.id ?? '', missing:!model};
 }
 

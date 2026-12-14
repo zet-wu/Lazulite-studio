@@ -11,7 +11,7 @@ import fields from '../shared/settings-fields.module.css';
 import styles from './alignment.module.css';
 import { SettingsPanel } from './editor/SettingsDialog';
 
-export function PitchModels() {
+export function PitchModels({onDownload,directoryLocked=false}:{onDownload?:()=>void;directoryLocked?:boolean}={}) {
   const { t } = useTranslation();
   const cache = useQueryClient();
   const [preference, select] = usePreference('studio:pitch-model', 'auto');
@@ -81,15 +81,16 @@ export function PitchModels() {
       feedback={error ? { id: 'pitch-models-error', text: error, onDismiss: () => setError('') } : null}
       close={() => undefined}
       headerActions={
-        <IconButton
+        <>{onDownload&&<IconButton icon="download" data-role="secondary" data-model-download-category="pitch" label={t('downloads.open')} onClick={onDownload}/>}<IconButton
           icon="refresh"
           data-role="secondary"
           label={t('alignment.refreshModels')}
           disabled={busy}
           onClick={() => void refresh(false)}
-        />
+        /></>
       }
     >
+      {directoryLocked&&<small className={styles.description}>{t('downloads.directoryBusy')}</small>}
       {catalog?.editable ? (
         <>
           <SettingField stacked label={t('alignment.directory')}>
@@ -100,15 +101,15 @@ export function PitchModels() {
               spellCheck={false}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              disabled={busy}
+              disabled={busy||directoryLocked}
               title={draft}
             />
           </SettingField>
           <div className={styles.directoryActions}>
-            <button data-role="primary" disabled={busy || !draft.trim()} onClick={() => void updateDirectory(draft)}>
+            <button data-role="primary" disabled={busy || directoryLocked || !draft.trim()} onClick={() => void updateDirectory(draft)}>
               {t('alignment.applyDirectory')}
             </button>
-            <button data-role="secondary" disabled={busy} onClick={() => void updateDirectory(null)}>
+            <button data-role="secondary" disabled={busy||directoryLocked} onClick={() => void updateDirectory(null)}>
               {t('alignment.defaultDirectory')}
             </button>
           </div>

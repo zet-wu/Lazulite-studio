@@ -10,7 +10,7 @@ import {Icon} from '../shared/Icon';
 import fields from '../shared/settings-fields.module.css';
 import styles from './alignment.module.css';
 
-export function VocalModels(){
+export function VocalModels({onDownload,directoryLocked=false}:{onDownload?:()=>void;directoryLocked?:boolean}={}){
   const {t}=useTranslation();
   const [selected,select]=usePreference('studio:vocal-model','demucs');
   const [catalog,setCatalog]=useState<AlignmentCatalog|null>(null);
@@ -25,8 +25,9 @@ export function VocalModels(){
     }catch(cause){setError((cause as Error).message);}finally{setBusy(false);}
   };
   useEffect(()=>{void run();},[]);
-  return <SettingsPanel embedded title={t('vocal.models')} feedback={error?{id:'vocal-models-error',text:error,onDismiss:()=>setError('')}:null} close={()=>undefined} headerActions={<IconButton icon="refresh" data-role="secondary" label={t('alignment.refreshModels')} disabled={busy} onClick={()=>void run()}/>}>
-    {catalog?.editable?<><SettingField stacked label={t('alignment.directory')}><input name="vocal-model-directory" autoComplete="off" spellCheck={false} value={draft} onChange={e=>setDraft(e.target.value)} disabled={busy} title={draft}/></SettingField><div className={styles.directoryActions}><button data-role="primary" disabled={busy} onClick={()=>void run(draft)}>{t('alignment.applyDirectory')}</button><button data-role="secondary" disabled={busy} onClick={()=>void run(null)}>{t('alignment.defaultDirectory')}</button></div></>:<div className={styles.directoryRow}><small className={styles.description}>{t('alignment.directoryServer')}</small></div>}
+  return <SettingsPanel embedded title={t('vocal.models')} feedback={error?{id:'vocal-models-error',text:error,onDismiss:()=>setError('')}:null} close={()=>undefined} headerActions={<>{onDownload&&<IconButton icon="download" data-role="secondary" data-model-download-category="vocal" label={t('downloads.open')} onClick={onDownload}/>}<IconButton icon="refresh" data-role="secondary" label={t('alignment.refreshModels')} disabled={busy} onClick={()=>void run()}/></>}>
+    {directoryLocked&&<small className={styles.description}>{t('downloads.directoryBusy')}</small>}
+    {catalog?.editable?<><SettingField stacked label={t('alignment.directory')}><input name="vocal-model-directory" autoComplete="off" spellCheck={false} value={draft} onChange={e=>setDraft(e.target.value)} disabled={busy||directoryLocked} title={draft}/></SettingField><div className={styles.directoryActions}><button data-role="primary" disabled={busy||directoryLocked} onClick={()=>void run(draft)}>{t('alignment.applyDirectory')}</button><button data-role="secondary" disabled={busy||directoryLocked} onClick={()=>void run(null)}>{t('alignment.defaultDirectory')}</button></div></>:<div className={styles.directoryRow}><small className={styles.description}>{t('alignment.directoryServer')}</small></div>}
     <div className={fields.cards} role="radiogroup" aria-label={t('vocal.models')} onKeyDown={event=>{
       if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
       const buttons=Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));

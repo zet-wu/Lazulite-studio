@@ -12038,5 +12038,199 @@
     "source": "智能延长：能量回退（暂无音符分析）",
     "params": [],
     "parameterNotes": {}
+  },
+  "settings.modelDownloads": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "模型下载",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.open": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "下载模型",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.returnModels": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "返回模型与资源",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.noDirectory": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "尚未配置目录",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.copyPath": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "复制目录路径",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.directorySettings": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "目录设置",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.directoryBusy": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "此类模型正在下载或安装，请先完成或取消任务再修改目录。",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.japaneseDefaults": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "下载缺少的日语模型",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.pending": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "待下载 {{count}} 个，共 {{size}}",
+    "params": [
+      "count",
+      "size"
+    ],
+    "parameterNotes": {}
+  },
+  "downloads.download": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "下载 {{name}}",
+    "params": [
+      "name"
+    ],
+    "parameterNotes": {}
+  },
+  "downloads.retry": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "重新下载 {{name}}",
+    "params": [
+      "name"
+    ],
+    "parameterNotes": {}
+  },
+  "downloads.cancel": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "取消下载 {{name}}",
+    "params": [
+      "name"
+    ],
+    "parameterNotes": {}
+  },
+  "downloads.progress": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "{{name}} 下载进度",
+    "params": [
+      "name"
+    ],
+    "parameterNotes": {}
+  },
+  "downloads.manual": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "手动安装",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.bundled": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "随主包提供",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.bundledMissing": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "请在模型与资源中恢复默认目录，或手动导入主包中的模型。",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.recommended": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "适合当前计算设备",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.installed": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "已安装",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.missing": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "未安装",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.invalid": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "文件需要处理",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.queued": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "排队中",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.downloading": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "下载中",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.verifying": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "校验中",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.extracting": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "解压中",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.installing": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "安装中",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.completed": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "已完成",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.failed": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "下载失败",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.state.cancelled": {
+    "context": "Model download settings, package status and installation actions",
+    "source": "已取消",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "downloads.outcome": {
+    "context": "Model download terminal announcements and cancellation status",
+    "source": "{{name}}：{{state}}",
+    "params": [
+      "name",
+      "state"
+    ],
+    "parameterNotes": {}
+  },
+  "downloads.state.cancelling": {
+    "context": "Model download terminal announcements and cancellation status",
+    "source": "正在取消",
+    "params": [],
+    "parameterNotes": {}
   }
 }

@@ -1,3 +1,4 @@
+import {ModelDownloads,useModelDownloads} from '../ModelDownloads';
 import {applyTheme} from '../../shared/theme';
 import {TimelineTrackSettings} from '../TimelineTrackSettings';
 import {useTimelinePitchView} from '../../adapters/timeline-preferences';
@@ -15,9 +16,9 @@ import {SettingField, SettingToggle} from '../../shared/SettingsFields';
 import fields from '../../shared/settings-fields.module.css';
 import {IconButton} from '../../shared/Controls';
 import {Select} from '../../shared/Select';
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
-import {SettingsDialog} from './SettingsDialog';
+import {SettingsDialog,SettingsPanel} from './SettingsDialog';
 import {LanguageSelector} from '../LanguageSelector';
 import {AlignmentModelsDialog} from '../AlignmentModelsDialog';
 import {AlignmentDefaults} from '../AlignmentDefaults';
@@ -82,6 +83,18 @@ export function StudioSettings({close, amll, locked=false, initial='appearance'}
   const splitOptions:SegmentOptions={...DEFAULT_SEGMENT_OPTIONS,...JSON.parse(splitRaw)};
   const setSplit=<K extends keyof SegmentOptions>(key:K,value:SegmentOptions[K])=>setSplitRaw(JSON.stringify({...splitOptions,[key]:value}));
   const [page,setPage]=useState(initial);
+  const [downloadGroup,setDownloadGroup]=useState<string>();
+  const restoreDownloadFocus=useRef<string|undefined>(undefined);
+  const settingsContent=useRef<HTMLDivElement>(null);
+  const openDownloads=(category:string)=>{setDownloadGroup(category);setPage('downloads');};
+  const returnToModels=(category?:string)=>{restoreDownloadFocus.current=category??'models';setPage('models');};
+  useEffect(()=>{
+    if(page==='models'&&restoreDownloadFocus.current){
+      if(restoreDownloadFocus.current==='models')settingsContent.current?.parentElement?.querySelector<HTMLElement>('[data-settings-page="models"]')?.focus();
+      else settingsContent.current?.querySelector<HTMLElement>(`[data-model-download-category="${restoreDownloadFocus.current}"]`)?.focus();
+      restoreDownloadFocus.current=undefined;
+    }
+  },[page]);
   const [display]=usePreference('studio:editor-display','advanced');
   const [theme,setTheme]=usePreference('lazulite-editor-theme','light');
   const [columns,setColumns]=usePreference(COLUMN_STORAGE,JSON.stringify(COLUMN_DEFAULTS));
@@ -99,15 +112,15 @@ export function StudioSettings({close, amll, locked=false, initial='appearance'}
   const [karaokeAutoScroll,setKaraokeAutoScroll]=usePreference('studio:karaoke-preview-auto-scroll',true);
   const [fade,setFade]=usePreference('studio:preview-fade',0.5);
   useEffect(()=>{applyTheme(theme);},[theme]);
-  const categories=[['appearance','settings.appearance'],['editing','settings.editing'],['sync','editor.sync'],['models','settings.modelsResources'],['compute','settings.computeAnalysis'],['timeline','settings.timeline'],['shortcuts','menu.shortcuts'],['preview','settings.preview']] as const;
+  const categories=[['appearance','settings.appearance'],['editing','settings.editing'],['sync','editor.sync'],['models','settings.modelsResources'],['downloads','settings.modelDownloads'],['compute','settings.computeAnalysis'],['timeline','settings.timeline'],['shortcuts','menu.shortcuts'],['preview','settings.preview']] as const;
   const title=page==='amll'?t('menu.amll'):t(categories.find(([key])=>key===page)![1]);
   return <SettingsDialog wide title={t('menu.settings')} feedback={saveError?{id:'save-error',text:saveError,onDismiss:()=>setSaveError('')}:null} close={close}><div className={styles.layout}>
     <nav aria-label={t('menu.settings')} className={`${styles.navigation} ${fields.navigation}`}><strong>{t('settings.studio')}</strong>
-      {categories.map(([key,label])=><button key={key} data-role="secondary" aria-current={page===key?'page':undefined} onClick={()=>setPage(key)}>{t(label)}</button>)}
+      {categories.map(([key,label])=><button key={key} data-settings-page={key} data-role="secondary" aria-current={page===key?'page':undefined} onClick={()=>{if(key==='downloads')setDownloadGroup(undefined);setPage(key);}}>{t(label)}</button>)}
       <strong className={styles.project}>{t('settings.project')}</strong>
       <button data-role="secondary" disabled={!amll} aria-current={page==='amll'?'page':undefined} onClick={()=>setPage('amll')}>{t('menu.amll')}</button>{!amll&&<small>{t('settings.openProject')}</small>}
     </nav>
-    <div className={styles.content}><h2>{title}</h2>
+    <div ref={settingsContent} className={styles.content}><h2>{title}</h2>
       {page==='appearance'&&<><LanguageSelector/><SettingField label={t('settings.theme')}><Select aria-label={t('settings.theme')} value={theme} onChange={e=>setTheme(e.target.value)}><option value="light">{t('menu.light')}</option><option value="dark">{t('menu.dark')}</option></Select></SettingField>
         <SettingField label={t('settings.editorDisplay')}><Select aria-label={t('settings.editorDisplay')} value={display} onChange={e=>changeEditorDisplay(e.target.value as EditorDisplay)}><option value="simple">{t('settings.simpleMode')}</option><option value="advanced">{t('settings.advancedMode')}</option></Select></SettingField>
         {(['outlineVisible','inspectorVisible'] as const).map(key=><SettingToggle key={key} label={t(key==='outlineVisible'?'menu.outline':'menu.inspector')} checked={columnValues[key]} onChange={value=>setColumns(JSON.stringify({...columnValues,[key]:value}))}/>)}
@@ -121,7 +134,7 @@ export function StudioSettings({close, amll, locked=false, initial='appearance'}
         <SettingField label={t('segment.punctuation')}><Select value={splitOptions.punctuation} onChange={e=>setSplit('punctuation',e.target.value as SegmentOptions['punctuation'])}><option value="merge">{t('segment.adjacent')}</option><option value="separate">{t('segment.separate')}</option></Select></SettingField>
         <SettingField label={t('segment.whitespace')}><Select value={splitOptions.whitespace} onChange={e=>setSplit('whitespace',e.target.value as SegmentOptions['whitespace'])}>{(['next','previous','separate'] as const).map(value=><option key={value} value={value}>{t(value==='separate'?'segment.keepSeparate':`segment.${value}`)}</option>)}</Select></SettingField>
       </>}
-      {page==='models'&&(isBrowserRuntime ? <DesktopOnlyNotice/> : <><VocalModels/><AlignmentModelsDialog embedded close={close}/><PitchModels/><DictionaryManager embedded close={close}/></>)}
+      {(page==='models'||page==='downloads')&&(isBrowserRuntime?<DesktopOnlyNotice/>:<ModelSettingsPage page={page} close={close} initialGroup={downloadGroup} openDownloads={openDownloads} returnToModels={returnToModels}/>)}
       {page==='compute'&&(isBrowserRuntime ? <DesktopOnlyNotice/> : <><DeviceSettings embedded/><SettingToggle label={t('pitch.autoAnalyze')} checked={autoPitch} onChange={setAutoPitch}/><AlignmentDefaults/></>)}
       {page==='timeline'&&<><SettingField label={t('settings.autoExpand')}><Select aria-label={t('settings.autoExpand')} value={autoExpand} onChange={e=>setAutoExpand(e.target.value as AutoExpandMode)}>{(['always','follow','off'] as const).map(mode=><option key={mode} value={mode}>{t(`settings.autoExpand.${mode}`)}</option>)}</Select></SettingField><SettingToggle label={t('settings.swapWheel')} checked={swapWheel} onChange={setSwapWheel}/><SettingToggle label={t('settings.swapBoundaryDrag')} checked={swapBoundaryDrag} onChange={setSwapBoundaryDrag}/><SettingField label={t('settings.stagingIgnored')}><input aria-label={t('settings.stagingIgnored')} name="staging-ignored-characters" autoComplete="off" spellCheck={false} value={ignoredDraft} onChange={e=>setIgnoredDraft(e.target.value)} onBlur={()=>setIgnored(ignoredDraft)} onKeyDown={e=>{if(e.key==='Enter'){setIgnored(ignoredDraft);e.currentTarget.blur();}if(e.key==='Escape'&&ignoredDraft!==ignored){setIgnoredDraft(ignored);e.stopPropagation();}}}/></SettingField><SettingField label={t('settings.spectrumHeight')} description={t('settings.spectrumHeightRange')} error={heightError} errorId="spectrum-height-error"><input type="number" min={36} max={216} step={1} name="spectrum-height" autoComplete="off" aria-label={t('settings.spectrumHeight')} aria-invalid={!!heightError} aria-describedby={heightError?'spectrum-height-error':undefined} value={heightDraft} onChange={e=>{setHeightDraft(e.target.value);setHeightError('');}} onBlur={commitHeight} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();commitHeight();}if(e.key==='Escape'){e.stopPropagation();setHeightDraft(String(spectrumHeight));setHeightError('');}}}/><span>px</span></SettingField><h3>{t('settings.beatAndSnap')}</h3><SettingField label={t('settings.defaultBeatSubdivision')}><Select aria-label={t('settings.defaultBeatSubdivision')} value={defaultBeatSubdivision} onChange={e=>setDefaultBeatSubdivision(e.target.value as BeatSubdivision)}>{(['1/4','1/8','1/16'] as const).map(item=><option key={item} value={item}>{item}</option>)}</Select></SettingField><SettingField label={t('settings.snapTolerance')} description={t('settings.snapToleranceRange')} error={snapToleranceError} errorId="snap-tolerance-error"><input type="number" min={0} max={250} step={1} name="snap-tolerance-ms" autoComplete="off" aria-label={t('settings.snapTolerance')} aria-invalid={!!snapToleranceError} aria-describedby={snapToleranceError?'snap-tolerance-error':undefined} value={snapToleranceDraft} onChange={e=>{setSnapToleranceDraft(e.target.value);setSnapToleranceError('');}} onBlur={commitSnapTolerance} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();commitSnapTolerance();}if(e.key==='Escape'){e.stopPropagation();setSnapToleranceDraft(String(snapToleranceMs));setSnapToleranceError('');}}}/><span>ms</span></SettingField><SettingToggle label={t('settings.snapAnchorBeat')} checked={snapAnchors.beat} onChange={value=>setSnapAnchor('beat',value)}/><SettingToggle label={t('settings.snapAnchorNote')} checked={snapAnchors.note} onChange={value=>setSnapAnchor('note',value)}/><SettingToggle label={t('media.beatGrid')} checked={layers.beat} onChange={value=>setLayer('beat',value)}/><SettingField label={t('settings.pitchView')}><Select value={pitchView} onChange={event=>setPitchView(event.target.value as 'collapsed'|'expanded')}><option value="collapsed">{t('settings.pitchCollapsed')}</option><option value="expanded">{t('settings.pitchExpanded')}</option></Select></SettingField><TimelineTrackSettings/></>}
       {page==='shortcuts'&&<ShortcutDialog embedded close={close}/>}
@@ -129,4 +142,15 @@ export function StudioSettings({close, amll, locked=false, initial='appearance'}
       {page==='amll'&&<fieldset className={fields.group} disabled={locked}>{amll}</fieldset>}
     </div>
   </div></SettingsDialog>;
+}
+
+function ModelSettingsPage({page,close,initialGroup,openDownloads,returnToModels}:{page:'models'|'downloads';close:()=>void;initialGroup?:string;openDownloads:(category:string)=>void;returnToModels:(category?:string)=>void}) {
+  const {t}=useTranslation();
+  const downloads=useModelDownloads();
+  const directoryLocked=(category:string)=>downloads.data?.groups.some(group=>group.id===category&&group.busy)??false;
+  return <SettingsPanel embedded hideTitle title={t('settings.modelsResources')} close={close}
+    feedback={downloads.isError?{id:'download-catalog-error',text:downloads.error.message,actions:<button data-role="secondary" onClick={()=>void downloads.refetch()}>{t('common.retry')}</button>}:null}>
+    {page==='models'?<><VocalModels onDownload={()=>openDownloads('vocal')} directoryLocked={directoryLocked('vocal')}/><AlignmentModelsDialog embedded close={close} onDownload={()=>openDownloads('alignment')} directoryLocked={directoryLocked('alignment')}/><PitchModels onDownload={()=>openDownloads('pitch')} directoryLocked={directoryLocked('pitch')}/><DictionaryManager embedded close={close}/></>:
+      downloads.data?<ModelDownloads catalog={downloads.data} initialGroup={initialGroup} returnToModels={returnToModels}/>:<p>{t('alignment.checkingModels')}</p>}
+  </SettingsPanel>;
 }
