@@ -111,3 +111,14 @@ def test_closed_forward_tolerance_handles_float_rounding_without_crossing_next_s
     # A real 1 us excess stays outside the tolerance; only float rounding is allowed.
     assert run([(end - .02,end - .000001)],wave,notes=notes)['0']['end']['time'] == 6
     assert _active_chain_end([(onset/1000,tail)],end - .02,end,onset/1000) is None
+
+
+def test_extension_report_distinguishes_matched_notes_and_object_rms_fallback():
+    units=[SimpleNamespace(unit_id=str(i),proposed_timing=Timing(Endpoint(a,'path'),Endpoint(b,'path'))) for i,(a,b) in enumerate([(1,1.2),(2,2.2)])]
+    report={}
+    result=object_timings(SimpleNamespace(units=units),[{'unit_id':str(i),'object_id':str(i)} for i in range(2)],
+        AudioBuffer(np.ones((1,3000),np.float32)*.1,1000,'vocals'),True,segments=[SimpleNamespace(core_end=3)],
+        notes=[{'onset_ms':1000,'offset_ms':1400}],extension_report=report)
+    assert result['0']['end']['time']==1.4
+    assert report['0']=={'source':'game_chain','fallback_reason':None}
+    assert report['1']=={'source':'rms_fallback','fallback_reason':'note_chain_not_matched'}

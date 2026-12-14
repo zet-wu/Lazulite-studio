@@ -279,3 +279,51 @@ def test_uncropped_fusion_uses_manual_segments_only_for_interpolation(tmp_path, 
     timings = result['object_timings']
     assert timings['w']['start']['time'] == 0.05
     assert (timings['b']['start']['time'], timings['b']['end']['time']) == (0.2, 0.35)
+
+
+def test_same_named_native_members_keep_distinct_votes_and_match_single_recommendation(tmp_path,monkeypatch):
+    import copy
+    from lazulite.audio import separation
+    from lazulite.alignment.japanese import backend
+    from server import alignment_postprocessing,alignment_fusion
+    from server.alignment_models import AlignmentModels
+    from server.tests.test_alignment_models import karatimer
+    _,db,revision=prepare(tmp_path,monkeypatch)
+    karatimer(tmp_path/'models','left')
+    karatimer(tmp_path/'models','right')
+    models=AlignmentModels();catalog=models.scan()
+    ids=[m['id'] for m in catalog['items'] if m['type']=='karatimer-romajiasr']
+    assert len(ids)==2 and len({models.select(i)['name'] for i in ids})==1
+    monkeypatch.setattr(separation,'DemucsSeparator',lambda config:Separator())
+    current=[];candidates={}
+    def open_backend(path,device):
+        current[:]=[str(path)]
+        return AcousticBackend(None)
+    monkeypatch.setattr(backend,'open_backend',open_backend)
+    original=alignment_postprocessing.object_timings
+    def timings(*args,**kwargs):
+        assert not args[3] # Native readers always disable the external extension pass.
+        result=original(*args,**kwargs)
+        candidates[current[0]]=copy.deepcopy(result)
+        return result
+    monkeypatch.setattr(alignment_postprocessing,'object_timings',timings)
+    combined=[];combine=alignment_fusion.combine
+    def capture(*args,**kwargs):
+        combined.append(copy.deepcopy(args[2]))
+        return combine(*args,**kwargs)
+    monkeypatch.setattr(alignment_fusion,'combine',capture)
+    root=tmp_path/'projects';runner=AlignmentRunner(db,root,models)
+    def run(identity,jid,mode='auto'):
+        opts=dict(revision=revision,smart_extend=mode,normalize_input=True,convert_particles=False,strip_tone_digits=False,scope_ids=None,line_role='all')
+        token,_=models.preview(identity,opts)
+        params=dict(**opts,model_preview=token,use_hints=False,line_blank=False,rest_blank=False,rest_token=False,clear_unmatched=False,merge_short_gaps=False,gap_threshold_ms=500)
+        runner.validate('p',params)
+        return run_alignment(dict(database=str(db.path),root=str(root),project_id='p',params=params,asset_path=str(root/'p/source/original'),job_id=jid),lambda *args:None,lambda:False)
+    result=run(ids,'fusion')
+    assert result['fusion_models']==ids and set(combined[0])==set(ids)
+    assert len(result['fusion_members'])==2
+    for index,identity in enumerate(ids):
+        candidate=combined[0][identity]
+        single=run(identity,'single'+str(index),mode='on')
+        assert single['object_timings']==candidate
+        assert not single['smart_extend']['applied']

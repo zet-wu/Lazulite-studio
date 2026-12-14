@@ -227,7 +227,9 @@ def test_real_fastapi_lyric_editing_and_alignment_via_mcp(tmp_path, monkeypatch)
     snapshot = initial_project('<tt xmlns="http://www.w3.org/ns/ttml" xmlns:studio="urn:lazulite:studio:draft"><body><p xml:id="l0"><span studio:id="w0">stub</span></p></body></tt>')
     RevisionStore(db, tmp_path / "projects").create("p", snapshot, base_rev)
 
-    port = _pick_port()
+    api_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    api_socket.bind(('127.0.0.1',0))
+    port = api_socket.getsockname()[1]
     origin = f"http://127.0.0.1:{port}"
     identity_file = tmp_path / "identity.json"
     identity_file.write_text(json.dumps({"port": port}), encoding="utf-8")
@@ -243,7 +245,7 @@ def test_real_fastapi_lyric_editing_and_alignment_via_mcp(tmp_path, monkeypatch)
     mcp_host.mount_mcp_proxy(app, f"http://127.0.0.1:{mcp_handle.port}")
 
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
+    thread = threading.Thread(target=server.run, kwargs={'sockets':[api_socket]}, daemon=True)
     thread.start()
 
     try:
@@ -517,5 +519,6 @@ def test_real_fastapi_lyric_editing_and_alignment_via_mcp(tmp_path, monkeypatch)
         mcp_handle.stop()
         server.should_exit = True
         thread.join(timeout=5.0)
+        api_socket.close()
         os.environ.pop("STUDIO_ALIGNMENT_MODELS_DIR", None)
         os.environ.pop("STUDIO_VOCAL_MODELS_DIR", None)

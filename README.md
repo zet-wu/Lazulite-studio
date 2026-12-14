@@ -67,9 +67,9 @@ Lazulite Studio 尽量产出兼容 AMLL 生态的 TTML 歌词，然而，由于 
 本功能基于从已有网络数据来源中转换得到的专有格式词典来对正文进行注音，旨在提供通用的、不同语言/方言的自动注音功能。目前本地包附带两个词典：普通话汉语拼音和粤语粤拼。除此之外，[词典仓库](https://github.com/zet-wu/Lazulite-studio-dict) 提供了 8 种不同地区口音的潮州话词典，同时维护词典的格式要求以及构建指南，有兴趣的开发者可以构建自己的词典包或为仓库贡献。
 
 ### 自动对齐
-Lazulite Studio 支持三个 CTC 对齐模型，其中通用的 [MMS_FA](https://docs.pytorch.org/audio/main/generated/torchaudio.pipelines.MMS_FA.html) 和针对日语歌唱后训练的 [NextFire/mms-300m-ForcedAligner-karaoke-ja-Latn](https://huggingface.co/NextFire/mms-300m-ForcedAligner-karaoke-ja-Latn)（简称 NextFire-karaoke-ja-Latn）采用字符词表，[RomajiASR v1.0.0](https://github.com/Xiantaidu/RomajiASR/releases/tag/v1.0.0) 采用 HuBERT 和日语音拍词表。结合自动注音功能，能够完成从歌词正文到细粒度逐读音时间轴的全自动化流程，与 [MiliKara](https://github.com/BilyHurington/MiliKara)、[Timing](https://github.com/Zennmn/Timing)、[StrangeUtaGame](https://github.com/karaoke-studio/StrangeUtaGame)、[yohane](https://github.com/Japan7/yohane) 和 [FA-Kara](https://github.com/moriwx/FA-Kara) 几个已有的歌曲对齐项目比较，在 20 首日语歌曲（含 8 首主唱与背景人声叠唱曲目）和 6 首跨语种/方言歌曲（国语、粤语、日粤混合、潮州话）组成的测试集上，Lazulite Studio 的多项指标均做到最佳，详见下图：
+Lazulite Studio 支持 Karatimer RomajiASR、Karatimer NEST、[NextFire](https://huggingface.co/NextFire/mms-300m-ForcedAligner-karaoke-ja-Latn) 和 [MMS_FA](https://docs.pytorch.org/audio/main/generated/torchaudio.pipelines.MMS_FA.html)。日语「多模型融合」默认选择前两种模型和 NextFire，也可手选至少两个可用模型。两种 Karatimer 模型内置歌声尾音处理，单模型与融合共用模型推荐策略。结合自动注音功能，能够完成从歌词正文到细粒度逐读音时间轴的全自动化流程，与 [MiliKara](https://github.com/BilyHurington/MiliKara)、[Timing](https://github.com/Zennmn/Timing)、[StrangeUtaGame](https://github.com/karaoke-studio/StrangeUtaGame)、[yohane](https://github.com/Japan7/yohane) 和 [FA-Kara](https://github.com/moriwx/FA-Kara) 几个已有的歌曲对齐项目比较，在 20 首日语歌曲（含 8 首主唱与背景人声叠唱曲目）和 6 首跨语种/方言歌曲（国语、粤语、日粤混合、潮州话）组成的测试集上，Lazulite Studio 的多项指标均做到最佳，详见下图：
 
-人工读音 + 各自分离器（Lazulite Studio 分别测试默认的 Demucs 与可选的 BS Karaoke）：共同正文边界的误差指标：
+以下图表记录此前单模型版本的对照结果。人工读音 + 各自分离器（Lazulite Studio 分别测试默认的 Demucs 与可选的 BS Karaoke）：共同正文边界的误差指标：
 ![人工读音 + 各自分离器：共同正文边界的误差指标](https://raw.githubusercontent.com/zet-wu/lyric-auto-report/refs/heads/main/results/figures/g1-comparison.png)
 
 由于某些工具在对齐时会将某些读音单元合并（如长音、促音等），因此输出的总单元数量，即准确率的分母会不一致。共同正文边界即指将所有路线的结果的单元边界取交集，仅计算这些共同边界的准确率。
@@ -92,12 +92,11 @@ Lazulite Studio 支持三个 CTC 对齐模型，其中通用的 [MMS_FA](https:/
 - Windows cuda 版：`LazuliteStudio-windows-x64-cuda.7z`（需要 Nvidia 显卡及驱动）
 - Mac 版：`LazuliteStudio-macos-arm64.7z`
 
-主包已包含完整运行时、内置词典和默认的 Demucs 人声分离模型。对齐模型与可选的 BS Karaoke 主唱分离模型需要额外安装：
-- **自动下载脚本（推荐）**：
-  - 对齐模型：双击包内 `download-align-models.cmd`（Windows）或 `download-align-models.command`（macOS），按提示选择 `NextFire`、`MMS_FA` 或全部下载。
-  - BS Karaoke 分离模型：双击包内 `download-vocal-models.cmd`（Windows）或 `download-vocal-models.command`（macOS），输入 `Y` 确认下载。
-- **手动安装**：从对应 Release 下载 ZIP，保留压缩包内的模型目录直接解压即可——`bs-karaoke.zip` 解压为 `vocal-models/bs-karaoke/`，`NextFire-karaoke-ja-Latn.zip` 和 `MMS_FA.zip` 解压为 `models/NextFire-karaoke-ja-Latn/` 和 `models/MMS_FA/`，之后在设置中的人声分离/对齐模型管理页面点击刷新。如果修改过自定义模型总目录，请恢复默认或手动将模型目录移入自定义目录。下载脚本会自动跳过已存在的同名目录。
-- **RomajiASR v1.0.0** 从[上游发布页](https://github.com/Xiantaidu/RomajiASR/releases/tag/v1.0.0)下载 `model_safetensors.zip`（Apache-2.0），将 `config.json`、`model.safetensors` 和 `phoneme_vocab.json` 放到 `models/RomajiASR-v1.0.0/`，在设置中刷新对齐模型。
+主包已包含完整运行时、内置词典和默认的 Demucs 人声分离模型。其他模型可在设置「模型下载」中安装，项目列表和编辑器均可进入：
+
+- **设置下载**：歌词对齐提供 Karatimer RomajiASR v2.0、Karatimer NEST v2.0、NextFire 和 MMS_FA；人声分离可补充 BS Karaoke；音高与音符提供 GAME 1.0 的三个规格。下载显示实际大小、进度和失败原因，关闭设置页后继续执行。
+- **手动安装**：对齐 ZIP 解压到已应用的歌词对齐总目录，BS Karaoke 解压到人声总目录，GAME 解压到音高总目录。默认分别为 `models/`、`vocal-models/`、`pitch-models/`，保留压缩包内的模型目录，并在「模型与资源」中刷新。
+- **下载脚本**：`download-align-models.cmd` / `.command` 和 `download-vocal-models.cmd` / `.command` 提供菜单，使用与设置相同的发行清单及已应用目录。
 
 使用支持 7z 的解压工具完整解压后打开其中的文件夹，双击启动入口运行。不要直接在压缩包内运行。
 - Windows 启动入口：`start.exe`。

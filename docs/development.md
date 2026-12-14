@@ -103,6 +103,7 @@ export STUDIO_ALIGNMENT_DEVICE=cpu
 ```
 
 - **NextFire 模型目录**：包含 `config.json`、`preprocessor_config.json`、`vocab.json`、`model.safetensors` 等文件。
+- **Karatimer 模型目录**：两个 v2.0 ZIP 分别提供 `alignment-model.json`、独立权重与自身所需的词表、配置或英文读音资源；类型由声明识别。
 - **MMS_FA 模型目录**：包含 `alignment-model.json` 与 `model.pt`。
 
 自动对齐若需要新分离人声，会使用设置中当前选中的人声分离模型与 `STUDIO_VOCAL_DEVICE`；项目已有可用人声时直接复用。
@@ -151,13 +152,16 @@ pnpm --dir frontend contracts:generate
 `packaging/build.py` 用于在目标平台（Windows x64 或 macOS arm64）上组装可离线运行的便携主包：
 
 ```sh
-python packaging/build.py --target windows-x64-cpu --output /path/to/output --model-release-tag <release-tag>
+python packaging/build.py --target windows-x64-cpu --output /path/to/output --model-release-tag <release-tag> --model-download-manifest /path/to/assets/model-downloads.json
 ```
 
 CI 中可先运行 `--prepare-frontend` 一次性构建前端产物和许可证清单，再通过 `--frontend-dist` 与 `--frontend-licenses` 传入三个目标平台复用。
 
-独立的模型下载 ZIP 由 `packaging/build_models.py` 按 `packaging/models.json` 生成：
+先构建平台无关模型 ZIP 和下载清单，再让各平台读取相同的 `model-downloads.json`。独立 ZIP 由 `packaging/build_models.py` 按 `packaging/models.json` 生成：
 
 ```sh
-python packaging/build_models.py --output /path/to/assets --cache /path/to/cache
+python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -r packaging/requirements-models.txt
+python packaging/build_models.py --output /path/to/assets --cache /path/to/cache --release-tag <release-tag> --repository <owner/repository>
 ```
+
+模型构建固定上游原件的大小与摘要，拆分 Karatimer 时逐张量回读核对。最终清单记录 Studio ZIP、固定上游 GAME 资源和随主包提供的 Demucs；发行附件检查只要求 Studio ZIP 与清单。
