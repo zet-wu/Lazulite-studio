@@ -118,50 +118,67 @@ def test_fusion_preview_binds_every_participant(tmp_path,monkeypatch):
         catalog.capture(token,opts)
 
 
+def romajiasr_original(root, name='original'):
+    path = root / name
+    path.mkdir(parents=True)
+    cfg = {'model_type': 'hubert', 'hidden_size': 768, 'vocab_size': 161, 'pad_token_id': 0,
+           'architectures': ['SingingHubertForCTC'], 'conv_stride': [5, 2, 2, 2, 2, 2, 2], 'conv_kernel': [10, 3, 3, 3, 3, 2, 2]}
+    (path / 'config.json').write_text(json.dumps(cfg))
+    vocab = ['<blank>', '<unk>', 'SOS', 'EOS', 'N', 'cl', 'a'] + [f't{i}' for i in range(154)]
+    (path / 'phoneme_vocab.json').write_text(json.dumps({x: i for i, x in enumerate(vocab)}))
+    (path / 'model.safetensors').write_bytes(b'opaque')
+    return path
+
+
 def karatimer(root, name, kind='karatimer-romajiasr'):
     import gzip
     path = root/name
     path.mkdir(parents=True)
     (path/'model.safetensors').write_bytes(b'opaque')
-    (path/'alignment-model.json').write_text(json.dumps({'type':kind,'version':'2.0','weights':'model.safetensors'}))
+    (path/'alignment-model.json').write_text(json.dumps({'type':kind,'version':'2.2.1','weights':'model.safetensors'}))
+    with gzip.open(path/'english.tsv.gz','wt') as stream: stream.write('love\tL AH V\n')
     if kind == 'karatimer-nest':
-        with gzip.open(path/'english.tsv.gz','wt') as stream: stream.write('love\tL AH V\n')
-    else:
-        cfg = {'model_type':'hubert','hidden_size':768,'vocab_size':161,'pad_token_id':0,
-               'architectures':['SingingHubertForCTC'],'conv_stride':[5,2,2,2,2,2,2],'conv_kernel':[10,3,3,3,3,2,2]}
-        (path/'config.json').write_text(json.dumps(cfg))
-        vocab = ['<blank>','<unk>','SOS','EOS','N','cl','a'] + [f't{i}' for i in range(154)]
-        (path/'phoneme_vocab.json').write_text(json.dumps({x:i for i,x in enumerate(vocab)}))
+        sustain = {
+            '0.weight': [[0.0] * 36 for _ in range(24)],
+            '0.bias': [0.0] * 24,
+            '2.weight': [[0.0] * 24],
+            '2.bias': [0.0],
+        }
+        (path/'sustain.json').write_text(json.dumps(sustain))
     return path
 
 
 def test_default_members_use_package_identity_and_standard_directory(tmp_path, monkeypatch):
     from server.alignment_models import resolve_smart_extend
     root=tmp_path/'models'
-    standard=karatimer(root,'Karatimer-RomajiASR-v2.0')
+    standard=karatimer(root,'Karatimer-RomajiASR-v2.2.1')
     karatimer(root,'copy of romaji')
+    standard_nest=karatimer(root,'Karatimer-NEST-v2.2.1','karatimer-nest')
     karatimer(root,'renamed nest','karatimer-nest')
-    original=karatimer(root,'original')
-    (original/'alignment-model.json').unlink()
+    romajiasr_original(root,'original')
     model(root,'MMS_FA')
     monkeypatch.setenv('STUDIO_ALIGNMENT_MODELS_DIR',str(root))
     models=AlignmentModels();catalog=models.scan()
     defaults=catalog['default_fusion_model_ids']
     assert [models.select(i)['type'] for i in defaults] == ['karatimer-romajiasr','karatimer-nest']
     assert models.select(defaults[0])['path'] == str(standard)
+    assert models.select(defaults[1])['path'] == str(standard_nest)
+    assert models.select(defaults[0])['input_resources'] == {'english': str(standard/'english.tsv.gz')}
+    assert models.select(defaults[1])['input_resources'] == {'english': str(standard_nest/'english.tsv.gz'), 'sustain': str(standard_nest/'sustain.json')}
+    assert models.select(defaults[0])['input_unit'] == 'syllable_phoneme'
     ready=[m for m in catalog['items'] if m['status']=='ready']
-    assert len(ready)==5 and len({m['label'] for m in ready})==5
+    assert len(ready)==6 and len({m['label'] for m in ready})==6
     assert models.scan(True)['default_fusion_model_ids']==defaults
     assert not any(resolve_smart_extend(mode,models.select(defaults[0])) for mode in ('auto','on','off'))
     ids=[m['id'] for m in ready]
     _,snapshot=models.preview(ids,{'smart_extend':'auto'})
-    assert [m['type'] for m in snapshot['members']] == ['karatimer-romajiasr','karatimer-romajiasr','karatimer-nest','torchaudio-mms-fa','hubert-mora-ctc']
+    assert [m['type'] for m in snapshot['members']] == ['karatimer-romajiasr','karatimer-romajiasr','karatimer-nest','karatimer-nest','torchaudio-mms-fa','hubert-mora-ctc']
     assert models.preview(ids[::-1],{'smart_extend':'auto'})[1] == snapshot
 
 
 def test_optional_models_do_not_fill_missing_defaults_and_previews_freeze_audio(tmp_path,monkeypatch):
     root=tmp_path/'models'
-    original=karatimer(root,'original');(original/'alignment-model.json').unlink()
+    romajiasr_original(root,'original')
     model(root,'MMS_FA')
     monkeypatch.setenv('STUDIO_ALIGNMENT_MODELS_DIR',str(root))
     models=AlignmentModels();catalog=models.scan()

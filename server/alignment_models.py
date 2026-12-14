@@ -15,7 +15,7 @@ CAPABILITIES = ('input_unit', 'supports_tone_digits', 'supports_smart_extend', '
 # Additional adapters may participate without changing the voting algorithm.
 PRIORITY = ('karatimer-romajiasr', 'karatimer-nest', 'wav2vec2-ctc', 'torchaudio-mms-fa', 'hubert-mora-ctc')
 DEFAULT_PACKAGES = ('karatimer-romajiasr', 'karatimer-nest', 'nextfire')
-STANDARD_DIRECTORIES = {'karatimer-romajiasr':'Karatimer-RomajiASR-v2.0', 'karatimer-nest':'Karatimer-NEST-v2.0', 'nextfire':'NextFire-karaoke-ja-Latn'}
+STANDARD_DIRECTORIES = {'karatimer-romajiasr':'Karatimer-RomajiASR-v2.2.1', 'karatimer-nest':'Karatimer-NEST-v2.2.1', 'nextfire':'NextFire-karaoke-ja-Latn'}
 FROZEN_DEFAULTS = {'audio_source':'vocals', 'crop_vocals':True, 'use_hints':False, 'line_blank':False,
                    'rest_blank':False, 'rest_token':False, 'scope_envelope_ids':None, 'vocal_result_id':None}
 
@@ -63,7 +63,13 @@ def model_snapshot(path):
         files.extend(f for f in (source, readme) if f.is_file())
     return {'path': str(path), 'name': info.get('name', 'NextFire' if package_id == 'nextfire' else path.name),
             'package_id': package_id, 'version': version, 'type': info['type'], 'input_version': VERSION,
-            'input_resources': {'english': str(path/'english.tsv.gz')} if info['type'] == 'karatimer-nest' else None,
+            'input_resources': (
+                {'english': str(path/'english.tsv.gz'), 'sustain': str(path/'sustain.json')}
+                if info['type'] == 'karatimer-nest'
+                else {'english': str(path/'english.tsv.gz')}
+                if info['type'] == 'karatimer-romajiasr'
+                else None
+            ),
             'vocabulary': info['vocabulary'], 'blank': info['blank'], 'columns': info['columns'],
             'frames': asdict(info['frames']), 'normalize': info['normalize'],
             'special_tokens': list(info['special_tokens']), **{key: info[key] for key in CAPABILITIES},

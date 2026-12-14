@@ -32,7 +32,7 @@ Lazulite Studio 支持两档本地人声分离模型：
 ## 自动对齐
 
 ### 对齐模型管理
-在**设置 → 模型下载**中分别安装 Karatimer RomajiASR v2.0、Karatimer NEST v2.0、NextFire 和 MMS_FA；也可手动解压 ZIP 到模型总目录。默认目录是程序根目录的 `models/`，可在**设置 → 模型与资源 → 对齐模型管理**中修改目录和刷新扫描。
+在**设置 → 模型下载**中分别安装 Karatimer RomajiASR v2.2.1、Karatimer NEST v2.2.1、NextFire 和 MMS_FA；也可手动解压 ZIP 到模型总目录。默认目录是程序根目录的 `models/`，可在**设置 → 模型与资源 → 对齐模型管理**中修改目录和刷新扫描。
 
 日语可使用**多模型融合（日语）**，默认勾选两种 Karatimer 模型和 NextFire；也可手动选择至少两个可用模型。两种 Karatimer 模型已包含歌声尾音处理，其外部智能延长选项隐藏。单模型的「推荐」与融合中的该成员采用相同候选。
 

@@ -74,7 +74,7 @@ def model_files(spec, manifest, cache, model, resolved_sources):
         f"Source: {spec['source']}",
         f"License: {spec['license']}",
         spec['license_url'],
-        (f"Extracted {spec['split']['prefix']}.* from Karatimer v2.0; removed this namespace only."
+        (f"Extracted {spec['split']['prefix']}.* from Karatimer v{spec['version']}; removed this namespace only."
          if conversion else 'Original model weights and configuration are redistributed unchanged.'),
     ]
     for source_id, names in from_sources.items():

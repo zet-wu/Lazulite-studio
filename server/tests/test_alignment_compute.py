@@ -340,7 +340,7 @@ def test_fusion_keeps_per_member_strip_tone_digits_and_does_not_leak_smart_exten
     from server.tests.test_alignment_models import karatimer
 
     _, db, revision = prepare(tmp_path, monkeypatch)
-    karatimer(tmp_path / 'models', 'Karatimer-RomajiASR-v2.0')
+    karatimer(tmp_path / 'models', 'Karatimer-RomajiASR-v2.2.1')
     models = AlignmentModels()
     catalog = models.scan()
     ids = [m['id'] for m in catalog['items']]

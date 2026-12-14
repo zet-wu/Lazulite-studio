@@ -103,7 +103,7 @@ export STUDIO_ALIGNMENT_DEVICE=cpu
 ```
 
 - **NextFire 模型目录**：包含 `config.json`、`preprocessor_config.json`、`vocab.json`、`model.safetensors` 等文件。
-- **Karatimer 模型目录**：两个 v2.0 ZIP 分别提供 `alignment-model.json`、独立权重与自身所需的词表、配置或英文读音资源；类型由声明识别。
+- **Karatimer 模型目录**：两个 v2.2.1 ZIP 分别提供 `alignment-model.json`、独立权重、英文读音资源（`english.tsv.gz`）以及 NEST 所需的尾音参数（`sustain.json`）；类型由声明识别。
 - **MMS_FA 模型目录**：包含 `alignment-model.json` 与 `model.pt`。
 
 自动对齐若需要新分离人声，会使用设置中当前选中的人声分离模型与 `STUDIO_VOCAL_DEVICE`；项目已有可用人声时直接复用。

@@ -19,9 +19,9 @@ Lazulite Studio 本地打包版
 在设置「模型下载」中管理歌词对齐、人声分离和音高音符模型。项目列表也能打开设置。下载在后台继续，关闭设置页不会取消；退出主程序会终止未完成任务。
 
 1. 歌词对齐
-- 可分别安装 Karatimer RomajiASR v2.0、Karatimer NEST v2.0、NextFire 和 MMS_FA。
+- 可分别安装 Karatimer RomajiASR v2.2.1、Karatimer NEST v2.2.1、NextFire 和 MMS_FA。
 - 「下载缺少的日语模型」补齐默认融合的前三种模型，保留已经安装的模型。
-- 手动安装：将本 Release 对应 ZIP 中的单个模型目录解压到已应用的歌词对齐总目录。默认目录是 models/，例如 models/Karatimer-RomajiASR-v2.0/。
+- 手动安装：将本 Release 对应 ZIP 中的单个模型目录解压到已应用的歌词对齐总目录。默认目录是 models/，例如 models/Karatimer-RomajiASR-v2.2.1/。
 - 在「模型与资源」中刷新后可选用。推荐延长策略随模型提供，多模型融合分别采用各成员的推荐结果。
 
 2. 人声分离

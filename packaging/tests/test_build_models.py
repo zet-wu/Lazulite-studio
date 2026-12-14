@@ -54,9 +54,9 @@ def test_split_keeps_heads_and_tensor_values(tmp_path):
     from safetensors.torch import save_file, load_file
     source = tmp_path / 'all.safetensors'
     tensors = {'main.encoder.weight': torch.arange(8, dtype=torch.float32).reshape(2, 4),
-               'main.voice.output.bias': torch.ones(3, dtype=torch.bfloat16),
+               'main.voice.output.bias': torch.ones(2, dtype=torch.bfloat16),
                'main.vowel.bias': torch.zeros(8), 'letters.tokens.bias': torch.ones(32),
-               'syllables.tokens.bias': torch.ones(161)}
+               'syllables.tokens.bias': torch.ones(117)}
     save_file(tensors, source)
     output = tmp_path / 'main.safetensors'
     record = build_models.split_weights(source, output, 'main')
@@ -66,6 +66,30 @@ def test_split_keeps_heads_and_tensor_values(tmp_path):
     for key, value in actual.items():
         expected = tensors['main.' + key]
         assert value.dtype == expected.dtype and torch.equal(value, expected)
+
+
+def test_models_manifest_targets_karatimer_v221():
+    manifest = json.loads((Path(build_models.ROOT) / 'models.json').read_text(encoding='utf-8'))
+    assert 'karatimer_v2' not in manifest['sources']
+    assert 'romajiasr_config' not in manifest['sources']
+    v221 = manifest['sources']['karatimer_v221']
+    assert v221['revision'] == 'f8bf9fcb9ad5ba1ef39b28ee01f7a69ee231978d'
+    assert v221['files'][0]['size'] == 2082114236
+    assert v221['files'][0]['sha256'] == '62880d9822610b1fcb4d2b59a6b7679de45f2423b463e3d870488cd37ab59bfc'
+
+    romaji = manifest['karatimer_romajiasr']
+    assert romaji['version'] == '2.2.1'
+    assert romaji['directory'] == 'Karatimer-RomajiASR-v2.2.1'
+    assert romaji['split'] == {'source': 'karatimer_v221', 'prefix': 'syllables'}
+    assert romaji['declaration']['version'] == '2.2.1'
+    assert [f['name'] for f in romaji['files']] == ['LICENSE', 'NOTICE', 'english.tsv.gz']
+
+    nest = manifest['karatimer_nest']
+    assert nest['version'] == '2.2.1'
+    assert nest['directory'] == 'Karatimer-NEST-v2.2.1'
+    assert nest['split'] == {'source': 'karatimer_v221', 'prefix': 'main'}
+    assert nest['declaration']['version'] == '2.2.1'
+    assert [f['name'] for f in nest['files']] == ['LICENSE', 'NOTICE', 'english.tsv.gz', 'sustain.json']
 
 
 def test_split_and_from_source_record_upstream_attribution(tmp_path, monkeypatch):
@@ -79,19 +103,17 @@ def test_split_and_from_source_record_upstream_attribution(tmp_path, monkeypatch
         'main.encoder.weight': torch.ones(4, dtype=torch.float32),
     }, weights)
 
-    cfg_bytes = b'{"vocab_size": 10}\n'
-    vocab_bytes = b'{"a": 1}\n'
-    romaji_zip = tmp_path / 'model_safetensors.zip'
-    with zipfile.ZipFile(romaji_zip, 'w') as zf:
-        zf.writestr('config.json', cfg_bytes)
-        zf.writestr('phoneme_vocab.json', vocab_bytes)
+    extra_bytes = b'{"extra": 1}\n'
+    extra_zip = tmp_path / 'extra.zip'
+    with zipfile.ZipFile(extra_zip, 'w') as zf:
+        zf.writestr('extra.json', extra_bytes)
 
     manifest = {
         'schema': 1,
         'sources': {
-            'karatimer_v2': {
+            'karatimer_v221': {
                 'source': 'https://github.com/Jerry-at-GH/karatimer',
-                'revision': '9fdd56ef55fcbdd04c2bae3139ed89d2260ea492',
+                'revision': 'f8bf9fcb9ad5ba1ef39b28ee01f7a69ee231978d',
                 'license': 'CC-BY-NC-SA-4.0',
                 'files': [{
                     'name': 'karatimer.safetensors',
@@ -100,15 +122,15 @@ def test_split_and_from_source_record_upstream_attribution(tmp_path, monkeypatch
                     'url': weights.as_uri(),
                 }],
             },
-            'romajiasr_config': {
-                'source': 'https://github.com/Xiantaidu/RomajiASR',
-                'revision': '79f92eedc7e8f87ca3bc4dcf5d3178cb68c550af',
+            'extra_source': {
+                'source': 'https://example.com/extra',
+                'revision': '1234567890abcdef',
                 'license': 'Apache-2.0',
                 'files': [{
-                    'name': 'model_safetensors.zip',
-                    'size': romaji_zip.stat().st_size,
-                    'sha256': hashlib.sha256(romaji_zip.read_bytes()).hexdigest(),
-                    'url': romaji_zip.as_uri(),
+                    'name': 'extra.zip',
+                    'size': extra_zip.stat().st_size,
+                    'sha256': hashlib.sha256(extra_zip.read_bytes()).hexdigest(),
+                    'url': extra_zip.as_uri(),
                 }],
             },
         },
@@ -116,19 +138,17 @@ def test_split_and_from_source_record_upstream_attribution(tmp_path, monkeypatch
             'package_id': 'karatimer-romajiasr',
             'category': 'alignment',
             'name': 'Karatimer RomajiASR',
-            'version': '2.0',
-            'directory': 'Karatimer-RomajiASR-v2.0',
+            'version': '2.2.1',
+            'directory': 'Karatimer-RomajiASR-v2.2.1',
             'source': 'https://github.com/Jerry-at-GH/karatimer',
-            'revision': '9fdd56ef55fcbdd04c2bae3139ed89d2260ea492',
+            'revision': 'f8bf9fcb9ad5ba1ef39b28ee01f7a69ee231978d',
             'license': 'CC-BY-NC-SA-4.0',
-            'license_url': 'https://github.com/Jerry-at-GH/karatimer/blob/9fdd56ef55fcbdd04c2bae3139ed89d2260ea492/LICENSE',
-            'split': {'source': 'karatimer_v2', 'prefix': 'syllables'},
-            'declaration': {'type': 'karatimer-romajiasr', 'weights': 'model.safetensors', 'version': '2.0', 'package_id': 'karatimer-romajiasr'},
+            'license_url': 'https://github.com/Jerry-at-GH/karatimer/blob/f8bf9fcb9ad5ba1ef39b28ee01f7a69ee231978d/LICENSE',
+            'split': {'source': 'karatimer_v221', 'prefix': 'syllables'},
+            'declaration': {'type': 'karatimer-romajiasr', 'weights': 'model.safetensors', 'version': '2.2.1', 'package_id': 'karatimer-romajiasr'},
             'files': [
-                {'name': 'config.json', 'size': len(cfg_bytes), 'sha256': hashlib.sha256(cfg_bytes).hexdigest(),
-                 'from_source': 'romajiasr_config', 'archive_member': 'config.json'},
-                {'name': 'phoneme_vocab.json', 'size': len(vocab_bytes), 'sha256': hashlib.sha256(vocab_bytes).hexdigest(),
-                 'from_source': 'romajiasr_config', 'archive_member': 'phoneme_vocab.json'},
+                {'name': 'extra.json', 'size': len(extra_bytes), 'sha256': hashlib.sha256(extra_bytes).hexdigest(),
+                 'from_source': 'extra_source', 'archive_member': 'extra.json'},
             ],
         },
     }
@@ -139,28 +159,27 @@ def test_split_and_from_source_record_upstream_attribution(tmp_path, monkeypatch
     cache = tmp_path / 'cache'
     build_models.build(output, cache)
 
-    archive_path = output / 'Karatimer-RomajiASR-v2.0.zip'
+    archive_path = output / 'Karatimer-RomajiASR-v2.2.1.zip'
     with zipfile.ZipFile(archive_path) as zf:
         names = zf.namelist()
     assert len(names) == len(set(names))
-    assert names[0] == 'Karatimer-RomajiASR-v2.0/model.safetensors'
+    assert names[0] == 'Karatimer-RomajiASR-v2.2.1/model.safetensors'
     assert names[1:] == sorted(names[1:])
 
-    model = extract_model(archive_path, tmp_path / 'unpacked', 'Karatimer-RomajiASR-v2.0')
+    model = extract_model(archive_path, tmp_path / 'unpacked', 'Karatimer-RomajiASR-v2.2.1')
     source_record = json.loads((model / 'SOURCE.json').read_text(encoding='utf-8'))
-    assert source_record['upstream'] == manifest['sources']['karatimer_v2']
-    assert source_record['upstream_sources'] == {'romajiasr_config': manifest['sources']['romajiasr_config']}
+    assert source_record['upstream'] == manifest['sources']['karatimer_v221']
+    assert source_record['upstream_sources'] == {'extra_source': manifest['sources']['extra_source']}
     assert source_record['conversion']['operation'] == 'strip_namespace'
     assert source_record['conversion']['tensor_count'] == 1
 
     notice = (model / 'NOTICE.txt').read_text(encoding='utf-8')
-    assert 'https://github.com/Xiantaidu/RomajiASR' in notice
+    assert 'from Karatimer v2.2.1;' in notice
+    assert 'https://example.com/extra' in notice
     assert 'Apache-2.0' in notice
-    assert 'config.json' in notice
-    assert 'phoneme_vocab.json' in notice
+    assert 'extra.json' in notice
     assert 'syllables.*' in notice
 
     extracted_weights = load_file(model / 'model.safetensors')
     assert set(extracted_weights) == {'encoder.weight'}
-    assert (model / 'config.json').read_bytes() == cfg_bytes
-    assert (model / 'phoneme_vocab.json').read_bytes() == vocab_bytes
+    assert (model / 'extra.json').read_bytes() == extra_bytes

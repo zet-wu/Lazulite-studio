@@ -94,7 +94,7 @@ Lazulite Studio 支持 Karatimer RomajiASR、Karatimer NEST、[NextFire](https:/
 
 主包已包含完整运行时、内置词典和默认的 Demucs 人声分离模型。其他模型可在设置「模型下载」中安装，项目列表和编辑器均可进入：
 
-- **设置下载**：歌词对齐提供 Karatimer RomajiASR v2.0、Karatimer NEST v2.0、NextFire 和 MMS_FA；人声分离可补充 BS Karaoke；音高与音符提供 GAME 1.0 的三个规格。下载显示实际大小、进度和失败原因，关闭设置页后继续执行。
+- **设置下载**：歌词对齐提供 Karatimer RomajiASR v2.2.1、Karatimer NEST v2.2.1、NextFire 和 MMS_FA；人声分离可补充 BS Karaoke；音高与音符提供 GAME 1.0 的三个规格。下载显示实际大小、进度和失败原因，关闭设置页后继续执行。
 - **手动安装**：对齐 ZIP 解压到已应用的歌词对齐总目录，BS Karaoke 解压到人声总目录，GAME 解压到音高总目录。默认分别为 `models/`、`vocal-models/`、`pitch-models/`，保留压缩包内的模型目录，并在「模型与资源」中刷新。
 - **下载脚本**：`download-align-models.cmd` / `.command` 和 `download-vocal-models.cmd` / `.command` 提供菜单，使用与设置相同的发行清单及已应用目录。
 
