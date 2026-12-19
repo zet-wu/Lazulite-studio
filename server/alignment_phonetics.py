@@ -50,12 +50,19 @@ def fail(code, message, status=409):
 def persist_phonetics(root, pid, jid, acoustic, decoded, result, snapshot):
     from lazulite.alignment.japanese.phonetics import summarize_alignment_phonetics, save_emissions_cache
     evidence = summarize_alignment_phonetics(acoustic, decoded, result)
-    from .amll_compatibility import TT, TM, XML, ST
+    from .amll_compatibility import TT, XML, ST, p_backgrounds, is_standalone_bg
     tree = ET.fromstring(snapshot['lyrics']['draftTtml'])
     rows = []
     for parent in tree.iter(TT + 'p'):
-        rows.append(parent)
-        rows.extend(child for child in parent if child.get(TM + 'role') == 'x-bg')
+        bgs = p_backgrounds(parent)
+        if is_standalone_bg(parent):
+            if len(bgs) == 1:
+                rows.append(parent)
+            else:
+                rows.extend(bgs)
+        else:
+            rows.append(parent)
+            rows.extend(bgs)
     ids = [row.get(ST + 'id') or row.get(XML + 'id') for row in rows]
     order = snapshot['lineOrder'] + [key for key in ids if key not in snapshot['lineOrder']]
     numbers = {key: number for number, key in enumerate(order, 1)}

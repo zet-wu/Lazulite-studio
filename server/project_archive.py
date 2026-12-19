@@ -81,10 +81,23 @@ def read_package(path, stage):
 
 def validate_archive_references(snapshot):
     import xml.etree.ElementTree as ET
-    studio, xml, tt, ttm, tts = ('{urn:lazulite:studio:draft}', '{http://www.w3.org/XML/1998/namespace}', '{http://www.w3.org/ns/ttml}', '{http://www.w3.org/ns/ttml#metadata}', '{http://www.w3.org/ns/ttml#styling}')
+    from .amll_compatibility import TT, TM, XML, ST, RUBY, p_backgrounds, is_standalone_bg
+    studio, xml, tt, ttm, tts = (ST, XML, TT, TM, RUBY.rsplit('}', 1)[0] + '}')
     root = ET.fromstring(snapshot['lyrics']['draftTtml'])
     identity = lambda node: node.get(studio+'id') or node.get(xml+'id')
-    lines = {identity(node):node for node in root.iter() if node.tag == tt+'p' or node.get(ttm+'role') == 'x-bg'}
+    lines = {}
+    for node in root.iter(tt+'p'):
+        bgs = p_backgrounds(node)
+        if is_standalone_bg(node):
+            if len(bgs) == 1:
+                lines[identity(node)] = bgs[0]
+            else:
+                for bg in bgs:
+                    lines[identity(bg)] = bg
+        else:
+            lines[identity(node)] = node
+            for bg in bgs:
+                lines[identity(bg)] = bg
     karaoke = snapshot['karaoke']
     groups = {group['id'] for group in karaoke['groups']}
     if any(key not in lines or group and group not in groups for key, group in karaoke['lineGroups'].items()):

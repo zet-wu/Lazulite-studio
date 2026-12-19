@@ -3,7 +3,7 @@ import { lyricCapabilities } from '../../../frontend/src/adapters/lyric-capabili
 import { importLyricFile, type LyricFormat } from '../../../frontend/src/adapters/lyric-formats';
 import { attachSidecar } from '../../../frontend/src/adapters/source-codec';
 import { identityScore, searchKeywords } from '../../../frontend/src/domain/lyric-search';
-import { lineText, type LyricDocument } from '../../../frontend/src/domain/lyric-document';
+import { isBackgroundLine, lineText, type LyricDocument } from '../../../frontend/src/domain/lyric-document';
 import { createProjectEditorState, executeProjectCommand } from '../../../frontend/src/domain/project-document';
 import { applyBackgroundDefaults, createProjectEditing, defaultBackgroundDefaults } from '../../../frontend/src/domain/project-editing';
 import type { OnlineLyricCandidate, OnlineLyricSource } from '../client';
@@ -173,7 +173,7 @@ export function registerLyricAcquisitionTools(registry: ToolRegistry): void {
           text: lineText(line),
           begin_ms: line.beginMs,
           end_ms: line.endMs,
-          background: Boolean(line.backgroundOf),
+          background: isBackgroundLine(line),
         })),
       };
     },

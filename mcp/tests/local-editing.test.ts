@@ -76,3 +76,40 @@ it('inserts a background line with a client-ref parent in one CAS and rolls back
   ] }, f)).rejects.toThrow();
   expect(f.doc()).toEqual(before); expect(f.writes()).toBe(1);
 });
+
+
+it('inserts, reads, toggles, and filters standalone background lines', async () => {
+  const doc = createProjectDocument();
+  doc.lyrics.lines = [{ ...createLine('', 'l'), beginMs: 0, endMs: 1000, words: [{ ...createWord('主', 'w'), beginMs: 0, endMs: 1000 }] }];
+  const f = projectFixture(doc, (url) => {
+    const path = new URL(url).pathname;
+    if (path === '/api/v1/projects/p') return Response.json({ schema_version: 'studio-project-v1', id: 'p', name: 'P', updated_at: '2026-01-01T00:00:00Z', asset: null });
+    if (path === '/api/v1/projects/p/jobs') return Response.json({ schema_version: 'studio-jobs-v1', items: [] });
+    if (path === '/api/v1/capabilities') return Response.json({ schema_version: 'studio-capabilities-v1', items: [] });
+    throw new Error(`Unexpected ${url}`);
+  });
+  const registry = createToolRegistry();
+  const inserted = await registry.call('edit_lyrics', { project_id: 'p', operations: [
+    { op: 'insert_line', after_line_id: null, text: 'ah', is_background: true, client_ref: 'solo' },
+  ] }, f) as { created_refs: Record<string, string> };
+  const soloId = inserted.created_refs.solo;
+  expect(f.doc().lyrics.lines.find(line => line.id === soloId)).toMatchObject({ backgroundOf: null, isBackground: true });
+
+  const lyrics = await registry.call('get_lyrics', { project_id: 'p', format: 'json', page_size: 10 }, f) as { lines: Array<Record<string, unknown>> };
+  const soloEntry = lyrics.lines.find(line => line.line_id === soloId);
+  expect(soloEntry).toMatchObject({ background_of: null, is_background: true });
+
+  const summary = await registry.call('get_project_summary', { project_id: 'p' }, f) as { counts: { main_lines: number; background_lines: number } };
+  expect(summary.counts).toMatchObject({ main_lines: 1, background_lines: 1 });
+
+  const preview = await registry.call('batch_edit_lyrics', {
+    project_id: 'p', dry_run: true, scope: { all: true, include_background: false }, action: { type: 'replace', kind: 'words', search: 'ah', replacement: 'oh' },
+  }, f) as { hit_count: number; affected_lines: string[] };
+  expect(preview.hit_count).toBe(0);
+  expect(preview.affected_lines).not.toContain(soloId);
+
+  await registry.call('edit_lyrics', { project_id: 'p', operations: [
+    { op: 'set_background_of', line_id: soloId, parent_line_id: null, is_background: false },
+  ] }, f);
+  expect(f.doc().lyrics.lines.find(line => line.id === soloId)?.isBackground).toBeUndefined();
+});

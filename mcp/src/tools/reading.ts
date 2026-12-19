@@ -10,6 +10,7 @@ import { timeEnvelope, type LyricCommand } from '../../../frontend/src/domain/ly
 
 type AtomicLyricCommand = Exclude<LyricCommand, { type: 'batch' }>;
 import {
+  isBackgroundLine,
   lineText,
   type LyricDocument,
   type LyricLine,
@@ -530,6 +531,7 @@ export function registerReadingTools(registry: ToolRegistry): void {
           line_id: line.id,
           line_number: lineNumber,
           background_of: line.backgroundOf,
+          is_background: isBackgroundLine(line),
           text: lineText(line),
           words: line.words.map(summarizeWord),
           ranges: byLine.get(line.id) ?? [],
@@ -633,6 +635,7 @@ export function registerReadingTools(registry: ToolRegistry): void {
           line_id: line.id,
           line_number: lineNumber,
           background_of: line.backgroundOf,
+          is_background: isBackgroundLine(line),
           text: lineText(line),
           words: line.words.map(summarizeWord),
           ranges: byLine.get(line.id) ?? [],

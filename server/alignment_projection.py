@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 from lazulite.models.japanese import JapaneseAlignmentRequest, JapaneseLine, JapaneseUnit, StartHint
 from lazulite.alignment.japanese.input import prepare_input, InputOptions, nonpronouncing
 from lazulite.alignment.japanese.backend import MMS_VOCAB
-from .amll_compatibility import TT, TM, XML, ST, RUBY
+from .amll_compatibility import TT, TM, XML, ST, RUBY, p_backgrounds, is_standalone_bg
 from .time_units import parse_ttml_seconds
 
 
@@ -12,30 +12,39 @@ def build_alignment_projection(snapshot, use_hints=False, *, model=None, normali
     root = ET.fromstring(snapshot['lyrics']['draftTtml'])
     rows = []
     for parent in root.iter(TT+'p'):
-        rows.append(parent)
-        rows.extend(child for child in parent if child.get(TM+'role') == 'x-bg')
+        bgs = p_backgrounds(parent)
+        if is_standalone_bg(parent):
+            if len(bgs) == 1:
+                rows.append((parent, bgs[0], True))
+            else:
+                for bg in bgs:
+                    rows.append((bg, bg, True))
+        else:
+            rows.append((parent, parent, False))
+            for bg in bgs:
+                rows.append((bg, bg, True))
     def identity(node):
         value = node.get(ST+'id') or node.get(XML+'id')
         if not value: raise ValueError('请先保存当前编辑稿，歌词对象缺少稳定标识')
         return value
-    by_id = {identity(row): row for row in rows}
+    by_id = {identity(entry[0]): entry for entry in rows}
     order = snapshot['lineOrder']
     order_set = set(order)
-    rows = [by_id[key] for key in order] + [row for row in rows if identity(row) not in order_set]
+    rows = [by_id[key] for key in order if key in by_id] + [entry for entry in rows if identity(entry[0]) not in order_set]
     selected = set(scope_ids) if scope_ids is not None else None
     skipped = set() if selected is not None else set(snapshot['editing']['skippedAlignmentLineIds'])
     mapping, lines, unknown, hinted, emitted = [], [], set(), 0, 0
     scope = []
-    for row in rows:
-        line_id = identity(row)
-        if line_id in skipped or line_role == 'main' and row.get(TM+'role') == 'x-bg' or line_role == 'background' and row.get(TM+'role') != 'x-bg': continue
-        words = [child for child in row if child.tag == TT+'span' and not any(role != 'expletive' for role in child.get(TM+'role', '').split())]
+    for owner, content_node, is_bg in rows:
+        line_id = identity(owner)
+        if line_id in skipped or line_role == 'main' and is_bg or line_role == 'background' and not is_bg: continue
+        words = [child for child in content_node if child.tag == TT+'span' and not any(role != 'expletive' for role in child.get(TM+'role', '').split())]
         text, units = '', []
         for wi, word in enumerate(words):
             rubies = [node for node in word.iter(TT+'span') if node.get(RUBY) == 'text']
             base = next((node for node in word if node.get(RUBY) == 'base'), word)
             value = ''.join(base.itertext())
-            if row.get(TM+'role') == 'x-bg':
+            if is_bg:
                 if wi == 0 and value.startswith('('): value = value[1:]
                 if wi == len(words)-1 and value.endswith(')'): value = value[:-1]
             leaves = [leaf for leaf in rubies or [word] if selected is None or identity(leaf) in selected]
@@ -54,8 +63,9 @@ def build_alignment_projection(snapshot, use_hints=False, *, model=None, normali
                 mapping.append({'unit_id':uid,'object_id':uid,'word_id':identity(word),'line_id':line_id,'kind':'ruby' if rubies else 'word'})
         if selected is not None and not any(item['line_id'] == line_id for item in scope): continue
         hint = None
-        if 'begin' not in row.get(ST+'null', '').split() and row.get('begin') is not None:
-            value = parse_ttml_seconds(row.get('begin'))
+        begin_node = owner if 'begin' not in owner.get(ST+'null', '').split() and owner.get('begin') is not None else content_node
+        if 'begin' not in begin_node.get(ST+'null', '').split() and begin_node.get('begin') is not None:
+            value = parse_ttml_seconds(begin_node.get('begin'))
             hinted += 1
             if use_hints: hint = StartHint(float(value), 'unknown')
         lines.append(JapaneseLine(line_id, text, tuple(units), hint))
@@ -118,10 +128,20 @@ def alignment_envelope(snapshot, scope_ids, envelope_ids=None):
         if not scope_ids or not isinstance(envelope_ids, list) or not envelope_ids or any(not isinstance(value, str) or not value for value in envelope_ids):
             raise ValueError('局部对齐包络范围无效')
         envelopes = {}
-        for row in root.iter():
-            if row.tag != TT+'p' and row.get(TM+'role') != 'x-bg': continue
-            words = [word for word in row if word.tag == TT+'span' and not any(role != 'expletive' for role in word.get(TM+'role', '').split())]
-            row_id = row.get(ST+'id') or row.get(XML+'id')
+        line_entries = []
+        for parent in root.iter(TT+'p'):
+            bgs = p_backgrounds(parent)
+            if is_standalone_bg(parent):
+                if len(bgs) == 1:
+                    line_entries.append((parent, bgs[0]))
+                else:
+                    line_entries.extend((bg, bg) for bg in bgs)
+            else:
+                line_entries.append((parent, parent))
+                line_entries.extend((bg, bg) for bg in bgs)
+        for owner, content_node in line_entries:
+            words = [word for word in content_node if word.tag == TT+'span' and not any(role != 'expletive' for role in word.get(TM+'role', '').split())]
+            row_id = owner.get(ST+'id') or owner.get(XML+'id')
             row_targets = {row_id}
             for word in words:
                 word_id = word.get(ST+'id') or word.get(XML+'id')

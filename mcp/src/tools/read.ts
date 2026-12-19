@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { parseProject } from '../../../frontend/src/adapters/project-codec';
 import { displayLines } from '../../../frontend/src/domain/amll-compatibility';
-import { lineText, translationText } from '../../../frontend/src/domain/lyric-document';
+import { isBackgroundLine, lineText, translationText } from '../../../frontend/src/domain/lyric-document';
 import { contentPayload, type ToolRegistry } from './registry';
 import { serializeLyricTtml } from '../../../frontend/src/adapters/ttml/lyric-codec';
 import { createProjectEditing } from '../../../frontend/src/domain/project-editing';
@@ -81,8 +81,8 @@ export function registerReadTools(registry: ToolRegistry): void {
       const alignmentCap = capabilities.items.find((item) => item.id === 'job.alignment');
       const skippedAlignment = new Set(doc.editing.skippedAlignmentLineIds);
       const alignableLines = doc.lyrics.lines.filter((line) => !skippedAlignment.has(line.id));
-      const mainLineCount = doc.lyrics.lines.filter((line) => !line.backgroundOf).length;
-      const backgroundLineCount = doc.lyrics.lines.length - mainLineCount;
+      const backgroundLineCount = doc.lyrics.lines.filter(isBackgroundLine).length;
+      const mainLineCount = doc.lyrics.lines.length - backgroundLineCount;
       const timedLineCount = doc.lyrics.lines.filter((line) => line.beginMs !== null || line.endMs !== null).length;
       const rubyWordCount = doc.lyrics.lines.reduce(
         (count, line) => count + line.words.filter((word) => word.rubyUnits.length > 0).length,
@@ -242,6 +242,7 @@ export function registerReadTools(registry: ToolRegistry): void {
           end_ms: line.endMs,
           agent_refs: line.agentRefs,
           background_of: line.backgroundOf,
+          is_background: isBackgroundLine(line),
           song_part: line.songPart,
           skip_sync: ignoredSync.has(line.id),
           skip_alignment: skippedAlignment.has(line.id),

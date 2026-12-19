@@ -91,13 +91,24 @@ class Karaoke(Model):
 
 def initial_karaoke(ttml):
     import xml.etree.ElementTree as ET
+    from .amll_compatibility import TT, XML, ST, p_backgrounds, is_standalone_bg
     root = ET.fromstring(ttml)
-    studio, xml, ttm = '{urn:lazulite:studio:draft}', '{http://www.w3.org/XML/1998/namespace}', '{http://www.w3.org/ns/ttml#metadata}'
     groups = {}
-    for node in root.iter():
-        if node.tag == '{http://www.w3.org/ns/ttml}p' or node.get(ttm+'role') == 'x-bg':
-            key = node.get(studio+'id') or node.get(xml+'id')
-            if key: groups[key] = 'background' if node.get(ttm+'role') == 'x-bg' else 'main'
+    for node in root.iter(TT+'p'):
+        key = node.get(ST+'id') or node.get(XML+'id')
+        if is_standalone_bg(node):
+            bgs = p_backgrounds(node)
+            if len(bgs) == 1:
+                if key: groups[key] = 'background'
+            else:
+                for bg in bgs:
+                    bg_key = bg.get(ST+'id') or bg.get(XML+'id')
+                    if bg_key: groups[bg_key] = 'background'
+            continue
+        if key: groups[key] = 'main'
+        for bg in p_backgrounds(node):
+            bg_key = bg.get(ST+'id') or bg.get(XML+'id')
+            if bg_key: groups[bg_key] = 'background'
     return {'sugSingerNames': [], 'singerMarkers': [], 'groups': [{'id': 'main', 'name': '主歌词'}, {'id': 'background', 'name': '背景歌词'}],
             'lineGroups': groups, 'defaults': {'text': '●', 'beforeMs': 3000, 'wordMs': 500, 'rubyMs': 500},
             'cues': [], 'offsets': {}, 'outputs': ['["main","body",""]', '["background","body",""]']}

@@ -24,13 +24,13 @@ const op = z.discriminatedUnion('op', [
   z.object({ op: z.literal('split_word'), ...lineWord(), at: z.number().int().positive(), client_ref: id().optional() }),
   z.object({ op: z.literal('merge_words'), line_id: id(), word_ids: z.array(id()).min(2) }),
   z.object({ op: z.literal('move_word'), ...lineWord(), to_line_id: id(), after_word_id: id().nullable() }),
-  z.object({ op: z.literal('insert_line'), after_line_id: id().nullable(), text: z.string().default(''), background_of: id().nullable().optional(), client_ref: id().optional() }),
+  z.object({ op: z.literal('insert_line'), after_line_id: id().nullable(), text: z.string().default(''), background_of: id().nullable().optional(), is_background: z.boolean().optional(), client_ref: id().optional() }),
   z.object({ op: z.literal('delete_line'), line_id: id() }),
   z.object({ op: z.literal('move_line'), line_id: id(), after_line_id: id().nullable() }),
   z.object({ op: z.literal('split_line'), line_id: id(), before_word_id: id(), client_ref: id().optional(),
     content_targets: z.record(z.number().int().min(0).max(1)).optional(), translation_targets: z.record(z.number().int().min(0).max(1)).optional(), background_targets: z.record(z.number().int().min(0).max(1)).optional() }),
   z.object({ op: z.literal('merge_lines'), line_ids: z.array(id()).min(2) }),
-  z.object({ op: z.literal('set_background_of'), line_id: id(), parent_line_id: id().nullable() }),
+  z.object({ op: z.literal('set_background_of'), line_id: id(), parent_line_id: id().nullable(), is_background: z.boolean().optional() }),
   z.object({ op: z.literal('set_line_flags'), line_id: id(), song_part: z.string().nullable().optional(), skip_alignment: z.boolean().optional(), skip_sync: z.boolean().optional() }),
 ]);
 
@@ -69,7 +69,9 @@ export function registerEditingTools(registry: ToolRegistry) {
             remember(refs, operation.client_ref, line.id); affected.add(line.id);
             const insert: LyricCommand = { type: 'insert-line', afterLineId: nullable(operation.after_line_id), line };
             command = operation.background_of ? { type: 'batch', commands: [insert,
-              { type: 'set-background-of', lineId: line.id, parentLineId: resolve(operation.background_of) },
+              { type: 'set-background-of', lineId: line.id, parentLineId: resolve(operation.background_of), isBackground: true },
+            ] } : operation.is_background ? { type: 'batch', commands: [insert,
+              { type: 'set-background-of', lineId: line.id, parentLineId: null, isBackground: true },
             ] } : insert; break;
           }
           case 'delete_line': command = { type: 'delete-line', lineId: lineId! }; break;
@@ -83,7 +85,7 @@ export function registerEditingTools(registry: ToolRegistry) {
               backgroundTargets: Object.fromEntries(next.lyrics.lines.filter(bg => bg.backgroundOf === line.id).map(bg => [bg.id, operation.background_targets?.[bg.id] ?? 0])) }; break;
           }
           case 'merge_lines': operation.line_ids.forEach(value => affected.add(resolve(value))); command = { type: 'merge-lines', lineIds: operation.line_ids.map(resolve) }; break;
-          case 'set_background_of': command = { type: 'set-background-of', lineId: lineId!, parentLineId: nullable(operation.parent_line_id) }; break;
+          case 'set_background_of': command = { type: 'set-background-of', lineId: lineId!, parentLineId: nullable(operation.parent_line_id), ...(operation.is_background !== undefined ? { isBackground: operation.is_background } : {}) }; break;
           case 'set_line_flags': command = { type: 'batch', commands: [
             ...(operation.song_part !== undefined ? [{ type: 'set-song-part' as const, lineIds: [lineId!], value: operation.song_part }] : []),
             ...(operation.skip_alignment !== undefined ? [{ type: 'set-skip-alignment' as const, lineId: lineId!, skip: operation.skip_alignment }] : []),

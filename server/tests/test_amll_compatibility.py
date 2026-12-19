@@ -41,5 +41,42 @@ def test_order_and_stable_anonymous_sides_validate():
     value=project();value['lineOrder']=['missing']
     with pytest.raises(ValueError):validate_amll(value, ET.fromstring(value['lyrics']['draftTtml']))
     value=initial_project('<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><head><metadata><ttm:agent xml:id="v2" type="person"/></metadata></head><body><p xml:id="main" ttm:agent="v2">text</p></body></tt>')
-    value['amll'].update(simplified=True,noChorus=True,noIndependentBackground=True)
+    value['amll'].update(simplified=True,noChorus=True,noIndependentBackground=True,noStandaloneBackground=True)
     validate_amll(value, ET.fromstring(value['lyrics']['draftTtml']))
+
+
+def test_standalone_background_validation_projection_and_karaoke():
+    from server.alignment_projection import build_alignment_projection, alignment_envelope
+    from server.publish import validate_output_ttml, serialize_output_ttml
+    standalone_ttml = (
+        '<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" '
+        'xmlns:itunes="http://music.apple.com/lyric-ttml-internal" xmlns:studio="urn:lazulite:studio:draft">'
+        '<head><metadata><ttm:agent xml:id="v1" type="person"/></metadata></head>'
+        '<body><div>'
+        '<p xml:id="L1" itunes:key="L1" begin="00:01.000" end="00:04.000" ttm:agent="v1">'
+        '<span ttm:role="x-bg" xml:id="L1-bg" begin="00:01.000" end="00:04.000">'
+        '<span studio:id="w1" begin="00:01.000" end="00:04.000">(あー)</span>'
+        '</span></p>'
+        '<p xml:id="L2" itunes:key="L2" begin="00:05.000" end="00:07.000" ttm:agent="v1">'
+        '<span studio:id="w2" begin="00:05.000" end="00:07.000">歌</span>'
+        '</p></div></body></tt>'
+    )
+    snap = initial_project(standalone_ttml)
+    assert snap['karaoke']['lineGroups'] == {'L1': 'background', 'L2': 'main'}
+    root = validate_output_ttml(standalone_ttml, xml=True)
+    validate_amll(snap, root)
+    output_bytes = serialize_output_ttml(snap)
+    assert b'xml:id="L1-bg"' in output_bytes and b'ttm:agent="v1"' in output_bytes
+    assert b'begin="00:01.000"' in output_bytes and b'end="00:04.000"' in output_bytes
+
+    strict = deepcopy(snap)
+    strict['amll']['noStandaloneBackground'] = True
+    with pytest.raises(ValueError, match='noStandaloneBackground'):
+        validate_amll(strict, root)
+
+    main_proj = build_alignment_projection(snap, line_role='main')
+    assert [line['line_id'] for line in main_proj['request']['lines']] == ['L2']
+    bg_proj = build_alignment_projection(snap, line_role='background')
+    assert [line['line_id'] for line in bg_proj['request']['lines']] == ['L1']
+    assert bg_proj['request']['lines'][0]['text'] == 'あー'
+    assert alignment_envelope(snap, ['w1'], ['L1']) == (1000, 4000)

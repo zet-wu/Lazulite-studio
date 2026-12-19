@@ -48,6 +48,7 @@ class AmllSettings(BaseModel):
     noChorus: StrictBool
     noWordAgents: StrictBool
     noIndependentBackground: StrictBool
+    noStandaloneBackground: StrictBool
 
 class BeatGrid(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True, allow_inf_nan=False)

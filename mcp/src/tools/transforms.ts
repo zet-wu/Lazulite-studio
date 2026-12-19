@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { createProjectEditorState, type ProjectDocument } from '../../../frontend/src/domain/project-document';
-import { lineText, type TranslationContent } from '../../../frontend/src/domain/lyric-document';
+import { isBackgroundLine, lineText, type TranslationContent } from '../../../frontend/src/domain/lyric-document';
 import { DEFAULT_SEGMENT_OPTIONS, segmentationPreview, distributeSegmentTime, loadSyllableDivider, type SegmentOptions } from '../../../frontend/src/domain/segmentation';
 import { splitReadingMora } from '../../../frontend/src/domain/ruby-editing';
 import { proposeRomanization, romanizationGenerationCommand, hasGeneratedContent, type ParticleRange } from '../../../frontend/src/domain/romanization-generation';
@@ -20,7 +20,7 @@ function select(doc: ProjectDocument, scope: Scope) {
   if (scope.all && (scope.line_ids || scope.word_ids)) invalid('Scope all cannot be combined with ID filters.');
   if (scope.line_ids?.some(id => !doc.lyrics.lines.some(l => l.id === id))) invalid('A scope line does not exist.');
   if (scope.word_ids?.some(id => !doc.lyrics.lines.some(l => l.words.some(w => w.id === id)))) invalid('A scope word does not exist.');
-  return doc.lyrics.lines.filter(line => scope.include_background || !line.backgroundOf).flatMap(line => line.words.filter(word => scope.all || (!scope.line_ids || scope.line_ids.includes(line.id)) && (!scope.word_ids || scope.word_ids.includes(word.id))).map(word => ({ line, word })));
+  return doc.lyrics.lines.filter(line => scope.include_background || !isBackgroundLine(line)).flatMap(line => line.words.filter(word => scope.all || (!scope.line_ids || scope.line_ids.includes(line.id)) && (!scope.word_ids || scope.word_ids.includes(word.id))).map(word => ({ line, word })));
 }
 const optionsSchema = () => z.object({ split_cjk: z.boolean().optional(), japanese_mora: z.boolean().optional(), western: z.enum(['word','syllable']).optional(), language: z.enum(['en-us','de','fr','es','id','it','pt','ru']).optional(), punctuation: z.enum(['merge','separate']).optional(), whitespace: z.enum(['separate','previous','next']).optional(), punctuation_weight: z.number().nonnegative().optional(), ignore: z.array(z.string()).optional(), rules: z.array(z.object({ source: id(), parts: z.array(id()).min(2) })).optional() });
 const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false };
@@ -91,7 +91,7 @@ export function registerTransformTools(registry: ToolRegistry) {
     inputSchema: { ...transformSchema(), line_ids: z.array(id()).min(1).optional(), include_background: z.boolean().default(true), kind: z.enum(['plain','timed']).default('timed'), convert_particles: z.boolean().default(true), target_track_id: id().optional(), language: z.string().default('ja-Latn'), default_conflict_policy: z.enum(['skip','append','replace']).default('skip'), line_decisions: z.array(z.object({ line_id: id(), action: z.enum(['skip','append','replace']), replace_content_id: id().optional(), override_text: z.string().optional(), override_units: z.array(z.object({ text: id(), begin_ms: time().optional(), end_ms: time().optional() })).optional() })).default([]) },
     execute: async (args, { client }) => mutateProjectDocument(client, args.project_id, { expectedRevision: args.expected_revision, idempotencyKey: args.idempotency_key, dryRun: args.dry_run }, async (doc, envelope) => {
       if (args.line_ids?.some(id => !doc.lyrics.lines.some(l => l.id === id))) invalid('A requested line does not exist.');
-      const lines = doc.lyrics.lines.filter(line => (!args.line_ids || args.line_ids.includes(line.id)) && (args.include_background || !line.backgroundOf));
+      const lines = doc.lyrics.lines.filter(line => (!args.line_ids || args.line_ids.includes(line.id)) && (args.include_background || !isBackgroundLine(line)));
       const track = args.target_track_id ? doc.lyrics.romanizationTracks.find(t => t.id === args.target_track_id) ?? invalid('Target romanization track does not exist.') : null;
       const particles = args.convert_particles ? (await client.json<{ ranges: ParticleRange[] }>('/reading/particles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines: lines.map(line => ({ id: line.id, text: lineText(line) })) }) })).ranges : [];
       const rows = proposeRomanization(doc.lyrics, lines.map(line => line.id), args.kind, particles);
@@ -143,7 +143,7 @@ export function registerTransformTools(registry: ToolRegistry) {
     ]) },
     execute: async (args, { client }) => mutateProjectDocument(client, args.project_id, { expectedRevision: args.expected_revision, idempotencyKey: args.idempotency_key, dryRun: args.dry_run }, (doc, envelope) => {
       const targets = select(doc, args.scope), wordIds = targets.map(t => t.word.id);
-      const lineIds = doc.lyrics.lines.filter(line => (args.scope.include_background || !line.backgroundOf) && (args.scope.all || args.scope.line_ids?.includes(line.id) || targets.some(t => t.line.id === line.id))).map(line => line.id);
+      const lineIds = doc.lyrics.lines.filter(line => (args.scope.include_background || !isBackgroundLine(line)) && (args.scope.all || args.scope.line_ids?.includes(line.id) || targets.some(t => t.line.id === line.id))).map(line => line.id);
       if (args.scope.word_ids && ['shift','smooth','sync'].includes(args.action.type)) invalid('Time batch operations require line scope.');
       let command: LyricCommand, hits = 0, deletedWords = 0, deletedRuby = 0, deletedBeats = 0;
       const action = args.action;
