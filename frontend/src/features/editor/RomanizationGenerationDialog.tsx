@@ -1,3 +1,4 @@
+import { isBackgroundLine } from '../../domain/lyric-document';
 import { isBrowserRuntime } from '../../adapters/runtime';
 import { apiJson } from '../../adapters/http/client';
 import { particlesEnabled } from '../../adapters/studio-preferences';
@@ -138,7 +139,7 @@ export function RomanizationGenerationDialog({ document, lineIds, preferenceScop
   const track = source.romanizationTracks.find(item => item.id === trackId);
   const lines = useMemo(() => new Map(source.lines.map(line => [line.id, line])), [source]);
   const ordinals = useMemo(() => new Map(source.lines.filter(line => !line.backgroundOf).map((line, index) => [line.id, index + 1])), [source]);
-  const lineLabel = (id: string) => { const line = source.lines.find(line => line.id === id)!; return `L${ordinals.get(line.backgroundOf ?? id)}${line.backgroundOf ? t('editor.backgroundSuffix') : ''}`; };
+  const lineLabel = (id: string) => { const line = source.lines.find(line => line.id === id)!; return `L${ordinals.get(line.backgroundOf ?? id)}${isBackgroundLine(line) ? t('editor.backgroundSuffix') : ''}`; };
   const targetFor = (lineId: string) => targets[lineId] ?? (track?.contents.some(content => content.lineId === lineId) ? 'skip' : 'append');
   let issue = '';
   try { prepareRomanization(document, source, rows, { trackId: trackId || null, targets }); }

@@ -1,4 +1,4 @@
-import type { LyricLine } from './lyric-document';
+import { isBackgroundLine, type LyricLine } from './lyric-document';
 
 type TimedLine = { id: string; order: number; beginMs: number; endMs: number };
 
@@ -6,7 +6,7 @@ export function createActiveLineTracker(lines: readonly LyricLine[], mainOnly = 
   const items: TimedLine[] = [];
   for (let order = 0; order < lines.length; order++) {
     const line = lines[order];
-    if (mainOnly && line.backgroundOf) continue;
+    if (mainOnly && isBackgroundLine(line)) continue;
     if (line.beginMs !== null && line.endMs !== null && line.beginMs < line.endMs) {
       items.push({ id: line.id, order, beginMs: line.beginMs, endMs: line.endMs });
     }

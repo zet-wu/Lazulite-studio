@@ -3,7 +3,7 @@ import { timeEnvelope } from './lyric-commands';
 import { intersectSegments } from './time-boundaries';
 import type { Acoustics, ProjectDocument } from './project-document';
 import { validateSegments } from './project-document';
-import type { TimeMs } from './lyric-document';
+import { isBackgroundLine, type TimeMs } from './lyric-document';
 
 export const smartExtendModes = ['auto', 'on', 'off'] as const;
 export type SmartExtendMode = typeof smartExtendModes[number];
@@ -41,7 +41,7 @@ export function mergeAlignment(project: ProjectDocument, result: AlignmentResult
   if (selection && (selection.size < 1 || selection.size !== result.selection!.length)) throw new MessageError(message('alignment.rangeMismatch'));
   const next = structuredClone(project), skipped = new Set(selection ? [] : project.editing.skippedAlignmentLineIds);
   for (const line of project.lyrics.lines) {
-    if (result.line_role === 'main' && line.backgroundOf || result.line_role === 'background' && !line.backgroundOf) skipped.add(line.id);
+    if (result.line_role === 'main' && isBackgroundLine(line) || result.line_role === 'background' && !isBackgroundLine(line)) skipped.add(line.id);
   }
   const units = new Map(result.alignment.units.map(unit => [unit.unit_id, unit]));
   if (units.size !== result.alignment.units.length) throw new MessageError(message('alignment.duplicateIds'));

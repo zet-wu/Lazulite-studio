@@ -1,3 +1,4 @@
+import { isBackgroundLine } from '../../domain/lyric-document';
 import { useMessageText } from '../../shared/useMessageText';
 import { message as describeMessage, errorMessage, MessageError } from '../../domain/messages';
 import { i18n } from '../../i18n';
@@ -132,7 +133,7 @@ export function SegmentationPanel({ document, wordIds, apply, close, navigation,
 
       {mode !== 'manual' && computing && <p role="status">{t('segment.computing')}</p>}
       <div className={styles.segmentManual}>{displayedLines.map(line => <section key={line.id}>
-        {displayedLines.length > 1 && <h3>{`L${mainNumbers.get(line.backgroundOf ?? line.id)}`}{line.backgroundOf && ` · ${t('editor.background')}`}</h3>}
+        {displayedLines.length > 1 && <h3>{`L${mainNumbers.get(line.backgroundOf ?? line.id)}`}{isBackgroundLine(line) && ` · ${t('editor.background')}`}</h3>}
         <div className={styles.segmentLine}>{line.words.filter(word => !singleWord || wordIds.includes(word.id)).map(word => {
           const item = preview.find(item => item.word.id === word.id), target = wordIds.includes(word.id);
           return <SegmentWordDraft key={word.id} source={word} words={item?.words ?? [word]} editable={mode === 'manual' && target && !blockedReason(word)} reason={target ? blockedReason(word) : ''}

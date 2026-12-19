@@ -1,7 +1,7 @@
 import type { ProjectEditing } from '../domain/project-editing';
 import { isUntimedSeparator } from './export-separators';
 import { assertOutputDocument, visibleLineOrdinals } from './output-validation';
-import { lineText, type LyricDocument, type LyricLine } from '../domain/lyric-document';
+import { isBackgroundLine, lineText, type LyricDocument, type LyricLine } from '../domain/lyric-document';
 export type LrcKind = 'lrc' | 'elrc';
 const stamp = (v: number) => `${String(Math.floor(v / 60000)).padStart(2, '0')}:${String(Math.floor(v / 1000) % 60).padStart(2, '0')}.${String(v % 1000).padStart(3, '0')}`;
 function extended(line: LyricLine, editing?: ProjectEditing): string {
@@ -18,7 +18,7 @@ function extended(line: LyricLine, editing?: ProjectEditing): string {
 export function renderLrc(document: LyricDocument, kind: LrcKind = 'lrc', editing?: ProjectEditing): { text: string; overlapLines: number[] } {
   assertOutputDocument(document,kind,editing);
   const ordinals=visibleLineOrdinals(document);
-  const rows = document.lines.map((line) => ({ line, ordinal: ordinals.get(line.id)! })).filter(({ line }) => !line.backgroundOf);
+  const rows = document.lines.map((line) => ({ line, ordinal: ordinals.get(line.id)! })).filter(({ line }) => !isBackgroundLine(line));
   rows.sort((a, b) => a.line.beginMs! - b.line.beginMs!);
   const output: string[] = [], overlap = new Set<number>();
   let groupEnd: number | null | undefined;

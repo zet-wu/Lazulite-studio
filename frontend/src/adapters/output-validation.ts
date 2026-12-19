@@ -2,7 +2,7 @@ import { message, type Message } from '../domain/messages';
 import type { ProjectEditing } from '../domain/project-editing';
 import { prepareAss } from './ass';
 import { isUntimedSeparator, projectExportSeparators } from './export-separators';
-import { AGENT_TYPES } from '../domain/lyric-document';
+import { AGENT_TYPES, isBackgroundLine } from '../domain/lyric-document';
 import type { LyricDocument, LyricLine, TimeMs } from '../domain/lyric-document';
 import type { LyricFormat } from './lyric-formats';
 export type OutputIssue = {
@@ -23,7 +23,7 @@ export function prepareOutputDocument(document: LyricDocument, target: LyricForm
  const lines: LyricLine[] = [];
  const issues: OutputIssue[] = [], ordinals=visibleLineOrdinals(document);
  if (target === 'ttml') for (const agent of document.agents) if (!AGENT_TYPES.some(type => type === agent.type)) issues.push({ kind: 'agent', lineId: '', agentId: agent.id, code: 'invalid-agent-type', missing: [], detail:message(agent.type?'validation.invalidAgent':'validation.missingAgentType',{type:agent.type??''}), message: `歌手 ${agent.id}：${agent.type ? `非法 type ${agent.type}` : '缺少 type'}` });
- const label=(line: LyricLine)=>`第 ${ordinals.get(line.backgroundOf ?? line.id)} 行${line.backgroundOf ? ' · 背景' : ''}`;
+ const label=(line: LyricLine)=>`第 ${ordinals.get(line.backgroundOf ?? line.id)} 行${isBackgroundLine(line) ? ' · 背景' : ''}`;
  const add=(base: Omit<OutputIssue,'missing'|'message'>, prefix: string, begin: TimeMs, end: TimeMs, requireEnd: boolean, extra?: string)=>{
    const missing: OutputIssue['missing'] = [...(begin === null ? ['begin' as const] : []), ...(requireEnd && end === null ? ['end' as const] : [])];
    const reason=missing.length ? `缺少${missing.length===2 ? '开始和结束' : missing[0]==='begin' ? '开始' : '结束'}时间` : extra;
@@ -32,7 +32,7 @@ export function prepareOutputDocument(document: LyricDocument, target: LyricForm
  const fullBody=!['ttml','lrc','elrc','txt'].includes(target);
  const lrc=target==='lrc' || target==='elrc';
  for(const line of document.lines) {
-   if ((lrc || target==='txt') && line.backgroundOf) continue;
+   if ((lrc || target==='txt') && isBackgroundLine(line)) continue;
    const base={kind:'line' as const,lineId:line.id},prefix=label(line);
    if(fullBody || lrc) add(base,prefix,line.beginMs,line.endMs,fullBody,line.beginMs!==null && line.endMs!==null && (fullBody ? line.endMs<=line.beginMs : line.endMs<line.beginMs) ? '结束时间必须晚于开始' : undefined);
    if (fullBody) {

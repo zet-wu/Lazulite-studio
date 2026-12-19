@@ -32,7 +32,7 @@ function Simplify({project,apply,close,error,clearError}:{project:ProjectDocumen
  </fieldset>
  </SettingsDialog>;
 }
-const actions:Record<AmllRule,string>={simplified:'amll.simplify',noMultipleBackgrounds:'amll.keepFirstBackground',noChorus:'amll.keepFirstSinger',noWordAgents:'amll.clearWordSingers',noIndependentBackground:'amll.clearBackgroundSingers'};
+const actions:Record<AmllRule,string>={simplified:'amll.simplify',noMultipleBackgrounds:'amll.keepFirstBackground',noChorus:'amll.keepFirstSinger',noWordAgents:'amll.clearWordSingers',noIndependentBackground:'amll.clearBackgroundSingers',noStandaloneBackground:'amll.convertStandaloneToMain'};
 export function AmllPanel({project,results,current,apply,locate,focusRule,onRuleLocated}:{project:ProjectDocument;results:AmllResults;current:boolean;apply:(command:ProjectCommand)=>void;locate:(issue:OutputIssue)=>void;focusRule?:AmllRule;onRuleLocated?:()=>void}) {
   useTranslation();
  const [error,setError]=useMessageText(''),[mapping,setMapping]=useState<ProjectDocument|null>(null);
@@ -61,7 +61,7 @@ export function AmllPanel({project,results,current,apply,locate,focusRule,onRule
   const ids=selected[rule]??[];const count=ruleCount(results,rule), lost=selected[rule]!==undefined&&!ids.length;
   const run=(all=false)=>{if(rule==='simplified')setMapping(project);else execute({type:'amll-batch',rule,ids:all?[]:ids});};
   return <div key={rule} id={`amll-${rule}`}><Branch open={expanded[rule]??false} onOpenChange={open=>setExpanded(prev=>({...prev,[rule]:open}))} title={t('amll.ruleStatus',{rule:t(amllLabels[rule]),status:t(count?'amll.unmet':'amll.met')})}>
-   {()=> <><p>{t(rule==='simplified'?'amll.singerCount':rule==='noMultipleBackgrounds'?'amll.mainGroupCount':rule==='noWordAgents'?'amll.wordCount':rule==='noIndependentBackground'?'amll.backgroundCount':'amll.objectCount',{count:issues.length,lines:new Set(issues.map(i=>i.lineId)).size})}</p>
+   {()=> <><p>{t(rule==='simplified'?'amll.singerCount':rule==='noMultipleBackgrounds'?'amll.mainGroupCount':rule==='noWordAgents'?'amll.wordCount':rule==='noIndependentBackground'||rule==='noStandaloneBackground'?'amll.backgroundCount':'amll.objectCount',{count:issues.length,lines:new Set(issues.map(i=>i.lineId)).size})}</p>
     {rule==='simplified'&&amllDependencies.map(key=>results[key].length>0&&<p key={key}>{t('amll.dependency',{rule:t(amllLabels[key]),count:results[key].length})} <a href={`#amll-${key}`}>{t('amll.rules')}</a></p>)}
     {(count>0||lost)&&<><p>{t('amll.scope',{scope:rule==='simplified'?t('amll.projectScope'):lost?t('amll.selectionGone'):ids.length?t('amll.selectedCount',{count:ids.length}):t('amll.allRuleObjects')})}</p>
       <button data-role="secondary" disabled={!current||lost||!count} onClick={()=>run()}>{rule==='simplified'?t(actions[rule]):t(selected[rule]!==undefined?'amll.applySelected':'amll.applyAll',{action:t(actions[rule]),count:selected[rule]!==undefined?ids.length:count})}</button>

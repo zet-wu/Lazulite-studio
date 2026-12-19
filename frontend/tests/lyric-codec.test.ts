@@ -192,3 +192,59 @@ it.each(['draft', 'exchange'] as const)('%s roundtrip preserves independent back
   expect(reopened.lines[0]).toMatchObject({ beginMs: 1000, endMs: 2000 });
   expect(reopened.lines[1]).toMatchObject({ backgroundOf: reopened.lines[0].id, beginMs: 2000, endMs: 5000, words: [{ beginMs: 2000, endMs: 4000 }] });
 });
+
+
+it('round-trips standalone background lines in Halcyon format with metadata, unwrapped translations, and multi-x-bg splitting', () => {
+  const doc = createLyricDocument();
+  doc.agents = [{ id: 'v1', name: null, type: 'person' }];
+  doc.lines = [
+    {
+      id: 'L1',
+      words: [{ id: 'w1', text: 'ah & oh', beginMs: 1000, endMs: 4000, rubyUnits: [], obscene: false }],
+      beginMs: 1000,
+      endMs: 4000,
+      agentRefs: ['v1'],
+      backgroundOf: null,
+      isBackground: true,
+      songPart: 'Chorus',
+    },
+    { ...createLine('main', 'L2'), beginMs: 5000, endMs: 7000, agentRefs: ['v1'], songPart: 'Chorus' },
+  ];
+  doc.translationTracks = [{ id: 't1', language: 'zh-Hans', purpose: 'subtitle', contents: [{ id: 'tc1', lineId: 'L1', kind: 'plain', text: '翻译' }] }];
+  doc.romanizationTracks = [{ id: 'r1', language: 'ja-Latn', contents: [{ id: 'rc1', lineId: 'L1', kind: 'plain', text: 'a o' }] }];
+
+  const published = serializeLyricTtml(doc);
+  expect(published).toContain('<p xml:id="L1" itunes:key="L1" begin="00:01.000" end="00:04.000" ttm:agent="v1"><span ttm:role="x-bg" xml:id="L1-bg" begin="00:01.000" end="00:04.000"><span begin="00:01.000" end="00:04.000">(ah &amp; oh)</span></span></p>');
+  expect(published).toContain('<text for="L1"><span ttm:role="x-bg" for="L1-bg">(翻译)</span></text>');
+  expect(published).toContain('<text for="L1"><span ttm:role="x-bg" for="L1-bg">(a o)</span></text>');
+
+  const parsed = parseLyricTtml(published);
+  expect(parsed.lines[0]).toMatchObject({ id: 'L1', isBackground: true, backgroundOf: null, songPart: 'Chorus', agentRefs: ['v1'], beginMs: 1000, endMs: 4000 });
+  expect(parsed.lines[0].words.map(w => w.text).join('')).toBe('ah & oh');
+  expect(parsed.translationTracks[0].contents[0]).toMatchObject({ lineId: 'L1', kind: 'plain', text: '翻译' });
+  expect(parsed.romanizationTracks[0].contents[0]).toMatchObject({ lineId: 'L1', kind: 'plain', text: 'a o' });
+
+  const draft = serializeLyricTtml(doc, { draft: true });
+  const draftParsed = parseLyricTtml(draft, { draft: true });
+  expect(draftParsed.lines[0]).toMatchObject({ id: 'L1', isBackground: true, backgroundOf: null, songPart: 'Chorus', agentRefs: ['v1'] });
+
+  const external = `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="word">
+    <head><metadata><ttm:agent xml:id="v1" type="person"/>
+      <itunes:iTunesMetadata>
+        <itunes:translations><itunes:translation type="subtitle" xml:lang="zh-Hans"><itunes:text for="L1">直接翻译</itunes:text></itunes:translation></itunes:translations>
+      </itunes:iTunesMetadata>
+    </metadata></head>
+    <body><div itunes:songPart="Intro">
+      <p xml:id="L1" begin="00:01.000" end="00:04.000" ttm:agent="v1"><span ttm:role="x-bg"><span begin="00:01.000" end="00:04.000">(hey)</span></span></p>
+      <p xml:id="L2" begin="00:05.000" end="00:09.000" ttm:agent="v1">
+        <span ttm:role="x-bg" xml:id="L2-a" begin="00:05.000" end="00:07.000"><span begin="00:05.000" end="00:07.000">(one)</span></span>
+        <span ttm:role="x-bg" xml:id="L2-b" begin="00:07.000" end="00:09.000"><span begin="00:07.000" end="00:09.000">(two)</span></span>
+      </p>
+    </div></body></tt>`;
+  const extParsed = parseLyricTtml(external);
+  expect(extParsed.lines).toHaveLength(3);
+  expect(extParsed.lines[0]).toMatchObject({ id: 'L1', isBackground: true, backgroundOf: null, songPart: 'Intro', agentRefs: ['v1'], beginMs: 1000, endMs: 4000 });
+  expect(extParsed.lines[1]).toMatchObject({ id: 'L2-a', isBackground: true, backgroundOf: null, songPart: 'Intro', agentRefs: ['v1'], beginMs: 5000, endMs: 7000 });
+  expect(extParsed.lines[2]).toMatchObject({ id: 'L2-b', isBackground: true, backgroundOf: null, songPart: 'Intro', agentRefs: ['v1'], beginMs: 7000, endMs: 9000 });
+  expect(extParsed.translationTracks[0].contents[0]).toMatchObject({ lineId: 'L1', kind: 'plain', text: '直接翻译' });
+});

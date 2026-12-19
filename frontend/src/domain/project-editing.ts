@@ -1,5 +1,5 @@
 import { message, MessageError } from './messages';
-import type { LyricDocument } from './lyric-document';
+import { isBackgroundLine, type LyricDocument } from './lyric-document';
 
 /** Project-only editing data. Never encoded in a lyric or a TTML node. */
 export type ProjectEditing = {
@@ -95,7 +95,10 @@ export function applyBackgroundDefaults(before: LyricDocument, after: LyricDocum
   const toggled = new Map<string, boolean>();
   for (const line of after.lines) {
     const previous = beforeById.get(line.id);
-    if (Boolean(previous?.backgroundOf) !== Boolean(line.backgroundOf)) toggled.set(line.id, Boolean(line.backgroundOf));
+    const wasBg = previous ? isBackgroundLine(previous) : false;
+    const isBg = isBackgroundLine(line);
+    if (previous && wasBg !== isBg) toggled.set(line.id, isBg);
+    else if (!previous && isBg) toggled.set(line.id, true);
   }
   if (!toggled.size) return;
   for (const [key, enabled] of [['skippedAlignmentLineIds', defaults.skipAlignment], ['ignoredSyncLineIds', defaults.skipSync]] as const) {

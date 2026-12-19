@@ -9,7 +9,7 @@ import {createProjectEditorState,executeProjectCommand} from '../domain/project-
 import { useContext, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import type { LyricDocument } from '../domain/lyric-document';
+import { isBackgroundLine, type LyricDocument } from '../domain/lyric-document';
 import type { LyricCommand } from '../domain/lyric-commands';
 import { prepareTimelineAssignment, applyTimelineAssignment, snapTimelineInterval, type TimelineTarget } from '../domain/timeline-editing';
 import { beatSnapAnchors } from '../domain/beat-grid';
@@ -55,7 +55,7 @@ export function TimelineStaging({onDragTarget,clearPreview,document,startMs,endM
   const label=(item:Item)=>{
     if(item.target.kind!=='line')return item.text;
     const line=lineById.get(item.target.lineId)!;
-    return `L${ordinalById.get(line.backgroundOf??line.id)}${line.backgroundOf?` ${t('outline.background')}`:''}`;
+    return `L${ordinalById.get(line.backgroundOf??line.id)}${isBackgroundLine(line)?` ${t('outline.background')}`:''}`;
   };
   const choose=(item:Item)=>{setSelection(targetSelection(item.target));if(!item.assignable){const interval=targetInterval(document,item.target)!;const times=[interval.beginMs,interval.endMs].filter((time):time is number=>time!==null);if(times.length)onLocate?.(Math.min(...times),Math.max(...times));}};
   const begin=(event:PointerEvent<HTMLElement>,item:Item)=>{

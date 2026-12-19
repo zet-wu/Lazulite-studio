@@ -1465,6 +1465,7 @@ export interface components {
                     noChorus: boolean;
                     noWordAgents: boolean;
                     noIndependentBackground: boolean;
+                    noStandaloneBackground: boolean;
                 };
                 lineOrder: string[];
                 /** Karaoke */

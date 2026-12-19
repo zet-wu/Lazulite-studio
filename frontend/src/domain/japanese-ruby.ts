@@ -1,7 +1,7 @@
 import {message,MessageError} from './messages';
 import { toHiragana } from 'wanakana';
 export type ReadingRange = { line_id: string; base_start: number; base_end: number; base: string; reading: string };
-import { lineText, rubyReading, type LyricDocument, type LyricWord } from './lyric-document';
+import { isBackgroundLine, lineText, rubyReading, type LyricDocument, type LyricWord } from './lyric-document';
 import { timeEnvelope, planWordMerge, type LyricCommand } from './lyric-commands';
 import { makeRubyUnits, splitReadingMora } from './ruby-editing';
 
@@ -118,7 +118,7 @@ export function proposeJapaneseRuby(source: LyricDocument, ids: string[], ranges
       blocks.splice(first, covered.length, {...covered[0], key:`merge:${covered.map(b=>b.key).join('|')}`, text:range.base, reading:range.reading,
         spans:covered.map(({wordId,start,end})=>({wordId,start,end}))});
     }
-    return { lineId: line.id, background: !!line.backgroundOf, blocks };
+    return { lineId: line.id, background: isBackgroundLine(line), blocks };
   });
 }
 

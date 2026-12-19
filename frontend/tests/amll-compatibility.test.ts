@@ -37,7 +37,7 @@ it('merges explicit and inherited same singers explicitly, then preserves split 
  doc=applyLyricCommand(doc,{type:'delete-agent',id:'new'});expect(doc.lines[0].words[1]).not.toHaveProperty('agentRefs');
 });
 it('keeps all preposed relative positions through conversion and save reopening',()=>{
- let state=createProjectEditorState({...createProjectDocument(rich()),amll:{simplified:false,noMultipleBackgrounds:false,noChorus:false,noWordAgents:false,noIndependentBackground:false}});
+ let state=createProjectEditorState({...createProjectDocument(rich()),amll:{simplified:false,noMultipleBackgrounds:false,noChorus:false,noWordAgents:false,noIndependentBackground:false,noStandaloneBackground:false}});
  for(const lineId of ['bg1','bg2'])state=executeProjectCommand(state,{type:'background-position',lineId,before:true});
  const order=state.present.lineOrder;
  state=executeProjectCommand(state,{type:'amll-batch',rule:'noMultipleBackgrounds'});
@@ -46,7 +46,7 @@ it('keeps all preposed relative positions through conversion and save reopening'
 });
 it('maps singers by reference order, preserves stable sides and locks dependencies',()=>{
  const doc=rich();doc.lines[0].agentRefs=['b','a'];
- let state=createProjectEditorState({...createProjectDocument(doc),amll:{simplified:false,noMultipleBackgrounds:false,noChorus:false,noWordAgents:false,noIndependentBackground:false}});
+ let state=createProjectEditorState({...createProjectDocument(doc),amll:{simplified:false,noMultipleBackgrounds:false,noChorus:false,noWordAgents:false,noIndependentBackground:false,noStandaloneBackground:false}});
  state=executeProjectCommand(state,{type:'amll-batch',rule:'simplified',duetAgents:['b']});
  expect(state.present.lyrics.lines[0].agentRefs).toEqual(['v2']);
  expect(state.present.lyrics.lines.slice(1).every(l=>!l.agentRefs.length&&l.words.every(w=>!w.agentRefs))).toBe(true);
@@ -58,7 +58,7 @@ it('maps singers by reference order, preserves stable sides and locks dependenci
 });
 it('scope and no-op batches are atomic, singers are inherited on detached backgrounds',()=>{
  const doc=rich();doc.lines[1].agentRefs=['a','b'];doc.lines[2].agentRefs=['b','a'];
- let state=createProjectEditorState({...createProjectDocument(doc),amll:{simplified:false,noMultipleBackgrounds:false,noChorus:false,noWordAgents:false,noIndependentBackground:false}});
+ let state=createProjectEditorState({...createProjectDocument(doc),amll:{simplified:false,noMultipleBackgrounds:false,noChorus:false,noWordAgents:false,noIndependentBackground:false,noStandaloneBackground:false}});
  state=executeProjectCommand(state,{type:'amll-batch',rule:'noChorus',ids:['bg1']});expect(state.present.lyrics.lines[1].agentRefs).toEqual(['a']);expect(state.present.lyrics.lines[2].agentRefs).toEqual(['b','a']);
  state=executeProjectCommand(state,{type:'amll-batch',rule:'noIndependentBackground',ids:['bg1']});expect(state.present.lyrics.lines[1].words[0]).not.toHaveProperty('agentRefs');
  expect(executeProjectCommand(state,{type:'amll-batch',rule:'noWordAgents'})).toBe(state);
@@ -99,7 +99,7 @@ it('moves the explicit preposed line set without expanding to intervening backgr
 import {copySelection,pasteRich} from '../src/features/editor/editing-actions';
 import {createProjectEditing} from '../src/domain/project-editing';
 import {applyLyricTransaction} from '../src/domain/lyric-commands';
-import {displayLines} from '../src/domain/amll-compatibility';
+import {checkAmll, displayLines} from '../src/domain/amll-compatibility';
 import {moveTimeline} from '../src/domain/timeline-editing';
 it('final constraints reject indirect word assignment and no-op background cleanup keeps history',()=>{
  const doc=createLyricDocument('first');const other=createLine('second','other');doc.agents=[{id:'a',name:null,type:'person'},{id:'b',name:null,type:'person'}];doc.lines[0].agentRefs=['a'];other.agentRefs=['b'];doc.lines.push(other);
@@ -107,7 +107,37 @@ it('final constraints reject indirect word assignment and no-op background clean
  expect(()=>executeProjectCommand(state,{type:'lyrics',command:{type:'move-word',lineId:doc.lines[0].id,wordId:doc.lines[0].words[0].id,toLineId:other.id,afterWordId:null}})).toThrow(/amll.conflict.noWordAgents/);
  expect(state.present.lyrics).toBe(doc);expect(state.past).toHaveLength(0);
  const one=rich();one.lines.splice(2);one.translationTracks[0].contents.splice(2);one.romanizationTracks[0].contents.splice(2);
- let positioned=createProjectEditorState({...createProjectDocument(one),amll:{simplified:false,noMultipleBackgrounds:false,noChorus:false,noWordAgents:false,noIndependentBackground:false}});
+ let positioned=createProjectEditorState({...createProjectDocument(one),amll:{simplified:false,noMultipleBackgrounds:false,noChorus:false,noWordAgents:false,noIndependentBackground:false,noStandaloneBackground:false}});
  positioned=executeProjectCommand(positioned,{type:'background-position',lineId:'bg1',before:true});
  expect(executeProjectCommand(positioned,{type:'amll-batch',rule:'noMultipleBackgrounds'})).toBe(positioned);
+});
+
+it('detaches attached backgrounds into standalone background lines at their current display position and enforces noStandaloneBackground', () => {
+  const doc = createLyricDocument();
+  doc.agents = [{ id: 'a', name: null, type: 'person' }];
+  doc.lines = [
+    { ...createLine('m1', 'm1'), agentRefs: ['a'], songPart: 'Verse' },
+    { ...createLine('m2', 'm2'), agentRefs: ['a'] },
+    { ...createLine('bg', 'bg'), backgroundOf: 'm2', isBackground: true },
+    { ...createLine('m3', 'm3'), agentRefs: ['a'] },
+  ];
+  let state = createProjectEditorState(createProjectDocument(doc));
+  const firstStandalone = executeProjectCommand(state, { type: 'lyrics', command: { type: 'set-background-of', lineId: 'm1', parentLineId: null, isBackground: true } });
+  expect(firstStandalone.present.lyrics.lines[0]).toMatchObject({ id: 'm1', isBackground: true, backgroundOf: null, songPart: 'Verse' });
+  expect(firstStandalone.present.editing.skippedAlignmentLineIds).toContain('m1');
+  expect(firstStandalone.present.editing.ignoredSyncLineIds).toContain('m1');
+
+  state = executeProjectCommand(state, { type: 'background-position', lineId: 'bg', before: true });
+  expect(displayLines(state.present.lyrics, state.present.lineOrder).map(l => l.id)).toEqual(['m1', 'bg', 'm2', 'm3']);
+  const detachedBefore = executeProjectCommand(state, { type: 'lyrics', command: { type: 'set-background-of', lineId: 'bg', parentLineId: null, isBackground: true } });
+  expect(detachedBefore.present.lyrics.lines.map(l => l.id)).toEqual(['m1', 'bg', 'm2', 'm3']);
+  expect(detachedBefore.present.lineOrder).toEqual([]);
+  expect(detachedBefore.present.lyrics.lines[1]).toMatchObject({ id: 'bg', isBackground: true, backgroundOf: null, agentRefs: ['a'] });
+  expect(checkAmll(detachedBefore.present.lyrics).noStandaloneBackground.map(issue => issue.id)).toEqual(['bg']);
+
+  const undone = undoProjectCommand(detachedBefore);
+  expect(undone.present.lyrics.lines.map(l => l.id)).toEqual(['m1', 'm2', 'bg', 'm3']);
+  expect(displayLines(undone.present.lyrics, undone.present.lineOrder).map(l => l.id)).toEqual(['m1', 'bg', 'm2', 'm3']);
+
+  expect(() => executeProjectCommand(detachedBefore, { type: 'amll-setting', rule: 'noStandaloneBackground', enabled: true })).toThrow(/noStandaloneBackground/);
 });

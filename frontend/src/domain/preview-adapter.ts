@@ -2,7 +2,7 @@ import { lineAgents } from './amll-compatibility';
 import { translationsForLine } from './lyric-document';
 import { translationText } from './lyric-document';
 import type { LyricLine as AmllLine } from '@applemusic-like-lyrics/core';
-import { lineText, type LyricDocument, type LyricLine, type RomanizationContent } from './lyric-document';
+import { isBackgroundLine, lineText, type LyricDocument, type LyricLine, type RomanizationContent } from './lyric-document';
 
 export type PreviewLine = { id: string; lyric: AmllLine };
 export const isPunctuation = (text: string) => /^[\p{P}]+$/u.test(text);
@@ -59,7 +59,7 @@ export function toAmllLines(document: LyricDocument, showTranslation: boolean, s
       words, startTime: milliseconds(begin), endTime: milliseconds(end!),
       translatedLyric: showTranslation ? translationsForLine(document, line.id).map(translationText).join(' / ') : '',
       romanLyric: roman.words.size ? '' : roman.text,
-      isBG: Boolean(line.backgroundOf), isDuet: Boolean(leadAgent && lineAgents(document,line).length && !lineAgents(document,line).includes(leadAgent)),
+      isBG: isBackgroundLine(line), isDuet: Boolean(leadAgent && lineAgents(document,line).length && !lineAgents(document,line).includes(leadAgent)),
     } }];
   });
 }

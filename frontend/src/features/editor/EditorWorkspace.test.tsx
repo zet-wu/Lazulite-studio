@@ -63,7 +63,7 @@ it('routes desktop history shortcuts only outside inputs, dialogs and IME compos
   expect(onSave).toHaveBeenCalledOnce();
 });
 
-it('rejects an occupied preceding main row without searching farther back or changing selection', () => {
+it('falls back to a standalone background line when the preceding main row is occupied', () => {
   const lyric = createLyricDocument();
   lyric.lines = ['未占用', '前主行', '背景', '源行'].map(text => createLine(text));
   lyric.lines[2].backgroundOf = lyric.lines[1].id;
@@ -74,10 +74,7 @@ it('rejects an occupied preceding main row without searching farther back or cha
   fireEvent.click(window.document.querySelector(`[data-line-id="${lyric.lines[3].id}"] > [data-outline-drag]`)!);
   expect(screen.getByLabelText('所属主行')).toBeDisabled();
   fireEvent.click(screen.getByLabelText('背景歌词'));
-  expect(apply).not.toHaveBeenCalled();
-  expect(screen.getByRole('alert')).toHaveTextContent('前一主行已有背景');
-  expect(screen.getByLabelText('背景歌词')).not.toBeChecked();
-  expect(screen.getByText('已选行：L3')).toBeVisible();
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ type: 'set-background-of', lineId: lyric.lines[3].id, parentLineId: null, isBackground: true });
 });
 
 it('dispatches exactly one attachment to the nearest main row, skipping background rows', () => {
@@ -90,7 +87,7 @@ it('dispatches exactly one attachment to the nearest main row, skipping backgrou
     onSave={() => {}} /></MemoryRouter>);
   fireEvent.click(window.document.querySelector(`[data-line-id="${lyric.lines[3].id}"] > [data-outline-drag]`)!);
   fireEvent.click(screen.getByLabelText('背景歌词'));
-  expect(apply).toHaveBeenCalledExactlyOnceWith({ type: 'set-background-of', lineId: lyric.lines[3].id, parentLineId: lyric.lines[2].id });
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ type: 'set-background-of', lineId: lyric.lines[3].id, parentLineId: lyric.lines[2].id, isBackground: true });
 });
 
 it('splits from the word menu with default graphemes and preserved spaces, confirming boundaries for a long word', () => {

@@ -8,6 +8,7 @@ import {useTimelineSnapAnchors, useTimelineSnapTolerance, useTimelineSwapWheel, 
 import { retainProjectMedia } from '../adapters/http/media-lifetime';
 import { isBrowserRuntime } from '../adapters/runtime';
 import { audioSampleRate, getAudioObjectUrl } from '../adapters/browser/media';
+import { isBackgroundLine } from '../domain/lyric-document';
 import { createActiveLineTracker } from '../domain/active-lines';
 import { projectTimeline } from '../domain/timeline-projection';
 import { selectionLocation } from './editor/selection-targets';
@@ -750,7 +751,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
 
       {timelineHost && <div className={styles.header}>{viewportTools}</div>}
 
-      {timelineHost && acoustics && onAcoustics && onAssign ? <VocalTracks sourceDurationMs={asset?.source_duration_ms ?? null} locked={editingLocked} projectId={projectId} acoustics={acoustics} startMs={startMs} endMs={endMs} durationMs={durationMs} selectedLineId={selectedLineId??null} lineLabel={selectedLineId?`L${(document?.lines.filter(l=>!l.backgroundOf).findIndex(l=>l.id===(document.lines.find(l=>l.id===selectedLineId)?.backgroundOf??selectedLineId))??-1)+1}${document?.lines.find(l=>l.id===selectedLineId)?.backgroundOf?` ${t('outline.background')}`:''}`:''} apply={onAcoustics} assign={onAssign} pause={()=>audio.current?.pause()} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap} anchors={combinedDocumentAnchors} showEnergy={visible.energy} showSegments={visible.segments} renderTracks={renderLyrics}/> : renderLyrics()}
+      {timelineHost && acoustics && onAcoustics && onAssign ? <VocalTracks sourceDurationMs={asset?.source_duration_ms ?? null} locked={editingLocked} projectId={projectId} acoustics={acoustics} startMs={startMs} endMs={endMs} durationMs={durationMs} selectedLineId={selectedLineId??null} lineLabel={selectedLineId?`L${(document?.lines.filter(l=>!l.backgroundOf).findIndex(l=>l.id===(document.lines.find(l=>l.id===selectedLineId)?.backgroundOf??selectedLineId))??-1)+1}${(()=>{const found=document?.lines.find(l=>l.id===selectedLineId);return found&&isBackgroundLine(found)?` ${t('outline.background')}`:'';})()}`:''} apply={onAcoustics} assign={onAssign} pause={()=>audio.current?.pause()} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap} anchors={combinedDocumentAnchors} showEnergy={visible.energy} showSegments={visible.segments} renderTracks={renderLyrics}/> : renderLyrics()}
       </div>
     </TimelineIndicatorContext.Provider>
   );

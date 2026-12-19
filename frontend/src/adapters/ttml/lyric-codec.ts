@@ -7,7 +7,7 @@ import { timeEnvelope } from '../../domain/lyric-commands';
 import type { ProjectEditing } from '../../domain/project-editing';
 import { isUntimedSeparator, isUntimedXmlWhitespace } from '../export-separators';
 import { validateTranslationTracks } from '../../domain/translation-editing';
-import { plainTranslation, type TranslationTrack, createWord, LYRIC_SCHEMA_VERSION, type LyricAgent, type LyricDocument, type LyricLine, type LyricWord, type RomanizationContent, type RomanizationTrack, type RomanizationUnit, type RubyUnit, type TimeMs } from '../../domain/lyric-document';
+import { isBackgroundLine, isMainLine, plainTranslation, type TranslationTrack, createWord, LYRIC_SCHEMA_VERSION, type LyricAgent, type LyricDocument, type LyricLine, type LyricWord, type RomanizationContent, type RomanizationTrack, type RomanizationUnit, type RubyUnit, type TimeMs } from '../../domain/lyric-document';
 
 const TTML = 'http://www.w3.org/ns/ttml';
 const TTS = 'http://www.w3.org/ns/ttml#styling';
@@ -246,6 +246,7 @@ export function parseLyricTtml(xml: string, { draft = false, warnings }: { draft
   const translationTracks: TranslationTrack[] = [];
   const romanizationTracks: RomanizationTrack[] = [];
   const backgroundContents: Array<{ parentId: string; backgroundId: string | null; content: RomanizationContent }> = [];
+  const standaloneBgByParentId = new Map<string, Array<{ line: LyricLine; rawBgId: string | null }>>();
   const inlineRomanizationTracks = new Map<string, RomanizationTrack>();
   const addMetadata = (key: string, value: string) => { (metadata[key] ??= []).push(value); };
   const readAppleMetadata = (node: Element) => {
@@ -367,7 +368,6 @@ export function parseLyricTtml(xml: string, { draft = false, warnings }: { draft
       const agentRefs = (attr(child, TTM, 'agent') ?? '').split(/\s+/).filter(Boolean);
       if(warnings&&!draft)for(const ref of agentRefs)if(!agents.some(agent=>agent.id===ref)){agents.push({id:ref,name:null,type:'person'});addImportWarning(warnings,'import.unknownAgent');}
       if (agentRefs.some((ref) => !agents.some((agent) => agent.id === ref))) throw new MessageError(message('ttml.unknownAgent',{id}));
-      lines.push({ id, words, beginMs, endMs, agentRefs, backgroundOf: null, songPart: part });
       const addInline = (values: typeof inlineRomanizations, lineId: string) => values.forEach((value, index) => {
         const key = `${value.language ?? ''}\u0000${index}`;
         let track = inlineRomanizationTracks.get(key);
@@ -377,11 +377,20 @@ export function parseLyricTtml(xml: string, { draft = false, warnings }: { draft
         }
         track.contents.push({ ...value.content, lineId });
       });
-      addInline(inlineRomanizations, id);
+      const standalone = words.length === 0 && backgrounds.length > 0;
+      if (!standalone) {
+        lines.push({ id, words, beginMs, endMs, agentRefs, backgroundOf: null, songPart: part });
+        addInline(inlineRomanizations, id);
+      }
+      const pTranslations = standalone ? translationTracks.flatMap(track => track.contents.filter(item => item.lineId === id)) : [];
+      const standaloneCreated: LyricLine[] = [];
       for (const [bgIndex, background] of backgrounds.entries()) {
         checkAttributes(background, ['begin', 'end', 'dur']);
         const [bgBegin, bgEnd] = boundaries(background, wordStart, ownEnd, absoluteTimes, draft);
-        const bgId = uniqueLineId(attr(background, STUDIO, 'id') ?? attr(background, XML, 'id') ?? `${id}-bg${bgIndex || ''}`);
+        const rawBgId = attr(background, STUDIO, 'id') ?? attr(background, XML, 'id');
+        const bgId = standalone && backgrounds.length === 1
+          ? id
+          : uniqueLineId(rawBgId ?? `${id}-bg${bgIndex || ''}`);
         const bgStart = bgBegin ?? wordStart;
         const bgUpper = bgBegin !== null && bgEnd !== null ? Math.max(bgBegin, bgEnd) : bgEnd;
         const bgRomanizations: typeof inlineRomanizations = [];
@@ -403,9 +412,10 @@ export function parseLyricTtml(xml: string, { draft = false, warnings }: { draft
           }
         }
         addInline(bgRomanizations, bgId);
-        const bgAgents = (attr(background, TTM, 'agent') ?? '').split(/\s+/).filter(Boolean);
-        if(warnings&&!draft)for(const ref of bgAgents)if(!agents.some(agent=>agent.id===ref)){agents.push({id:ref,name:null,type:'person'});addImportWarning(warnings,'import.unknownAgent');}
-        if (bgAgents.some(ref => !agents.some(agent => agent.id === ref))) throw new MessageError(message('ttml.unknownAgent',{id:bgId}));
+        const rawBgAgents = (attr(background, TTM, 'agent') ?? '').split(/\s+/).filter(Boolean);
+        if(warnings&&!draft)for(const ref of rawBgAgents)if(!agents.some(agent=>agent.id===ref)){agents.push({id:ref,name:null,type:'person'});addImportWarning(warnings,'import.unknownAgent');}
+        if (rawBgAgents.some(ref => !agents.some(agent => agent.id === ref))) throw new MessageError(message('ttml.unknownAgent',{id:bgId}));
+        const bgAgents = rawBgAgents.length || !standalone ? rawBgAgents : [...agentRefs];
         if (bgWords[0]?.text.startsWith('(') && bgWords.at(-1)!.text.endsWith(')')) {
           bgWords[0] = { ...bgWords[0], text: bgWords[0].text.replace(/^\(/, '') };
           const last = bgWords.length - 1;
@@ -413,16 +423,53 @@ export function parseLyricTtml(xml: string, { draft = false, warnings }: { draft
         }
         const explicitNulls = (attr(background, STUDIO, 'null') ?? '').split(/\s+/);
         const bgEnvelope = bgWords.length ? timeEnvelope(bgWords) : { beginMs: null, endMs: null };
-        lines.push({ id: bgId, words: bgWords, beginMs: explicitNulls.includes('begin') ? null : bgBegin ?? (bgWords.every((word) => word.beginMs !== null) && bgWords.length ? bgEnvelope.beginMs : null), endMs: explicitNulls.includes('end') ? null : bgEnd ?? (bgWords.every((word) => word.endMs !== null) && bgWords.length ? bgEnvelope.endMs : null), agentRefs: bgAgents, backgroundOf: id, songPart: null });
+        const fallbackBegin = standalone ? beginMs : null;
+        const fallbackEnd = standalone ? endMs : null;
+        const bgLine: LyricLine = {
+          id: bgId,
+          words: bgWords,
+          beginMs: explicitNulls.includes('begin') ? null : bgBegin ?? fallbackBegin ?? (bgWords.every((word) => word.beginMs !== null) && bgWords.length ? bgEnvelope.beginMs : null),
+          endMs: explicitNulls.includes('end') ? null : bgEnd ?? fallbackEnd ?? (bgWords.every((word) => word.endMs !== null) && bgWords.length ? bgEnvelope.endMs : null),
+          agentRefs: bgAgents,
+          backgroundOf: standalone ? null : id,
+          ...(standalone ? { isBackground: true } : {}),
+          songPart: standalone ? part : null,
+        };
+        lines.push(bgLine);
+        if (standalone) {
+          standaloneCreated.push(bgLine);
+          const group = standaloneBgByParentId.get(id) ?? [];
+          group.push({ line: bgLine, rawBgId });
+          standaloneBgByParentId.set(id, group);
+        }
+      }
+      if (standalone && standaloneCreated.length) {
+        const firstId = standaloneCreated[0].id;
+        if (firstId !== id) {
+          addInline(inlineRomanizations, firstId);
+          for (const content of pTranslations) content.lineId = firstId;
+        } else {
+          addInline(inlineRomanizations, id);
+        }
       }
     }
   };
   visit(body, rootStart, null, 1, null);
   if (new Set(lines.map((line) => line.id)).size !== lines.length) throw new MessageError(message('ttml.duplicateLine'));
   for (const { parentId, backgroundId, content } of backgroundContents) {
-    const candidates = lines.filter(line => line.backgroundOf === parentId);
-    if (!backgroundId && candidates.length > 1) throw new MessageError(message('ttml.backgroundFor'));
-    const background = candidates.find(line => !backgroundId || line.id === backgroundId);
+    const attached = lines.filter(line => line.backgroundOf === parentId);
+    let background: LyricLine | undefined;
+    if (attached.length) {
+      if (!backgroundId && attached.length > 1) throw new MessageError(message('ttml.backgroundFor'));
+      background = attached.find(line => !backgroundId || line.id === backgroundId);
+    } else {
+      const standaloneGroup = standaloneBgByParentId.get(parentId) ?? [];
+      if (standaloneGroup.length) {
+        if (!backgroundId && standaloneGroup.length > 1) throw new MessageError(message('ttml.backgroundFor'));
+        background = standaloneGroup.find(entry => !backgroundId || entry.line.id === backgroundId || entry.rawBgId === backgroundId)?.line
+          ?? (standaloneGroup.length === 1 ? standaloneGroup[0].line : undefined);
+      }
+    }
     if (!background && warnings&&!draft){for(const track of [...translationTracks,...romanizationTracks])track.contents=track.contents.filter(item=>item!==content);addImportWarning(warnings,'import.orphan');continue;}
     if (!background) throw new MessageError(message('ttml.backgroundParent',{id:parentId}));
     content.lineId = background.id;
@@ -512,21 +559,23 @@ export function serializeLyricTtml(document: LyricDocument, options: { draft?: b
         for (const content of track.contents) {
           const line = document.lines.find(line => line.id === content.lineId);
           if (!line) throw new MessageError(message('ttml.unknownLine',{id:content.lineId}));
+          const isBg = isBackgroundLine(line);
+          const isAttached = line.backgroundOf !== null;
           const parentId = line.backgroundOf ?? line.id;
-          const parent: Element = line.backgroundOf && previousMain?.lineId === parentId ? previousMain.node : xml.createElementNS(ITUNES, 'text');
+          const parent: Element = isAttached && previousMain?.lineId === parentId ? previousMain.node : xml.createElementNS(ITUNES, 'text');
           parent.setAttribute('for', parentId);
           if (!parent.parentNode) entry.appendChild(parent);
-          previousMain = line.backgroundOf || !draft && content.kind === 'plain' && !content.text ? null : { lineId: line.id, node: parent };
-          const textNode = line.backgroundOf ? xml.createElementNS(ITUNES, 'span') : parent;
-          if (line.backgroundOf) { textNode.setAttributeNS(TTM, 'ttm:role', 'x-bg'); textNode.setAttribute('for', line.id); }
+          previousMain = isBg || !draft && content.kind === 'plain' && !content.text ? null : { lineId: line.id, node: parent };
+          const textNode = isBg ? xml.createElementNS(ITUNES, 'span') : parent;
+          if (isBg) { textNode.setAttributeNS(TTM, 'ttm:role', 'x-bg'); textNode.setAttribute('for', isAttached ? line.id : `${line.id}-bg`); }
           if (draft) {
             textNode.setAttributeNS(STUDIO, 'studio:id', content.id);
             textNode.setAttributeNS(STUDIO, 'studio:kind', content.kind);
           }
-          if (content.kind === 'plain') textNode.appendChild(xml.createTextNode(line.backgroundOf ? `(${content.text})` : content.text));
+          if (content.kind === 'plain') textNode.appendChild(xml.createTextNode(isBg ? `(${content.text})` : content.text));
           else {
             if (!draft && !content.units.length) throw new MessageError(message('ttml.contentEmpty',{id:content.id}));
-            if (line.backgroundOf && content.units.length) textNode.appendChild(xml.createTextNode('('));
+            if (isBg && content.units.length) textNode.appendChild(xml.createTextNode('('));
             const hasTimedText = content.units.some(item => !isUntimedSeparator(item));
             for (const unit of content.units) {
               if (!draft && isUntimedSeparator(unit) && hasTimedText) {
@@ -539,9 +588,9 @@ export function serializeLyricTtml(document: LyricDocument, options: { draft?: b
               span.textContent = unit.text;
               textNode.appendChild(span);
             }
-            if (line.backgroundOf && content.units.length) textNode.appendChild(xml.createTextNode(')'));
+            if (isBg && content.units.length) textNode.appendChild(xml.createTextNode(')'));
           }
-          if (line.backgroundOf) parent.appendChild(textNode);
+          if (isBg) parent.appendChild(textNode);
         }
         group.appendChild(entry);
       }
@@ -558,15 +607,17 @@ export function serializeLyricTtml(document: LyricDocument, options: { draft?: b
         for (const item of track.contents) {
         const line = document.lines.find(line => line.id === item.lineId);
         if (!line) throw new MessageError(message('ttml.unknownLine',{id:item.lineId}));
+        const isBg = isBackgroundLine(line);
+        const isAttached = line.backgroundOf !== null;
         const parent = xml.createElementNS(ITUNES, 'text');
         parent.setAttribute('for', line.backgroundOf ?? line.id);
-        const content = line.backgroundOf ? xml.createElementNS(ITUNES, 'span') : parent;
-        if (line.backgroundOf) { content.setAttributeNS(TTM, 'ttm:role', 'x-bg'); content.setAttribute('for', line.id); }
+        const content = isBg ? xml.createElementNS(ITUNES, 'span') : parent;
+        if (isBg) { content.setAttributeNS(TTM, 'ttm:role', 'x-bg'); content.setAttribute('for', isAttached ? line.id : `${line.id}-bg`); }
         if (draft) { content.setAttributeNS(STUDIO, 'studio:id', item.id); content.setAttributeNS(STUDIO, 'studio:kind', item.kind); }
-        if (item.kind === 'plain') content.textContent = line.backgroundOf ? `(${item.text})` : item.text;
+        if (item.kind === 'plain') content.textContent = isBg ? `(${item.text})` : item.text;
         else {
           if (!draft && !item.units.length) throw new MessageError(message('ttml.contentEmpty',{id:item.id}));
-          if (line.backgroundOf) content.appendChild(xml.createTextNode('('));
+          if (isBg) content.appendChild(xml.createTextNode('('));
           const hasTimedText = item.units.some(unit => !isUntimedSeparator(unit));
           for (const unit of item.units) {
             if (!draft && isUntimedSeparator(unit) && hasTimedText) { content.appendChild(xml.createTextNode(unit.text)); continue; }
@@ -575,9 +626,9 @@ export function serializeLyricTtml(document: LyricDocument, options: { draft?: b
             if (draft) node.setAttributeNS(STUDIO, 'studio:id', unit.id);
             setTime(node, unit.beginMs, unit.endMs, draft); node.textContent = unit.text; content.appendChild(node);
           }
-          if (line.backgroundOf) content.appendChild(xml.createTextNode(')'));
+          if (isBg) content.appendChild(xml.createTextNode(')'));
         }
-        if (line.backgroundOf) parent.appendChild(content);
+        if (isBg) parent.appendChild(content);
         entry.appendChild(parent);
         }
       }
@@ -598,7 +649,7 @@ export function serializeLyricTtml(document: LyricDocument, options: { draft?: b
   for (const line of document.lines) if (line.backgroundOf) {
     backgrounds.set(line.backgroundOf, [...(backgrounds.get(line.backgroundOf) ?? []), line]);
   }
-  for (const parentId of backgrounds.keys()) if (!document.lines.some((line) => line.id === parentId && !line.backgroundOf)) throw new MessageError(message('ttml.backgroundNoParent',{id:parentId}));
+  for (const parentId of backgrounds.keys()) if (!document.lines.some((line) => line.id === parentId && isMainLine(line))) throw new MessageError(message('ttml.backgroundNoParent',{id:parentId}));
   for (const line of document.lines) {
     if (line.backgroundOf) continue;
     if (!div || currentPart !== line.songPart) {
@@ -651,18 +702,28 @@ export function serializeLyricTtml(document: LyricDocument, options: { draft?: b
       }
       parent.appendChild(span);
     };
-    for (const word of line.words) appendWord(p, word, word.text);
-
-    for (const bg of backgrounds.get(line.id) ?? []) {
+    if (isBackgroundLine(line)) {
       const span = xml.createElementNS(TTML, 'span');
       span.setAttributeNS(TTM, 'ttm:role', 'x-bg');
-      span.setAttributeNS(XML, 'xml:id', bg.id);
-      if (draft) span.setAttributeNS(STUDIO, 'studio:id', bg.id);
-      if (bg.agentRefs.length) span.setAttributeNS(TTM, 'ttm:agent', bg.agentRefs.join(' '));
-      setTime(span, bg.beginMs, bg.endMs, draft);
-      bg.words.forEach((word, index) => appendWord(span, word, `${index === 0 ? '(' : ''}${word.text}${index === bg.words.length - 1 ? ')' : ''}`));
-
+      const bgId = `${line.id}-bg`;
+      span.setAttributeNS(XML, 'xml:id', bgId);
+      setTime(span, line.beginMs, line.endMs, draft);
+      line.words.forEach((word, index) => appendWord(span, word, `${index === 0 ? '(' : ''}${word.text}${index === line.words.length - 1 ? ')' : ''}`));
       p.appendChild(span);
+    } else {
+      for (const word of line.words) appendWord(p, word, word.text);
+
+      for (const bg of backgrounds.get(line.id) ?? []) {
+        const span = xml.createElementNS(TTML, 'span');
+        span.setAttributeNS(TTM, 'ttm:role', 'x-bg');
+        span.setAttributeNS(XML, 'xml:id', bg.id);
+        if (draft) span.setAttributeNS(STUDIO, 'studio:id', bg.id);
+        if (bg.agentRefs.length) span.setAttributeNS(TTM, 'ttm:agent', bg.agentRefs.join(' '));
+        setTime(span, bg.beginMs, bg.endMs, draft);
+        bg.words.forEach((word, index) => appendWord(span, word, `${index === 0 ? '(' : ''}${word.text}${index === bg.words.length - 1 ? ')' : ''}`));
+
+        p.appendChild(span);
+      }
     }
     div.appendChild(p);
   }

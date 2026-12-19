@@ -2,7 +2,7 @@ import { useSyncStyle } from '../../adapters/sync-style';
 import { i18n } from '../../i18n';
 import { useTranslation } from 'react-i18next';
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import type { LyricLine, LyricWord } from '../../domain/lyric-document';
+import { isBackgroundLine, type LyricLine, type LyricWord } from '../../domain/lyric-document';
 import type { LyricCommand } from '../../domain/lyric-commands';
 import type { SyncCursor } from '../../domain/sync-editing';
 import { emptyBeatCount, type ProjectEditing } from '../../domain/project-editing';
@@ -85,11 +85,11 @@ export function SyncLine({ line, ordinal, gutterDigits, editing, selection, curs
         {stop && <Icon name="sync-dot" filled={unit.endMs !== null ? 'full' : 'none'} size={16}/>}</button>}
     </div>;
   };
-  return <section className={styles.syncLine} style={{ '--gutter-digits': gutterDigits } as CSSProperties} data-line-id={line.id} data-presentation={presentation} data-karaoke={Boolean(karaoke)||undefined} data-background={Boolean(line.backgroundOf) || undefined} data-ignored-sync={ignored || undefined}
+  return <section className={styles.syncLine} style={{ '--gutter-digits': gutterDigits } as CSSProperties} data-line-id={line.id} data-presentation={presentation} data-karaoke={Boolean(karaoke)||undefined} data-background={isBackgroundLine(line) || undefined} data-ignored-sync={ignored || undefined}
     data-selected={selected('lines', line.id) || undefined} data-drag-placeholder={placeholder('line', line.backgroundOf ?? line.id) ? '' : undefined} tabIndex={0} aria-label={t('sync.lineLabel',{text:line.words.map(word => word.text).join('') || t('sync.emptyLine')})}
     onKeyDown={event => chooseKey(event, () => selectLine(event.shiftKey, event.ctrlKey || event.metaKey))}
     onClick={event => { if (!(event.target as Element).closest('[data-word-id],button,input')) selectLine(event.shiftKey, event.ctrlKey || event.metaKey); }}>
-    <div className={styles.syncLineNumber}>{karaoke?.add}<span className={styles.syncOrdinal}>L{ordinal}</span>{line.backgroundOf && <span>{t('outline.background')}</span>}{ignored && <span tabIndex={0} data-tooltip={t('sync.skipLine')} aria-label={t('sync.skipLine')}><Icon name="skip"/></span>}</div>
+    <div className={styles.syncLineNumber}>{karaoke?.add}<span className={styles.syncOrdinal}>L{ordinal}</span>{isBackgroundLine(line) && <span>{t('outline.background')}</span>}{ignored && <span tabIndex={0} data-tooltip={t('sync.skipLine')} aria-label={t('sync.skipLine')}><Icon name="skip"/></span>}</div>
     <div className={styles.syncWords}>{karaoke && <div className={styles.karaokeBodySlot}><div className={styles.syncBody}>{karaoke.before}</div></div>}{renderWordDraft(null)}{line.words.map((word, wordIndex) => {
       const wrapped = renderWrappedWord?.(word);
       if (wrapped !== undefined) return <Fragment key={word.id}>{wrapped}</Fragment>;

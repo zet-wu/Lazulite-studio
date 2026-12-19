@@ -40,8 +40,14 @@ export type LyricLine = {
   endMs: TimeMs;
   agentRefs: string[];
   backgroundOf: string | null;
+  isBackground?: boolean;
   songPart: string | null;
 };
+
+export const isBackgroundLine = (line: Pick<LyricLine, 'backgroundOf' | 'isBackground'>) => Boolean(line.isBackground || line.backgroundOf !== null);
+export const isAttachedBackground = (line: Pick<LyricLine, 'backgroundOf'>) => line.backgroundOf !== null;
+export const isTopLevelLine = (line: Pick<LyricLine, 'backgroundOf'>) => line.backgroundOf === null;
+export const isMainLine = (line: Pick<LyricLine, 'backgroundOf' | 'isBackground'>) => !isBackgroundLine(line);
 
 export const AGENT_TYPES = ['person', 'character', 'group', 'organization', 'other'] as const;
 

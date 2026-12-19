@@ -1,7 +1,7 @@
 import {isUntimedSeparator} from './export-separators';
 import {displayLines} from '../domain/amll-compatibility';
 import { errorMessage, message } from '../domain/messages';
-import { createLine, createWord, type LyricDocument, type LyricLine } from '../domain/lyric-document';
+import { createLine, createWord, isBackgroundLine, type LyricDocument, type LyricLine } from '../domain/lyric-document';
 import type { ProjectDocument } from '../domain/project-document';
 import { createKaraoke, outputId } from '../domain/karaoke';
 import { exportFormats, exportLyricFile, type ExportFormat } from './lyric-formats';
@@ -26,16 +26,16 @@ export function projectLyricOutput(project:OutputProject, format:DownloadFormat)
  const append=(line:LyricLine,origin:Origin)=>{
   if(!line.words.some(word=>word.text.length))return;
   const words=line.words.map(word=>({...word,rubyUnits:[]}));
-  if(bracket&&line.backgroundOf){
+  if(bracket&&isBackgroundLine(line)){
    const first=words.findIndex(word=>word.text.trim()),last=words.length-1-[...words].reverse().findIndex(word=>word.text.trim());
    if(first>=0){words[first].text='（'+words[first].text;words[last].text+='）';}
   }
-  rows.push({...line,words,backgroundOf:bracket?null:line.backgroundOf});origins.set(line.id,origin);
+  rows.push({...line,words,backgroundOf:bracket?null:line.backgroundOf,isBackground:bracket?undefined:line.isBackground});origins.set(line.id,origin);
  };
  const shown=displayLines(lyrics,project.lineOrder??[]);
  const ordinals=new Map(shown.filter(line=>!line.backgroundOf).map((line,index)=>[line.id,index+1]));
  for(const line of shown){
-  const label=`L${ordinals.get(line.backgroundOf??line.id)}${line.backgroundOf?'-bg':''}`;
+  const label=`L${ordinals.get(line.backgroundOf??line.id)}${isBackgroundLine(line)?'-bg':''}`;
   const group=karaoke.lineGroups[line.id];
   if(karaoke.outputs.includes(outputId(group)))append(line,{lineId:line.id,kind:'body',name:label});
   for(const kind of ['translation','romanization'] as const){
@@ -46,7 +46,7 @@ export function projectLyricOutput(project:OutputProject, format:DownloadFormat)
      const words=content.kind==='plain'?[{...createWord(content.text,content.id),beginMs:line.beginMs,endMs:format==='elrc'?null:line.endMs}]:content.units.map(unit=>({...createWord(unit.text,unit.id),beginMs:unit.beginMs,endMs:unit.endMs}));
      const timedWords=words.filter(word=>!isUntimedSeparator(word));
      const endpoints=(key:'beginMs'|'endMs')=>content.kind==='plain'?line[key]:format==='lrc'?(key==='beginMs'?timedWords[0]?.beginMs??null:timedWords.at(-1)?.endMs??null):timedWords.some(word=>word[key]===null)?null:timedWords.length?(key==='beginMs'?Math.min:Math.max)(...timedWords.map(word=>word[key]!)):null;
-     append({...createLine('',content.id),words,beginMs:endpoints('beginMs'),endMs:endpoints('endMs'),backgroundOf:line.backgroundOf},{lineId:line.id,kind,trackId:track.id,contentId:content.id,plain:content.kind==='plain',name:`${label} ${kind==='translation'?'Translation':'Romanization'} ${index+1}.${number+1} ${track.language??'und'}${'purpose' in track?` ${track.purpose}`:''}`});
+     append({...createLine('',content.id),words,beginMs:endpoints('beginMs'),endMs:endpoints('endMs'),backgroundOf:line.backgroundOf,isBackground:line.isBackground},{lineId:line.id,kind,trackId:track.id,contentId:content.id,plain:content.kind==='plain',name:`${label} ${kind==='translation'?'Translation':'Romanization'} ${index+1}.${number+1} ${track.language??'und'}${'purpose' in track?` ${track.purpose}`:''}`});
     }
    });
   }

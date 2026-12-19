@@ -1949,6 +1949,12 @@
     "params": [],
     "parameterNotes": {}
   },
+  "editor.noMainLine": {
+    "context": "editor interface: editor.noMainLine",
+    "source": "无",
+    "params": [],
+    "parameterNotes": {}
+  },
   "common.choose": {
     "context": "common interface: common.choose",
     "source": "请选择",
@@ -3819,6 +3825,12 @@
     "params": [],
     "parameterNotes": {}
   },
+  "amll.noStandaloneBackground": {
+    "context": "amll interface: amll.noStandaloneBackground",
+    "source": "禁止无主行的独立背景行",
+    "params": [],
+    "parameterNotes": {}
+  },
   "amll.settings": {
     "context": "amll interface: amll.settings",
     "source": "AMLL 项目设置",
@@ -3888,6 +3900,12 @@
   "amll.clearBackgroundSingers": {
     "context": "amll interface: amll.clearBackgroundSingers",
     "source": "清除背景行及其词的歌手",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "amll.convertStandaloneToMain": {
+    "context": "amll interface: amll.convertStandaloneToMain",
+    "source": "转为普通主行",
     "params": [],
     "parameterNotes": {}
   },
@@ -4092,6 +4110,12 @@
   "amll.conflict.noIndependentBackground": {
     "context": "amll interface: amll.conflict.noIndependentBackground",
     "source": "当前内容有背景独立歌手，请到 AMLL 兼容校验处理",
+    "params": [],
+    "parameterNotes": {}
+  },
+  "amll.conflict.noStandaloneBackground": {
+    "context": "amll interface: amll.conflict.noStandaloneBackground",
+    "source": "当前内容有无主行的独立背景行，请到 AMLL 兼容校验处理",
     "params": [],
     "parameterNotes": {}
   },

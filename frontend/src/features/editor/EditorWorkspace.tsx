@@ -58,7 +58,7 @@ import { RomanizationGenerationDialog } from './RomanizationGenerationDialog';
 import { lineStructureIssues } from '../../domain/line-structure';
 import { useObjectDrag, type DragSource } from './object-drag';
 import type { LyricCommand } from '../../domain/lyric-commands';
-import { createLine, createWord, lineText, type LyricDocument, type LyricLine, type LyricWord, translationsForLine } from '../../domain/lyric-document';
+import { createLine, createWord, isAttachedBackground, isBackgroundLine, isMainLine, lineText, type LyricDocument, type LyricLine, type LyricWord, translationsForLine } from '../../domain/lyric-document';
 import { utf16ToCodePoint } from '../../domain/text-boundaries';
 import { copySelection, cutSelection, deleteSelection, invertIds, moveWordsAcrossLine, pastePlain, pasteRich, selectIds, selectionLineId, type EditorClipboard, type EditorSelection } from './editing-actions';
 import { LyricList, type ListMemory } from './LyricList';
@@ -444,7 +444,7 @@ function EditorWorkspaceContent(props: Props) {
   const propertyLines = selectedLine?.backgroundOf && !(selection?.kind === 'lines' && selection.ids.includes(selectedLine.id)) ? [selectedLine]
     : selection?.kind === 'lines' && selection.ids.length ? document.lines.filter(line => selection.ids.includes(line.id)) : selectedLine ? [selectedLine] : [];
   const propertyGroups = new Set(propertyLines.map(line=>props.project?.karaoke.lineGroups[line.id]??''));
-  const selectedMainLines = propertyLines.filter(line => !line.backgroundOf);
+  const selectedMainLines = propertyLines.filter(isMainLine);
   const selectedWordLineIndexes = selection?.kind === 'words'
     ? document.lines.flatMap((line, index) => line.words.some((word) => selection.ids.includes(word.id)) ? [index] : []) : [];
   const selectLine = useLiveCallback((line: LyricLine, shift: boolean = false, toggle: boolean = false) => {
@@ -870,7 +870,7 @@ function EditorWorkspaceContent(props: Props) {
         {id:'roman-to-ruby',label:t('editor.rubyFromRomanization'),run:()=>setRubyGeneration({lineIds:effective.ids})},
         {id:'generate-roman',label:t('editor.romanize'),run:()=>setRomanizationGeneration(effective.ids)},
         single('insert-word',t('editor.addWord'),()=>startWordDraft(line.id,line.words.at(-1)?.id??null)),
-        {...single('split-line',t('editor.splitLine'),()=>setSplitLineId(line.id)),disabled:multiple||!!line.backgroundOf||line.words.length<2,reason:multiple?t('editor.singleSplit'):lineStructureIssues(document,line).map(formatMessage).join(t('notice.separator'))},
+        {...single('split-line',t('editor.splitLine'),()=>setSplitLineId(line.id)),disabled:multiple||isBackgroundLine(line)||line.words.length<2,reason:multiple?t('editor.singleSplit'):lineStructureIssues(document,line).map(formatMessage).join(t('notice.separator'))},
         selectionAction(effective,'merge',t('editor.merge')));
       if(mode==='karaoke'&&props.project) {
         const count=props.project.karaoke.cues.filter(cue=>effective.ids.includes(cue.anchor.lineId)).length;
@@ -1186,7 +1186,7 @@ function EditorWorkspaceContent(props: Props) {
           selected={selection?.kind === 'lines' && selection.ids.includes(line.id)}
           playhead={props.playheadLineId === line.id}
           onSelect={(shift, toggle) => selectLine(line, shift, toggle)} onMove={(direction) => moveLine(line, direction)}>
-          <div className={styles.lineHeader}><span>L{ordinalById.get(line.backgroundOf ?? line.id)} · {line.backgroundOf ? t('outline.background') : t('editor.mainVocal')}</span></div>
+          <div className={styles.lineHeader}><span>L{ordinalById.get(line.backgroundOf ?? line.id)} · {isBackgroundLine(line) ? t('outline.background') : t('editor.mainVocal')}</span></div>
           <div className={styles.words}>{renderWordDraft(line, null)}{line.words.map(word => <Fragment key={word.id}>{renderWrappedWord(line, word) !== undefined ? renderWrappedWord(line, word) : wordView(line, word)}{renderWordDraft(line, word.id)}</Fragment>)}
             <button data-role="inline" className="icon-button" data-tooltip={t('editor.addWord')} aria-label={t('editor.addWord')} onClick={event => { event.stopPropagation(); startWordDraft(line.id, line.words.at(-1)?.id ?? null); }}><Icon name="add"/></button>
           </div>
@@ -1196,7 +1196,7 @@ function EditorWorkspaceContent(props: Props) {
               const contents = track.contents.filter((content) => content.lineId === line.id);
               return <div key={track.id}>
                 <div className={styles.romanizationTrackHeader}>
-                  <span>L{ordinalById.get(line.backgroundOf ?? line.id)}{line.backgroundOf ? t('editor.backgroundSuffix') : ''} {t('editor.romanizationTrackSuffix')}{trackIndex + 1} · {track.language ?? t('editor.unspecifiedLanguage')}</span>
+                  <span>L{ordinalById.get(line.backgroundOf ?? line.id)}{isBackgroundLine(line) ? t('editor.backgroundSuffix') : ''} {t('editor.romanizationTrackSuffix')}{trackIndex + 1} · {track.language ?? t('editor.unspecifiedLanguage')}</span>
                   <IconButton icon="add" label={t('editor.addRomanization')} data-role="secondary" onClick={() => dispatch({ type: 'insert-romanization-content', trackId: track.id, content: { id: crypto.randomUUID(), lineId: line.id, kind: 'plain', text: '' } })}/>
                 </div>
                 {contents.map((content) => <RomanizationRow key={content.id} track={track} content={content}
@@ -1211,7 +1211,7 @@ function EditorWorkspaceContent(props: Props) {
         </LyricLineView>} />
       </main>
       {columns.inspectorVisible && separator('inspector')}{columns.inspectorVisible && <aside ref={inspectorRef} className={styles.inspector}><h2>{t('editor.inspector')}</h2><div className={styles.panelBody}>{mode==='karaoke'&&cue&&props.project&&<CueProperties key={cue.id} project={props.project} cue={cue} apply={applyKaraokeCommand}/>} {selectedLine && !(mode==='karaoke'&&cue) && <>
-        <p>{selection?.kind === 'lines' ? t('editor.selectedLine') : t('editor.parentLine')}：{selection?.kind === 'lines' && selection.ids.length > 1 ? t('editor.lineCount',{count:selection.ids.length}) : `L${ordinalById.get(selectedLine.backgroundOf ?? selectedLine.id)}${selectedLine.backgroundOf ? t('editor.backgroundSuffix') : ''}`}</p>
+        <p>{selection?.kind === 'lines' ? t('editor.selectedLine') : t('editor.parentLine')}：{selection?.kind === 'lines' && selection.ids.length > 1 ? t('editor.lineCount',{count:selection.ids.length}) : `L${ordinalById.get(selectedLine.backgroundOf ?? selectedLine.id)}${isBackgroundLine(selectedLine) ? t('editor.backgroundSuffix') : ''}`}</p>
         {selection?.kind === 'lines' && selection.ids.length > 1 && <p className={styles.fieldContext}>{t('editor.currentLine',{number:ordinalById.get(selectedLine.backgroundOf ?? selectedLine.id)})}</p>}
         {activePropertyTarget && activePropertyTarget.kind !== 'line' && activePropertyInterval && <>
           <p>{t('selection.summary',{kind:selection?.kind==='words'?t('selection.word'):selection?.kind==='ruby'?t('selection.ruby'):t('selection.romanizationUnit'),count:selection?.ids.length})}</p>
@@ -1229,7 +1229,7 @@ function EditorWorkspaceContent(props: Props) {
         {selection?.kind === 'words' && <WordProperties words={document.lines.flatMap(line=>line.words.filter(word=>selection.ids.includes(word.id)).map(word=>({lineId:line.id,word})))} agents={document.agents} noWordAgents={props.project?.amll.noWordAgents} apply={dispatch}/>}
         {selection?.kind === 'lines' && <>
         {mode==='karaoke'&&props.project&&<label>{t('editor.group')}<Select data-output-group aria-label={t('editor.group')} style={{color:propertyLines.every(l=>!props.project!.karaoke.lineGroups[l.id])?'var(--muted)':undefined}} value={propertyGroups.size>1?'__mixed':props.project.karaoke.lineGroups[propertyLines[0]?.id]??''} onChange={e=>insertKaraoke({kind:'assign',lineIds:propertyLines.map(l=>l.id),groupId:e.target.value})}>{propertyGroups.size>1&&<option value="__mixed" disabled>{t('common.multipleValues')}</option>}<option value="">{t('editor.noGroup')}</option>{props.project.karaoke.groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</Select></label>}
-        {selection.ids.length === 1 && <TimePair begin={selectedLine.beginMs} end={selectedLine.endMs} label={t(selectedLine.backgroundOf?'editor.backgroundLineLabel':'editor.lineLabel',{number:ordinalById.get(selectedLine.backgroundOf??selectedLine.id)})} onCommit={(beginMs, endMs) => dispatch({ type: 'set-line-time', lineId: selectedLine.id, beginMs, endMs })} />}
+        {selection.ids.length === 1 && <TimePair begin={selectedLine.beginMs} end={selectedLine.endMs} label={t(isBackgroundLine(selectedLine)?'editor.backgroundLineLabel':'editor.lineLabel',{number:ordinalById.get(selectedLine.backgroundOf??selectedLine.id)})} onCommit={(beginMs, endMs) => dispatch({ type: 'set-line-time', lineId: selectedLine.id, beginMs, endMs })} />}
         {selection?.kind === 'lines' && selection.ids.length > 1 && <small>{t('editor.multiLineTimeHelp')}</small>}
         {propertyLines.length > 0 && <>
           <BooleanField label={t('editor.skipAlignment')} switchControl={!(selection?.kind === 'lines' && selection.ids.length > 1)} checked={propertyLines.every(line => editing.skippedAlignmentLineIds.includes(line.id))} mixed={propertyLines.some(line => editing.skippedAlignmentLineIds.includes(line.id)) && !propertyLines.every(line => editing.skippedAlignmentLineIds.includes(line.id))} onChange={checked => dispatch({type:'batch', commands:propertyLines.map(line=>({type:'set-skip-alignment',lineId:line.id,skip:checked}))})}/>
@@ -1237,20 +1237,23 @@ function EditorWorkspaceContent(props: Props) {
         </>}
         <SongPartField document={document} lines={propertyLines} apply={dispatch}/>
         {props.project?.amll.simplified ? selectedMainLines.map(line=><BooleanField key={line.id} label={t('editor.duet')} switchControl checked={line.agentRefs.includes('v2')} onChange={duet=>props.applyProject?.({type:'duet',lineId:line.id,duet})}/>) : <SingerSelection agents={document.agents} lines={propertyLines} apply={dispatch} />}
-        {selectedLine.backgroundOf&&props.project&&<BooleanField label={t('editor.backgroundBefore')} switchControl checked={displayOrder.indexOf(selectedLine)<displayOrder.findIndex(line=>line.id===selectedLine.backgroundOf)} onChange={before=>props.applyProject?.({type:'background-position',lineId:selectedLine.id,before})}/>}
+        {isAttachedBackground(selectedLine)&&props.project&&<BooleanField label={t('editor.backgroundBefore')} switchControl checked={displayOrder.indexOf(selectedLine)<displayOrder.findIndex(line=>line.id===selectedLine.backgroundOf)} onChange={before=>props.applyProject?.({type:'background-position',lineId:selectedLine.id,before})}/>}
         {selection?.kind !== 'lines' || selection.ids.length <= 1 ? <>
-          <BooleanField label={t('editor.backgroundLyrics')} switchControl checked={Boolean(selectedLine.backgroundOf)} onChange={(checked) => {
-            if (!checked) { dispatch({ type: 'set-background-of', lineId: selectedLine.id, parentLineId: null }); return; }
+          <BooleanField label={t('editor.backgroundLyrics')} switchControl checked={isBackgroundLine(selectedLine)} onChange={(checked) => {
+            if (!checked) { dispatch({ type: 'set-background-of', lineId: selectedLine.id, parentLineId: null, isBackground: false }); return; }
             const index = document.lines.findIndex(line => line.id === selectedLine.id);
-            const preceding = document.lines.slice(0, index).filter(line => !line.backgroundOf).at(-1);
-            if (!preceding) { setMessage(describeMessage('editor.noPreviousMain')); return; }
-            if (props.project?.amll.noMultipleBackgrounds && document.lines.some(line => line.backgroundOf === preceding.id)) { setMessage(describeMessage('editor.previousHasBackground')); return; }
-            dispatch({ type: 'set-background-of', lineId: selectedLine.id, parentLineId: preceding.id });
+            const preceding = document.lines.slice(0, index).filter(isMainLine).at(-1);
+            if (!preceding || (props.project?.amll.noMultipleBackgrounds && document.lines.some(line => line.backgroundOf === preceding.id))) {
+              dispatch({ type: 'set-background-of', lineId: selectedLine.id, parentLineId: null, isBackground: true });
+              return;
+            }
+            dispatch({ type: 'set-background-of', lineId: selectedLine.id, parentLineId: preceding.id, isBackground: true });
           }} />
-          <label>{t('editor.mainLine')}<Select disabled={!selectedLine.backgroundOf} value={selectedLine.backgroundOf ?? ''} onChange={(event) => {
-            if (selectedLine.backgroundOf) dispatch({ type: 'set-background-of', lineId: selectedLine.id, parentLineId: event.target.value });
+          <label>{t('editor.mainLine')}<Select disabled={!isBackgroundLine(selectedLine)} value={selectedLine.backgroundOf ?? ''} onChange={(event) => {
+            const parentId = event.target.value;
+            dispatch({ type: 'set-background-of', lineId: selectedLine.id, parentLineId: parentId || null, isBackground: true });
           }}>
-            <option value="">{t('common.choose')}</option>{mainLines.filter((line) => line.id !== selectedLine.id && !occupiedParents.has(line.id)).map((line) => <option key={line.id} value={line.id}>L{ordinalById.get(line.id)}</option>)}
+            <option value="">{t('editor.noMainLine')}</option>{mainLines.filter((line) => isMainLine(line) && line.id !== selectedLine.id && !occupiedParents.has(line.id)).map((line) => <option key={line.id} value={line.id}>L{ordinalById.get(line.id)}</option>)}
           </Select></label>
         </> : null}
         </>}
@@ -1286,7 +1289,7 @@ function EditorWorkspaceContent(props: Props) {
           if(dispatch({type:'replace-document',document:{...document,[key]:document[key].map(item=>item.id===track.id?{...item,contents}:item)}}))setContentTransfer(null);
         }}>{t('editor.applyOneUndo')}</button></>}><p>{t('editor.contentCount',{count:contentTransfer.ids.length})}</p>
         <label>{t('editor.targetLine')}<Select value={contentTransfer.targetLineId} onChange={(event) => setContentTransfer({ ...contentTransfer, targetLineId: event.target.value })}>
-          {document.lines.filter((line) => line.id !== content.lineId).map((line) => <option key={line.id} value={line.id}>{line.backgroundOf ? t('outline.background')+' · ' : ''}{lineText(line) || t('outline.emptyLine')}</option>)}
+          {document.lines.filter((line) => line.id !== content.lineId).map((line) => <option key={line.id} value={line.id}>{isBackgroundLine(line) ? t('outline.background')+' · ' : ''}{lineText(line) || t('outline.emptyLine')}</option>)}
         </Select></label>
         <p>{t('editor.moveAttachmentHelp')}</p>
 

@@ -9,7 +9,7 @@ import { Select } from '../../shared/Select';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
 import type { LyricCommand } from '../../domain/lyric-commands';
-import { type LyricDocument } from '../../domain/lyric-document';
+import { isBackgroundLine, type LyricDocument } from '../../domain/lyric-document';
 import { defaultRubySkips, nextRubyIssue, rubyGenerationIssues, proposeRuby, rubyGenerationCommand, rubySourceRows, type RubyOutput, type RubyProposalRow, type RubyIssue } from '../../domain/ruby-generation';
 import { SettingsDialog } from './SettingsDialog';
 import styles from './semantic-editor.module.css';
@@ -138,7 +138,7 @@ export function RubyGenerationDialog({ document, lineIds, initialTrackId, initia
     } catch (cause) { setMessage(errorMessage(cause)); }
   };
   const ordinals = new Map(sourceDocument.lines.filter(line => !line.backgroundOf).map((line, index) => [line.id, index + 1]));
-  const lineLabel = (id: string) => { const line = sourceDocument.lines.find(line => line.id === id)!; return `L${ordinals.get(line.backgroundOf ?? id)}${line.backgroundOf ? t('editor.backgroundSuffix') : ''}`; };
+  const lineLabel = (id: string) => { const line = sourceDocument.lines.find(line => line.id === id)!; return `L${ordinals.get(line.backgroundOf ?? id)}${isBackgroundLine(line) ? t('editor.backgroundSuffix') : ''}`; };
   const generatedLines = new Set(sourceRows.map(row => row.lineId)).size;
   return <SettingsDialog title={t('editor.rubyFromRomanization')} subtitle={lineIds.length === 1 && generatedLines === 1 ? lineLabel(lineIds[0]) : t('reading.generatedLines',{generated:generatedLines,total:lineIds.length})} feedback={[
     stale && { id: 'stale', text: t('ruby.documentChanged'), dismissible: false, actions: <button data-role="secondary" onClick={refresh}>{t('ruby.regenerate')}</button> },

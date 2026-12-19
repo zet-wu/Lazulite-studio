@@ -1,6 +1,6 @@
 import { message } from '../domain/messages';
 import type { ProjectEditing } from '../domain/project-editing';
-import type { LyricDocument, RomanizationContent } from '../domain/lyric-document';
+import { isBackgroundLine, type LyricDocument, type RomanizationContent } from '../domain/lyric-document';
 import type { OutputIssue } from './output-validation';
 import { isUntimedSeparator, projectExportSeparators, type ExportUnit } from './export-separators';
 
@@ -44,7 +44,7 @@ export function prepareAss(document: LyricDocument, editing?: ProjectEditing): {
       return projection.units;
     };
     const units = timed(line.words, lineBase, unit=>({kind:'word',lineId:line.id,wordId:unit.id}),true);
-    events.push({begin:cs(line.beginMs!),end:cs(line.endMs!),role:line.backgroundOf ? 'Background' : 'Main',name:`L${ordinals.get(line.backgroundOf ?? line.id)}${line.backgroundOf ? '-bg' : ''}`,units,text:units.map(u=>u.text).join('')});
+    events.push({begin:cs(line.beginMs!),end:cs(line.endMs!),role:isBackgroundLine(line) ? 'Background' : 'Main',name:`L${ordinals.get(line.backgroundOf ?? line.id)}${isBackgroundLine(line) ? '-bg' : ''}`,units,text:units.map(u=>u.text).join('')});
     const append = (content: RomanizationContent, role: 'Translation'|'Romanization', trackId: string, name: string) => {
       const kind = role === 'Translation' ? 'translation' : 'romanization';
       const base = {kind:`${kind}-content` as const,lineId:line.id,trackId,contentId:content.id};
@@ -59,8 +59,8 @@ export function prepareAss(document: LyricDocument, editing?: ProjectEditing): {
         events.push({begin,end,role,name,units,text:units.map(u=>u.text).join('')});
       }
     };
-    document.translationTracks.forEach((track,index)=>track.contents.filter(c=>c.lineId===line.id).forEach((content,number)=>append(content,'Translation',track.id,`L${ordinals.get(line.backgroundOf ?? line.id)}${line.backgroundOf?'-bg':''} Translation ${index+1}.${number+1} ${track.language??'und'} ${track.purpose}`)));
-    document.romanizationTracks.forEach((track,index)=>track.contents.filter(c=>c.lineId===line.id).forEach((content,number)=>append(content,'Romanization',track.id,`L${ordinals.get(line.backgroundOf ?? line.id)}${line.backgroundOf?'-bg':''} Romanization ${index+1}.${number+1} ${track.language??'und'}`)));
+    document.translationTracks.forEach((track,index)=>track.contents.filter(c=>c.lineId===line.id).forEach((content,number)=>append(content,'Translation',track.id,`L${ordinals.get(line.backgroundOf ?? line.id)}${isBackgroundLine(line)?'-bg':''} Translation ${index+1}.${number+1} ${track.language??'und'} ${track.purpose}`)));
+    document.romanizationTracks.forEach((track,index)=>track.contents.filter(c=>c.lineId===line.id).forEach((content,number)=>append(content,'Romanization',track.id,`L${ordinals.get(line.backgroundOf ?? line.id)}${isBackgroundLine(line)?'-bg':''} Romanization ${index+1}.${number+1} ${track.language??'und'}`)));
   }
   return { events, issues };
 }

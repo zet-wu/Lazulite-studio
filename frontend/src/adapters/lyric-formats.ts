@@ -3,7 +3,7 @@ import { importSugFile } from './sug-import';
 import { message, MessageError } from '../domain/messages';
 import type { ProjectEditing } from '../domain/project-editing';
 import { prepareAss, renderAss } from './ass';
-import { plainTranslation, createLine, createLyricDocument, createWord, type LyricDocument, type RomanizationTrack, type TranslationTrack } from '../domain/lyric-document';
+import { isBackgroundLine, plainTranslation, createLine, createLyricDocument, createWord, type LyricDocument, type RomanizationTrack, type TranslationTrack } from '../domain/lyric-document';
 import { parseWordFormat, parseLrcSource, parseLysSource } from './source-codec';
 import { prepareOutputDocument, DocumentOutputError } from './output-validation';
 import { renderLrc } from './lrc';
@@ -86,7 +86,7 @@ export function exportLyricFile(document: LyricDocument, format: LyricFormat, ed
   const prepared = prepareOutputDocument(document,format,editing);
   if (prepared.issues.length) throw new DocumentOutputError(prepared.issues);
   if (format === 'ttml') return serializeLyricTtml(document,{editing});
-  if (format === 'txt') return document.lines.filter((line) => !line.backgroundOf).map((line) => line.words.map((word) => word.text).join('')).join('\n') + '\n';
+  if (format === 'txt') return document.lines.filter((line) => !isBackgroundLine(line)).map((line) => line.words.map((word) => word.text).join('')).join('\n') + '\n';
   const leadAgent = document.agents.find(agent => document.lines.some(line => line.agentRefs.includes(agent.id)))?.id;
   const lines: FormatLine[] = prepared.lines.map((line) => {
     // Preparation has established complete, increasing line and word times.
@@ -96,7 +96,7 @@ export function exportLyricFile(document: LyricDocument, format: LyricFormat, ed
       return { word: word.text, startTime: begin, endTime: end };
     });
     return { words, startTime: line.beginMs!, endTime: line.endMs!,
-      translatedLyric: '', romanLyric: '', isBG: Boolean(line.backgroundOf), isDuet: Boolean(leadAgent && line.agentRefs.length && !line.agentRefs.includes(leadAgent)) };
+      translatedLyric: '', romanLyric: '', isBG: isBackgroundLine(line), isDuet: Boolean(leadAgent && line.agentRefs.length && !line.agentRefs.includes(leadAgent)) };
   });
   // The library drops timed whitespace-only QRC/YRC words, including a background closing bracket.
   if (format === 'qrc' || format === 'yrc') return lines.map(line => `[${line.startTime},${line.endTime-line.startTime}]` + line.words.map((word,index) => {

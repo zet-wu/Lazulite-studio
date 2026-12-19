@@ -21,7 +21,7 @@ import { lyricSnapAnchors, stableSnapAnchor, documentTargets, targetId, targetSe
 import { TimelineIndicators, TimelineIndicatorContext } from './TimelineIndicators';
 import { useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, type ReactNode, type PointerEvent, type RefObject } from 'react';
 import type { LyricCommand } from '../domain/lyric-commands';
-import type { LyricDocument, RomanizationContent } from '../domain/lyric-document';
+import { isBackgroundLine, type LyricDocument, type RomanizationContent } from '../domain/lyric-document';
 import { timelineReadingGaps, closeTimelineGap, type ReadingTarget, clearTimelineTimes, moveTimeline, resizeTimelineBoundary, timelineBoundaryTargets, snapTimelineInterval, snapTimelineTime, timelineDelta, type TimelineTarget } from '../domain/timeline-editing';
 import { beatSnapAnchors } from '../domain/beat-grid';
 import type { BeatGrid } from '../domain/project-document';
@@ -437,7 +437,7 @@ export function TimelineTracks({ renderTracks, playbackFrame, follow = false, lo
     const right = rightMs;
     const narrow = (rightMs - leftMs) / spanMs * plotWidth < 16;
     return <div key={key} ref={element => { if (element) playingBars.current.set(key, { element, beginMs: real?.beginMs ?? null, endMs: real?.endMs ?? null }); else playingBars.current.delete(key); }} data-timeline-key={key} data-reversed={reversed || undefined} data-line-id={target.lineId} data-word-id={target.kind==='word'||target.kind==='ruby'?target.wordId:undefined} data-ruby-id={target.kind==='ruby'?target.rubyId:undefined} data-romanization-content-id={target.kind==='romanization'&&!target.attachment?target.contentId:undefined} data-romanization-unit-id={target.kind==='romanization'&&!target.attachment?target.unitId:undefined} data-translation-id={target.kind==='romanization'&&target.attachment?target.contentId:undefined} data-translation-unit-id={target.kind==='romanization'&&target.attachment?target.unitId:undefined}
-      className={`${styles.trackBar} ${target.kind === 'line' && documentById.get(target.lineId)?.backgroundOf ? styles.backgroundBar : ''} ${active ? styles.trackSelected : ''} ${narrow ? styles.narrowHit : ''} ${playing ? styles.trackPlaying : ''}`} role="button" aria-current={playing ? "time" : undefined} aria-disabled={locked} tabIndex={0} aria-label={label} title={description} aria-description={description} data-temporary-begin={leftGhost || undefined} data-temporary-end={rightGhost || undefined}
+      className={`${styles.trackBar} ${target.kind === 'line' && (()=>{const found=documentById.get(target.lineId);return found&&isBackgroundLine(found);})() ? styles.backgroundBar : ''} ${active ? styles.trackSelected : ''} ${narrow ? styles.narrowHit : ''} ${playing ? styles.trackPlaying : ''}`} role="button" aria-current={playing ? "time" : undefined} aria-disabled={locked} tabIndex={0} aria-label={label} title={description} aria-description={description} data-temporary-begin={leftGhost || undefined} data-temporary-end={rightGhost || undefined}
       style={{ transform: narrow && leftMs === rightMs && leftMs === propsEndMs ? 'translateX(-100%)' : undefined, left: pct(clippedBegin), width: `${Math.max(0, right - clippedBegin) / spanMs * 100}%`, top: `calc(${layout.lanes.get(key) ?? 0} * var(--timeline-lane-height) + var(--timeline-bar-inset))`, height: 'var(--timeline-bar-height)' }}
       onPointerDown={(event) => begin(event, target, 'move', leftMs)} onPointerMove={move} onPointerUp={finish} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onFocus={event => { if (!preserveSelectionOnFocus(selection, event.currentTarget) && !dragRef.current) choose(target); }}
@@ -467,13 +467,13 @@ export function TimelineTracks({ renderTracks, playbackFrame, follow = false, lo
 karaoke: (visible.karaoke && <KaraokeTrack durationMs={durationMs} startMs={startMs} endMs={endMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapToleranceMs={snapToleranceMs} anchors={karaokeAnchors} onError={onError}/>),
 line: (visible.line && row('lines', overview.filter(item => !editing || lineLayout.lanes.has(item.id)).map(item => {
       const number = ordinalById.get(item.backgroundOf ?? item.id);
-      const background = item.backgroundOf ? ` ${t('outline.background')}` : '';
+      const background = isBackgroundLine(item) ? ` ${t('outline.background')}` : '';
       return bar({ kind: 'line', lineId: item.id }, t('timeline.lineLabel', { number, background }), item.beginMs!, item.endMs!, false, undefined, `L${number}${background}`);
     }), [], lineLayout.laneCount,t('edit.lineUnit'),'line')),
 expanded: (visible.expanded !== false && (<div ref={scrollRef} className={styles.expandedTracks} style={!expandedLines.length ? { display: 'none' } : undefined}><div style={expandedLines.length > 20 ? { height: virtual.getTotalSize(), position: 'relative' } : undefined}>
     {(expandedLines.length > 20 ? virtual.getVirtualItems() : expandedLines.map((line, index) => ({ index, key: line.id, start: 0 }))).map(virtualRow => {
       const item = displayedById.get(expandedLines[virtualRow.index].id)!;
-      const label = `L${ordinalById.get(item.backgroundOf ?? item.id)}${item.backgroundOf ? ` ${t('outline.background')}` : ''}`;
+      const label = `L${ordinalById.get(item.backgroundOf ?? item.id)}${isBackgroundLine(item) ? ` ${t('outline.background')}` : ''}`;
       const renderTargets = (name: string, targets: TimelineTarget[]) => {
         const intervals = targets.filter(target => { const value = targetInterval(projection, target); return value && timed(value.beginMs,value.endMs) && (buffered(value.beginMs, value.endMs) || heldTargetIds.includes(targetId(target))); });
         const assigning=stagingTarget&&targets.some(target=>targetId(target)===targetId(stagingTarget));

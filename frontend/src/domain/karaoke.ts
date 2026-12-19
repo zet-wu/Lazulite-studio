@@ -1,6 +1,6 @@
 import { message, MessageError, type Message } from './messages';
 import { singerKey, initializeSingerMarkers, validateSingerMarkers, markerProblem, type SingerMarker } from './singer-markers';
-import type { LyricDocument, LyricLine, LyricWord } from './lyric-document';
+import { isBackgroundLine, type LyricDocument, type LyricLine, type LyricWord } from './lyric-document';
 
 export type CueAnchor = { kind: 'before'; lineId: string } | { kind: 'word'; lineId: string; leftId: string; rightId: string } | { kind: 'ruby'; lineId: string; wordId: string; leftId: string; rightId: string };
 export type KaraokeCue = { id: string; text: string; anchor: CueAnchor; beginMs: number; endMs: number };
@@ -16,7 +16,7 @@ export type Karaoke = {
 };
 export const outputId = (groupId: string, kind = 'body', trackId = '') => JSON.stringify([groupId, kind, trackId]);
 export function createKaraoke(lyrics: LyricDocument): Karaoke {
-  return { singerMarkers: initializeSingerMarkers(lyrics, []), groups: [{ id: 'main', name: '主歌词' }, { id: 'background', name: '背景歌词' }], lineGroups: Object.fromEntries(lyrics.lines.map(line => [line.id, line.backgroundOf ? 'background' : 'main'])), defaults: { text: '●', beforeMs: 3000, wordMs: 500, rubyMs: 500 }, cues: [], offsets: {}, outputs: [outputId('main'), outputId('background')] };
+  return { singerMarkers: initializeSingerMarkers(lyrics, []), groups: [{ id: 'main', name: '主歌词' }, { id: 'background', name: '背景歌词' }], lineGroups: Object.fromEntries(lyrics.lines.map(line => [line.id, isBackgroundLine(line) ? 'background' : 'main'])), defaults: { text: '●', beforeMs: 3000, wordMs: 500, rubyMs: 500 }, cues: [], offsets: {}, outputs: [outputId('main'), outputId('background')] };
 }
 export const anchorKey = (anchor: CueAnchor) => JSON.stringify(anchor.kind === 'before' ? [anchor.kind,anchor.lineId] : [anchor.kind,anchor.leftId,anchor.rightId]);
 const timed = (item: { beginMs: number | null; endMs: number | null }) => item.beginMs !== null && item.endMs !== null && item.beginMs >= 0 && item.endMs > item.beginMs;
@@ -133,10 +133,10 @@ export function reconcileKaraoke(lyrics: LyricDocument, karaoke: Karaoke, previo
   const prevById = previous ? new Map(previous.lines.map(item => [item.id, item])) : null;
   const hasMainAndBg = groupIds.has('main') && groupIds.has('background');
   const lineGroups = Object.fromEntries(lyrics.lines.map(line => {
-    const target = line.backgroundOf ? 'background' : 'main';
+    const target = isBackgroundLine(line) ? 'background' : 'main';
     let group = karaoke.lineGroups[line.id] ?? (groupIds.has(target) ? target : '');
     const old = prevById?.get(line.id);
-    if (old && !!old.backgroundOf !== !!line.backgroundOf && hasMainAndBg && group === (old.backgroundOf ? 'background' : 'main')) group = target;
+    if (old && isBackgroundLine(old) !== isBackgroundLine(line) && hasMainAndBg && group === (isBackgroundLine(old) ? 'background' : 'main')) group = target;
     return [line.id, group];
   }));
   const lineIds = new Set<string>();

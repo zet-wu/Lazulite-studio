@@ -1,5 +1,5 @@
 import { message, messageList, type Message } from '../domain/messages';
-import type { LyricDocument } from '../domain/lyric-document';
+import { isBackgroundLine, type LyricDocument } from '../domain/lyric-document';
 import type { LyricFormat } from './lyric-formats';
 
 export type FormatComparison = { element: string; result: string; status: 'preserved' | 'omitted' | 'partial'; detail: Message };
@@ -54,7 +54,7 @@ export function describeSelectedOutput(project:import('./lyric-output').OutputPr
  const rows=multi?elements.map(element=>({element,result:'format.preserved',status:'preserved' as FormatComparison['status'],detail:message('format.preservedDetail')})):describeLyricFormat(projection.document,format);
  return rows.map((row,index)=>{
   const kind=index===2?'translation':index===3?'romanization':null;
-  const selected=kind?[...projection.origins.values()].some(origin=>origin.kind===kind):index===4?projection.document.lines.some(line=>project.lyrics.lines.find(source=>source.id===projection.origins.get(line.id)?.lineId)?.backgroundOf):true;
+  const selected=kind?[...projection.origins.values()].some(origin=>origin.kind===kind):index===4?projection.document.lines.some(line=>{const source=project.lyrics.lines.find(source=>source.id===projection.origins.get(line.id)?.lineId);return source?isBackgroundLine(source):false;}):true;
   if((kind||index===4)&&!selected)return {...row,result:'format.omitted',status:'omitted',detail:message('format.notSelected')};
   if(multi&&index!==5){
    if(index===1&&!project.lyrics.lines.some(line=>projection.origins.get(line.id)?.kind==='body'&&line.words.some(word=>word.rubyUnits.length)))return {...row,result:'format.omitted',status:'omitted',detail:message('format.notSelected')};

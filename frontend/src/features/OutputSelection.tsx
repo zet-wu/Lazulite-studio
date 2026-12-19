@@ -1,6 +1,7 @@
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {ProjectCommand,ProjectDocument} from '../domain/project-document';
+import { isBackgroundLine } from '../domain/lyric-document';
 import {outputId} from '../domain/karaoke';
 import type {DownloadFormat,OutputProject} from '../adapters/lyric-output';
 import {karaokeOutputs} from '../adapters/karaoke-output';
@@ -30,7 +31,7 @@ export const OutputSelection=forwardRef<OutputSelectionHandle,{project:ProjectDo
  const selectedOutputs=project.karaoke.outputs;
  const mergeSingleFile=singleFile&&selectedOutputs.length>1;
  const bracketBackground=['txt','lrc','elrc','eslrc','qrc','yrc'].includes(format)&&project.lyrics.lines.some(line=>{
-  if(!line.backgroundOf)return false;
+  if(!isBackgroundLine(line))return false;
   const group=project.karaoke.lineGroups[line.id];
   if(selectedOutputs.includes(outputId(group)))return true;
   return project.lyrics.translationTracks.some(tr=>selectedOutputs.includes(outputId(group,'translation',tr.id))&&tr.contents.some(c=>c.lineId===line.id))

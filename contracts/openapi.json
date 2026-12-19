@@ -4141,7 +4141,8 @@
                   "noMultipleBackgrounds",
                   "noChorus",
                   "noWordAgents",
-                  "noIndependentBackground"
+                  "noIndependentBackground",
+                  "noStandaloneBackground"
                 ],
                 "additionalProperties": false,
                 "properties": {
@@ -4158,6 +4159,9 @@
                     "type": "boolean"
                   },
                   "noIndependentBackground": {
+                    "type": "boolean"
+                  },
+                  "noStandaloneBackground": {
                     "type": "boolean"
                   }
                 }

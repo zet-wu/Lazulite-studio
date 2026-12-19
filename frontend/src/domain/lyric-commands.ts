@@ -6,7 +6,7 @@ import { preserveWordAgents, wordAgents, sameAgents, validateAgents, lineAgents 
 import { createProjectEditing, emptyBeatCount, setEmptyBeat, reconcileEditing, type ProjectEditing } from './project-editing';
 import { lineStructureIssues } from './line-structure';
 import { validateTranslationTracks } from './translation-editing';
-import { createWord, createLine, type LyricAgent, type LyricDocument, type LyricLine, type LyricWord, type RomanizationContent, type RomanizationTrack, type RubyUnit, type TranslationTrack, type TranslationContent, type TimeMs } from './lyric-document';
+import { isBackgroundLine, createWord, createLine, type LyricAgent, type LyricDocument, type LyricLine, type LyricWord, type RomanizationContent, type RomanizationTrack, type RubyUnit, type TranslationTrack, type TranslationContent, type TimeMs } from './lyric-document';
 import { splitAtGrapheme } from './text-boundaries';
 import { distributeRubyTime, isKanaReading, splitReadingMora } from './ruby-editing';
 import { stampSync, type SyncAction, type SyncCursor, type SyncMode } from './sync-editing';
@@ -14,7 +14,7 @@ import { stampSync, type SyncAction, type SyncCursor, type SyncMode } from './sy
 type AtomicLyricCommand =
   | { type: 'shift-lines'; lineIds: string[]; deltaMs: number }
   | { type: 'insert-line'; afterLineId: string | null; line?: LyricLine; sourceGroupId?: string }
-  | { type: 'set-background-of'; lineId: string; parentLineId: string | null }
+  | { type: 'set-background-of'; lineId: string; parentLineId: string | null; isBackground?: boolean; beforeParent?: boolean }
   | { type: 'delete-line'; lineId: string }
   | { type: 'move-line'; lineId: string; afterLineId: string | null }
   | ({ type: 'split-line' } & LineSplitPlan)
@@ -269,19 +269,36 @@ function applyStructure(document: LyricDocument, command: AtomicLyricCommand, ed
     case 'set-background-of': {
       const sourceIndex = lineIndex(document, command.lineId);
       const source = document.lines[sourceIndex];
-      if (source.backgroundOf === command.parentLineId) return document;
+      const nextIsBackground = command.parentLineId !== null ? true : command.isBackground === true;
+      const wasBackground = isBackgroundLine(source);
+      if (source.backgroundOf === command.parentLineId && wasBackground === nextIsBackground) return document;
       if (command.parentLineId === null) {
-        const lines = document.lines.slice();
-        lines[sourceIndex] = { ...source, agentRefs: [...lineAgents(document,source)], backgroundOf: null };
+        const inherited = source.backgroundOf ? [...lineAgents(document, source)] : source.agentRefs;
+        const { isBackground: _, ...rest } = source;
+        const updated: LyricLine = nextIsBackground
+          ? { ...rest, agentRefs: inherited, backgroundOf: null, isBackground: true }
+          : { ...rest, agentRefs: inherited, backgroundOf: null };
+        if (source.backgroundOf === null) {
+          const lines = document.lines.slice();
+          lines[sourceIndex] = updated;
+          return { ...document, lines };
+        }
+        const prevParentId = source.backgroundOf;
+        const lines = document.lines.filter((line) => line.id !== source.id);
+        const insertAt = command.beforeParent
+          ? lines.findIndex((line) => line.id === prevParentId)
+          : afterLineGroup(lines, prevParentId) + 1;
+        lines.splice(insertAt < 0 ? sourceIndex : insertAt, 0, updated);
         return { ...document, lines };
       }
       const parent = document.lines[lineIndex(document, command.parentLineId)];
-      if (source.id === parent.id || parent.backgroundOf) throw new MessageError(message('command.backgroundParent'));
+      if (source.id === parent.id || isBackgroundLine(parent)) throw new MessageError(message('command.backgroundParent'));
       if (document.lines.some((line) => line.backgroundOf === source.id)) throw new MessageError(message('command.backgroundExists'));
 
       const lines = document.lines.filter((line) => line.id !== source.id);
       const parentIndex = afterLineGroup(lines, parent.id);
-      lines.splice(parentIndex + 1, 0, { ...source, backgroundOf: parent.id, songPart: null });
+      const { isBackground: _, ...rest } = source;
+      lines.splice(parentIndex + 1, 0, { ...rest, backgroundOf: parent.id, songPart: null });
       return { ...document, lines };
     }
     case 'delete-line': {

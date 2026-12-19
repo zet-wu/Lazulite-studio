@@ -1,3 +1,4 @@
+import { isBackgroundLine } from '../domain/lyric-document';
 import { i18n } from '../i18n';
 import type { ProjectDocument } from '../domain/project-document';
 /** Translate known project references only at the user-facing error boundary. */
@@ -8,7 +9,7 @@ export function projectErrorText(project: ProjectDocument, message: string): str
   identity.lastIndex = 0;
   const labels = new Map<string,string>();
   for (const [i,line] of project.lyrics.lines.entries()) {
-    const label = t('project.errorLine',{number:i+1,background:line.backgroundOf?t('project.errorBackground'):''});
+    const label = t('project.errorLine',{number:i+1,background:isBackgroundLine(line)?t('project.errorBackground'):''});
     labels.set(line.id,label);
     line.words.forEach((word,j)=>{
       labels.set(word.id,t('project.errorWord',{line:label,number:j+1,text:word.text}));
