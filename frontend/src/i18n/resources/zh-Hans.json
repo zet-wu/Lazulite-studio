@@ -586,7 +586,7 @@
   "amll.noChorus": "禁用多歌手合唱",
   "amll.noWordAgents": "禁用词级歌手",
   "amll.noIndependentBackground": "禁用背景独立歌手",
-  "amll.noStandaloneBackground": "禁止无主行的独立背景行",
+  "amll.noStandaloneBackground": "禁用独立背景行",
   "amll.settings": "AMLL 项目设置",
   "amll.locked": "由简化歌手模型锁定",
   "amll.conflict": "当前内容不满足此限制",

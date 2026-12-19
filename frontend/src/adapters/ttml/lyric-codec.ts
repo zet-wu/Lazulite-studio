@@ -511,6 +511,20 @@ export function serializeLyricTtml(document: LyricDocument, options: { draft?: b
   if (document.schemaVersion !== LYRIC_SCHEMA_VERSION) throw new MessageError(message('ttml.schema'));
   validateTranslationTracks(document.translationTracks, new Set(document.lines.map(line => line.id)));
   const draft = options.draft === true;
+  const usedXmlIds = new Set<string>([
+    ...document.agents.map(agent => agent.id),
+    ...document.lines.map(line => line.id),
+  ]);
+  const standaloneBgIds = new Map<string, string>();
+  for (const line of document.lines) {
+    if (line.backgroundOf === null && isBackgroundLine(line)) {
+      let candidate = `${line.id}-bg`;
+      let suffix = 2;
+      while (usedXmlIds.has(candidate)) candidate = `${line.id}-bg-${suffix++}`;
+      usedXmlIds.add(candidate);
+      standaloneBgIds.set(line.id, candidate);
+    }
+  }
   const xml = new DOMParser().parseFromString(`<tt xmlns="${TTML}" xmlns:tts="${TTS}" xmlns:ttm="${TTM}" xmlns:amll="${AMLL}"${draft ? ` xmlns:studio="${STUDIO}"` : ''}><body/></tt>`, 'application/xml');
   const root = xml.documentElement;
   root.setAttributeNS(XML, 'xml:space', 'preserve');
@@ -567,7 +581,7 @@ export function serializeLyricTtml(document: LyricDocument, options: { draft?: b
           if (!parent.parentNode) entry.appendChild(parent);
           previousMain = isBg || !draft && content.kind === 'plain' && !content.text ? null : { lineId: line.id, node: parent };
           const textNode = isBg ? xml.createElementNS(ITUNES, 'span') : parent;
-          if (isBg) { textNode.setAttributeNS(TTM, 'ttm:role', 'x-bg'); textNode.setAttribute('for', isAttached ? line.id : `${line.id}-bg`); }
+          if (isBg) { textNode.setAttributeNS(TTM, 'ttm:role', 'x-bg'); textNode.setAttribute('for', isAttached ? line.id : standaloneBgIds.get(line.id)!); }
           if (draft) {
             textNode.setAttributeNS(STUDIO, 'studio:id', content.id);
             textNode.setAttributeNS(STUDIO, 'studio:kind', content.kind);
@@ -612,7 +626,7 @@ export function serializeLyricTtml(document: LyricDocument, options: { draft?: b
         const parent = xml.createElementNS(ITUNES, 'text');
         parent.setAttribute('for', line.backgroundOf ?? line.id);
         const content = isBg ? xml.createElementNS(ITUNES, 'span') : parent;
-        if (isBg) { content.setAttributeNS(TTM, 'ttm:role', 'x-bg'); content.setAttribute('for', isAttached ? line.id : `${line.id}-bg`); }
+        if (isBg) { content.setAttributeNS(TTM, 'ttm:role', 'x-bg'); content.setAttribute('for', isAttached ? line.id : standaloneBgIds.get(line.id)!); }
         if (draft) { content.setAttributeNS(STUDIO, 'studio:id', item.id); content.setAttributeNS(STUDIO, 'studio:kind', item.kind); }
         if (item.kind === 'plain') content.textContent = isBg ? `(${item.text})` : item.text;
         else {
@@ -705,7 +719,7 @@ export function serializeLyricTtml(document: LyricDocument, options: { draft?: b
     if (isBackgroundLine(line)) {
       const span = xml.createElementNS(TTML, 'span');
       span.setAttributeNS(TTM, 'ttm:role', 'x-bg');
-      const bgId = `${line.id}-bg`;
+      const bgId = standaloneBgIds.get(line.id)!;
       span.setAttributeNS(XML, 'xml:id', bgId);
       setTime(span, line.beginMs, line.endMs, draft);
       line.words.forEach((word, index) => appendWord(span, word, `${index === 0 ? '(' : ''}${word.text}${index === line.words.length - 1 ? ')' : ''}`));

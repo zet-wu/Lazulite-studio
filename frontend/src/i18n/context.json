@@ -3827,7 +3827,7 @@
   },
   "amll.noStandaloneBackground": {
     "context": "amll interface: amll.noStandaloneBackground",
-    "source": "禁止无主行的独立背景行",
+    "source": "禁用独立背景行",
     "params": [],
     "parameterNotes": {}
   },

@@ -247,4 +247,15 @@ it('round-trips standalone background lines in Halcyon format with metadata, unw
   expect(extParsed.lines[1]).toMatchObject({ id: 'L2-a', isBackground: true, backgroundOf: null, songPart: 'Intro', agentRefs: ['v1'], beginMs: 5000, endMs: 7000 });
   expect(extParsed.lines[2]).toMatchObject({ id: 'L2-b', isBackground: true, backgroundOf: null, songPart: 'Intro', agentRefs: ['v1'], beginMs: 7000, endMs: 9000 });
   expect(extParsed.translationTracks[0].contents[0]).toMatchObject({ lineId: 'L1', kind: 'plain', text: '直接翻译' });
+
+  const colliding = createLyricDocument();
+  colliding.lines = [
+    { id: 'L1', words: [{ id: 'w1', text: 'first', beginMs: 1000, endMs: 2000, rubyUnits: [], obscene: false }], beginMs: 1000, endMs: 2000, agentRefs: [], backgroundOf: null, isBackground: true, songPart: null },
+    { id: 'L1-bg', words: [{ id: 'w2', text: 'second', beginMs: 3000, endMs: 4000, rubyUnits: [], obscene: false }], beginMs: 3000, endMs: 4000, agentRefs: [], backgroundOf: null, isBackground: true, songPart: null },
+  ];
+  colliding.translationTracks = [{ id: 't1', language: 'zh-Hans', purpose: 'subtitle', contents: [{ id: 'tc1', lineId: 'L1', kind: 'plain', text: '译1' }] }];
+  const collidingXml = serializeLyricTtml(colliding);
+  expect(collidingXml).toContain('<span ttm:role="x-bg" xml:id="L1-bg-2"');
+  expect(collidingXml).toContain('<text for="L1"><span ttm:role="x-bg" for="L1-bg-2">(译1)</span></text>');
+  expect(parseLyricTtml(collidingXml).translationTracks[0].contents[0]).toMatchObject({ lineId: 'L1', text: '译1' });
 });

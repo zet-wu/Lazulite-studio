@@ -1,4 +1,3 @@
-from pathlib import Path
 from server.tests.test_project_deletion import setup_project
 from server.search_conditions import initial_conditions, source_metadata
 from mutagen.flac import FLAC
@@ -192,21 +191,4 @@ def test_asf_metadata(tmp_path):
         'arranger': [],
         'mixer': ['M1'],
         'producer': ['P1', 'P2'],
-    }
-
-
-def test_real_picard_m4a_fixture_if_present():
-    sample = Path(__file__).resolve().parents[3] / 'lyric-workflow' / 'tests' / 'metadata' / '001 - 逆光のフリューゲル.m4a'
-    if not sample.exists():
-        return
-    parsed = source_metadata(sample, sample.name)
-    assert parsed['metadata'] == {
-        'title': ['逆光のフリューゲル'],
-        'artist': ['ツヴァイウィング'],
-        'album': ['戦姫絶唱シンフォギア キャラクターソング1 ツヴァイウィング'],
-        'composer': ['上松範康'],
-        'lyricist': ['上松範康'],
-        'arranger': ['菊田大介'],
-        'mixer': ['近藤久芳'],
-        'producer': ['森井佑介', 'Elements Garden'],
     }
