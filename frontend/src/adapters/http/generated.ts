@@ -3483,6 +3483,16 @@ export interface operations {
                             artist: string;
                             album: string;
                         };
+                        metadata: {
+                            title: string[];
+                            artist: string[];
+                            album: string[];
+                            composer: string[];
+                            lyricist: string[];
+                            arranger: string[];
+                            mixer: string[];
+                            producer: string[];
+                        };
                     };
                 };
             };

@@ -1,5 +1,5 @@
 import { isBrowserRuntime } from '../../adapters/runtime';
-import { readSourceMetadata } from '../../adapters/http/source-metadata';
+import { readSourceMetadata, SOURCE_METADATA_KEYS } from '../../adapters/http/source-metadata';
 import { DialogEditingLocked } from './SettingsDialog';
 import { useMessageText } from '../../shared/useMessageText';
 import { errorMessage, message } from '../../domain/messages';
@@ -13,7 +13,7 @@ import { DraftInput } from './EditorFields';
 import { TableField } from './ManagementTable';
 import { IconButton } from '../../shared/Controls';
 
-const preferred = ['title','artist','album','composer','arranger','lyricist','year','isrc'];
+const preferred = ['title','artist','album','composer','arranger','lyricist','mixer','producer','year','isrc'];
 type Props = { document: LyricDocument; apply: (command: LyricCommand) => boolean };
 export function MetadataPanel({ document, apply, projectId, sourceAssetId }: Props & { projectId?: string; sourceAssetId?: string }) {
   useTranslation();
@@ -37,9 +37,12 @@ export function MetadataPanel({ document, apply, projectId, sourceAssetId }: Pro
      const source = await readSourceMetadata(projectId, sourceAssetId, controller.signal);
      if (!current()) return;
      if (hasDraft()) { setNotice(message('metadata.finishEditing')); return; }
-     const commands = (['title','artist','album'] as const).filter(key => source[key].trim() && !latest.current.document.metadata[key]?.some(value => value.trim())).map(key => ({ type: 'set-metadata' as const, key, values: [source[key]] }));
+     const valuesByKey = source.metadata;
+     const commands = SOURCE_METADATA_KEYS
+       .filter(key => valuesByKey[key].some(value => value.trim()) && !latest.current.document.metadata[key]?.some(value => value.trim()))
+       .map(key => ({ type: 'set-metadata' as const, key, values: valuesByKey[key].map(value => value.trim()).filter(Boolean) }));
      if (commands.length) { if (latest.current.apply({type:'batch', commands})) setNotice(message('metadata.filled')); }
-     else setNotice(message(Object.values(source).some(value => value.trim()) ? 'metadata.noEmpty' : 'metadata.noTags'));
+     else setNotice(message(SOURCE_METADATA_KEYS.some(key => valuesByKey[key].some(value => value.trim())) ? 'metadata.noEmpty' : 'metadata.noTags'));
    } catch (cause) { if (current()) setNotice(errorMessage(cause)); }
    finally { if (request.current === controller) { request.current = null; setReading(false); } }
  };

@@ -60,7 +60,7 @@ export const handlers = [
   http.get(`${root}/projects/:projectId/vocals`, () => HttpResponse.json({items:[]})),
   http.get(`${root}/projects/:projectId/pitch`, () => error(404, 'pitch_not_available', '此人声音轨暂无已完成的音符分析')),
   http.post(`${root}/projects/:projectId/jobs/pitch`, () => error(422, 'pitch_model_unavailable', '演示服务未安装 GAME 模型')),
-  http.get(`${root}/projects/:projectId/source-metadata`, () => response({asset_id:sampleProject.asset?.id,conditions:{title:"源音频标题",artist:"",album:""}})),
+  http.get(`${root}/projects/:projectId/source-metadata`, () => response({asset_id:sampleProject.asset?.id,conditions:{title:"源音频标题",artist:"",album:""},metadata:{title:["源音频标题"],artist:[],album:[],composer:[],lyricist:[],arranger:[],mixer:[],producer:[]}})),
   http.get(`${root}/projects/:projectId/search-conditions`, () => response(searchConditions)),
   http.put(`${root}/projects/:projectId/search-conditions`, async ({request}) => { searchConditions=await request.json() as typeof searchConditions; return response(searchConditions); }),
   http.get(`${root}/session`, () => scenario() === 'expired' ? error(401, 'session_expired', '登录已过期') : response(session)),

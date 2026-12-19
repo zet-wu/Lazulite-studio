@@ -69,7 +69,7 @@ export function useSearchConditions(projectId?: string, sourceAssetId?: string) 
     try {
       const result = await readSourceMetadata(projectId, sourceAssetId, controller.signal, false);
       if (!current()) return;
-      replace(result);
+      replace(result.conditions);
     } catch (cause) { if (current()) setMetadataError(errorMessage(cause)); }
     finally { if (metadataRequest.current === controller) setReadingMetadata(false); }
   };
