@@ -120,6 +120,10 @@ Lazulite Studio 支持 Karatimer RomajiASR、Karatimer NEST、[NextFire](https:/
 ![文件打包](docs/images/file.png)
 ![项目管理](docs/images/project.png)
 
+## 致谢
+- 感谢 [Jerry-at-GH](https://github.com/Jerry-at-GH) 在 [karatimer](https://github.com/Jerry-at-GH/karatimer) 所提供的模型和多模型融合的思路，以及开发过程中许多有益的指导。
+- 感谢 [AMLL 项目](https://github.com/amll-dev/applemusic-like-lyrics)及 [AMLL TTML Tool](https://github.com/amll-dev/amll-ttml-tool)提供的最初的灵感。
+
 ## 从源码运行与部署
 
 如果希望参与开发，或在自己的机器/服务器上从源码运行，可以参考以下基本步骤（要求 Python 3.12+、Node.js 22、pnpm 10 与 `ffmpeg` / `ffprobe`）：
