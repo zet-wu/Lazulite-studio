@@ -55,12 +55,23 @@ it('formats BPM and signed millisecond offsets cleanly', () => {
   expect(formatOffsetMs(-24.26)).toBe('-24.3ms');
 });
 
-it('respects explicit millisecond snap tolerance on points and intervals', () => {
-  expect(snapTimelineTime(1030, [1000], 10_000, 1000, true, 40)).toBe(1000);
-  expect(snapTimelineTime(1045, [1000], 10_000, 1000, true, 40)).toBe(1045);
+it('scales pixel snap tolerance with timeline zoom on points and intervals', () => {
+  expect(snapTimelineTime(1030, [1000], 10_000, 1000, true, 4)).toBe(1000);
+  expect(snapTimelineTime(1045, [1000], 10_000, 1000, true, 4)).toBe(1045);
+  expect(snapTimelineTime(1030, [1000], 1000, 1000, true, 8)).toBe(1030);
+  expect(snapTimelineTime(1008, [1000], 1000, 1000, true, 8)).toBe(1000);
+  expect(snapTimelineTime(1100, [1000], 20_000, 1000, true, 8)).toBe(1000);
   expect(snapTimelineTime(1030, [1000], 10_000, 1000, true, 0)).toBe(1030);
-  expect(snapTimelineInterval(970, 1200, [1000], 10_000, 1000, true, () => true, 40)).toBe(30);
-  expect(snapTimelineInterval(950, 1200, [1000], 10_000, 1000, true, () => true, 40)).toBe(0);
+  expect(snapTimelineTime(1000, [1000], 10_000, 1000, true, 0)).toBe(1000);
+  expect(snapTimelineTime(1000, [1000], 10_000, 1000, true, -4)).toBe(1000);
+  expect(snapTimelineTime(1001, [1000], 10_000, 0, true, 8)).toBe(1001);
+  expect(snapTimelineInterval(970, 1200, [1000], 10_000, 1000, true, () => true, 4)).toBe(30);
+  expect(snapTimelineInterval(950, 1200, [1000], 10_000, 1000, true, () => true, 4)).toBe(0);
+  expect(snapTimelineInterval(970, 1200, [1000], 10_000, 1000, true, () => true, 8)).toBe(30);
+  expect(snapTimelineInterval(970, 1200, [1000], 1000, 1000, true, () => true, 8)).toBe(0);
+  expect(snapTimelineInterval(992, 1200, [1000], 1000, 1000, true, () => true, 8)).toBe(8);
+  expect(snapTimelineInterval(1000, 1200, [1000, 1005], 1000, 1000, true, delta => delta !== 0, 0)).toBe(0);
+  expect(snapTimelineInterval(1000, 1200, [1000, 1005], 1000, 1000, true, delta => delta !== 0, 8)).toBe(5);
 });
 
 it('retains the full major grid after suppressing sub-beats at wide zoom',()=>{

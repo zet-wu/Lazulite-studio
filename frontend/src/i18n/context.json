@@ -11863,11 +11863,11 @@
   },
   "settings.snapToleranceRange": {
     "context": "settings interface: settings.snapToleranceRange",
-    "source": "0–250 ms，设为 0 仅精确重合吸附"
+    "source": "0–32 px，设为 0 仅精确重合吸附"
   },
   "settings.snapToleranceInvalid": {
     "context": "settings interface: settings.snapToleranceInvalid",
-    "source": "吸附容差应为 0–250 毫秒的整数。"
+    "source": "吸附容差应为 0–32 像素的整数。"
   },
   "settings.snapAnchorBeat": {
     "context": "settings interface: settings.snapAnchorBeat",

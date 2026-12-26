@@ -61,6 +61,10 @@ it('orders zero, nearest end, equal-distance start, candidate times, and legal a
  expect(snapTimelineInterval(100,200,[102,98],1000,640,true)).toBe(-2);
  expect(snapTimelineInterval(100,200,[101,203],1000,640,true,delta=>delta!==1)).toBe(3);
  expect(snapTimelineInterval(100,200,[101],1000,640,true,()=>false)).toBe(0);
+ expect(snapTimelineInterval(1580,1980,[1600],10_000,640,true)).toBe(20);
+ expect(snapTimelineInterval(1580,1980,[1600],10_000,640,true,()=>true,8)).toBe(20);
+ expect(snapTimelineInterval(1580,1980,[1600],1000,640,true)).toBe(0);
+ expect(snapTimelineInterval(1590,1990,[1600],1000,640,true)).toBe(10);
 });
 it('excludes changed endpoint identities without losing independent same-time boundaries',()=>{
  const {doc,line,word}=fixture();line.words.push({...createWord('independent'),beginMs:1000,endMs:2000});

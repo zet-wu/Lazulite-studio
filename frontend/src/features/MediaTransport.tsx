@@ -202,7 +202,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
   const [error, setError] = useMessageText("");
   useEffect(() => isBrowserRuntime ? undefined : retainProjectMedia(projectId, cause => setError(errorMessage(cause))), [projectId, setError]);
   const [snap, setSnap] = useState(true);
-  const [snapToleranceMs] = useTimelineSnapTolerance();
+  const [snapTolerancePx] = useTimelineSnapTolerance();
   const [snapAnchors] = useTimelineSnapAnchors();
   const [bottomExpanded, setExpanded] = useState(true);
   const expanded = !!timelineHost || bottomExpanded;
@@ -735,7 +735,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
       <div className={styles.referenceOverlay} aria-hidden="true"><span data-playhead className={styles.playhead}/></div>
     </>;
   };
-  const renderLyrics = (vocalTracks: Partial<Record<'energy'|'segments',ReactNode>> = {}) => document && onTimelineCommand ? (<TimelineTracks playbackFrame={timelinePlaybackFrame} follow={follow} locked={editingLocked} durationMs={asset?.source_duration_ms ?? null} document={document} selectedLineId={selectedLineId ?? null} startMs={startMs} endMs={endMs} positionMs={Math.round(position * 1e3)} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap}
+  const renderLyrics = (vocalTracks: Partial<Record<'energy'|'segments',ReactNode>> = {}) => document && onTimelineCommand ? (<TimelineTracks playbackFrame={timelinePlaybackFrame} follow={follow} locked={editingLocked} durationMs={asset?.source_duration_ms ?? null} document={document} selectedLineId={selectedLineId ?? null} startMs={startMs} endMs={endMs} positionMs={Math.round(position * 1e3)} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapTolerancePx={snapTolerancePx} snap={snap}
             visible={visible} externalAnchors={combinedSegmentAnchors}
             apply={onTimelineCommand} onLocate={locate} onPan={(nextStartMs) => { setFollow(false); setStart(panViewport({ startMs: 0, spanMs: Math.round(span * 1e3) }, durationMs, nextStartMs).startMs / 1e3); }} onError={setTimelineError} renderTracks={tracks=>renderAll(tracks, vocalTracks)} />) : <div className={styles.plotArea}>{renderAll({},vocalTracks)}</div>;
   const plots = (
@@ -751,7 +751,7 @@ export const MediaTransport = forwardRef<TransportHandle, Props>(function MediaT
 
       {timelineHost && <div className={styles.header}>{viewportTools}</div>}
 
-      {timelineHost && acoustics && onAcoustics && onAssign ? <VocalTracks sourceDurationMs={asset?.source_duration_ms ?? null} locked={editingLocked} projectId={projectId} acoustics={acoustics} startMs={startMs} endMs={endMs} durationMs={durationMs} selectedLineId={selectedLineId??null} lineLabel={selectedLineId?`L${(document?.lines.filter(l=>!l.backgroundOf).findIndex(l=>l.id===(document.lines.find(l=>l.id===selectedLineId)?.backgroundOf??selectedLineId))??-1)+1}${(()=>{const found=document?.lines.find(l=>l.id===selectedLineId);return found&&isBackgroundLine(found)?` ${t('outline.background')}`:'';})()}`:''} apply={onAcoustics} assign={onAssign} pause={()=>audio.current?.pause()} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapToleranceMs={snapToleranceMs} snap={snap} anchors={combinedDocumentAnchors} showEnergy={visible.energy} showSegments={visible.segments} renderTracks={renderLyrics}/> : renderLyrics()}
+      {timelineHost && acoustics && onAcoustics && onAssign ? <VocalTracks sourceDurationMs={asset?.source_duration_ms ?? null} locked={editingLocked} projectId={projectId} acoustics={acoustics} startMs={startMs} endMs={endMs} durationMs={durationMs} selectedLineId={selectedLineId??null} lineLabel={selectedLineId?`L${(document?.lines.filter(l=>!l.backgroundOf).findIndex(l=>l.id===(document.lines.find(l=>l.id===selectedLineId)?.backgroundOf??selectedLineId))??-1)+1}${(()=>{const found=document?.lines.find(l=>l.id===selectedLineId);return found&&isBackgroundLine(found)?` ${t('outline.background')}`:'';})()}`:''} apply={onAcoustics} assign={onAssign} pause={()=>audio.current?.pause()} beatGrid={beatGrid} snapBeat={snapAnchors.beat} snapTolerancePx={snapTolerancePx} snap={snap} anchors={combinedDocumentAnchors} showEnergy={visible.energy} showSegments={visible.segments} renderTracks={renderLyrics}/> : renderLyrics()}
       </div>
     </TimelineIndicatorContext.Provider>
   );

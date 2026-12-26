@@ -31,7 +31,7 @@ import styles from './media.module.css';
 export type TimelinePlaybackFrame = { positionMs: number; update: ((positionMs: number) => void) | null };
 
 export type LyricTrackSlots = Record<'karaoke'|'line'|'expanded'|'gap'|'staging', ReactNode>;
-type Props = { renderTracks?: (tracks: LyricTrackSlots) => ReactNode; playbackFrame?: RefObject<TimelinePlaybackFrame>; follow?: boolean; locked?: boolean; document: LyricDocument; selectedLineId: string | null; startMs: number; endMs: number; positionMs: number; beatGrid?: BeatGrid; snapBeat?: boolean; snapToleranceMs?: number; snap: boolean;
+type Props = { renderTracks?: (tracks: LyricTrackSlots) => ReactNode; playbackFrame?: RefObject<TimelinePlaybackFrame>; follow?: boolean; locked?: boolean; document: LyricDocument; selectedLineId: string | null; startMs: number; endMs: number; positionMs: number; beatGrid?: BeatGrid; snapBeat?: boolean; snapTolerancePx?: number; snap: boolean;
   visible: { expanded?: boolean; staging?: boolean; karaoke: boolean; line: boolean; word: boolean; ruby: boolean; gap: boolean; romanization: boolean };
   onLocate?: (begin:number,end:number)=>void;
   externalAnchors?: number[]; durationMs?: number | null;
@@ -41,7 +41,7 @@ const timed = (begin: number | null, end: number | null): begin is number => beg
 const intervalSpan = (begin: number, end: number): [number, number] => begin <= end ? [begin, end] : [end, begin];
 const isLyricTimelineTarget = (target: EventTarget) => (target as Element).closest('[data-track-lane], [data-expanded-line], [data-staging-drop]') !== null;
 
-export function TimelineTracks({ renderTracks, playbackFrame, follow = false, locked, document, selectedLineId, startMs, endMs, positionMs, beatGrid, snapBeat = true, snapToleranceMs, snap, visible, externalAnchors = [], durationMs = null, apply, onLocate, onPan, onError }: Props) {
+export function TimelineTracks({ renderTracks, playbackFrame, follow = false, locked, document, selectedLineId, startMs, endMs, positionMs, beatGrid, snapBeat = true, snapTolerancePx, snap, visible, externalAnchors = [], durationMs = null, apply, onLocate, onPan, onError }: Props) {
   useTranslation();
   const keys = useShortcuts();
   const editing = useProjectEditing();
@@ -299,7 +299,7 @@ export function TimelineTracks({ renderTracks, playbackFrame, follow = false, lo
           assertChangedTimes(current.baseTimes,lyricTimes(next),durationMs);
           return stableSnapAnchor(current.moveSnapOptions[index],next);
         }catch(error){if(error instanceof MessageError)return false;throw error;}
-      },snapToleranceMs);
+      },snapTolerancePx);
       timeMs+=correction;
     }else if(current.side!=='select'&&current.side!=='pan'){
       let unsnapped = document;
@@ -309,7 +309,7 @@ export function TimelineTracks({ renderTracks, playbackFrame, follow = false, lo
       const movingIds = new Set(moving.map(targetId));
       const edges = current.target ? timelineBoundaryTargets(document, current.target, current.side as 'beginMs' | 'endMs', current.linked) : [];
       const options = lyricSnapAnchors(document, unsnapped, item => movingIds.has(targetId(item)), current.basePoints).filter(anchor => !anchor.target || !edges.some(edge => targetId(edge.target) === targetId(anchor.target!) && edge.side === anchor.side));
-      timeMs = snapTimelineTime(proposed, options.map(option => option.time), spanMs, current.width, snap, snapToleranceMs);
+      timeMs = snapTimelineTime(proposed, options.map(option => option.time), spanMs, current.width, snap, snapTolerancePx);
     }
     const candidate: Drag['candidate'] = { timeMs, document, error: '' };
     if (current.target && Math.abs(clientX - current.x) >= 3) {
@@ -464,7 +464,7 @@ export function TimelineTracks({ renderTracks, playbackFrame, follow = false, lo
     } catch (cause) { onError(errorMessage(cause)); }
   };
   const trackSlots: LyricTrackSlots = {
-karaoke: (visible.karaoke && <KaraokeTrack durationMs={durationMs} startMs={startMs} endMs={endMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapToleranceMs={snapToleranceMs} anchors={karaokeAnchors} onError={onError}/>),
+karaoke: (visible.karaoke && <KaraokeTrack durationMs={durationMs} startMs={startMs} endMs={endMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapTolerancePx={snapTolerancePx} anchors={karaokeAnchors} onError={onError}/>),
 line: (visible.line && row('lines', overview.filter(item => !editing || lineLayout.lanes.has(item.id)).map(item => {
       const number = ordinalById.get(item.backgroundOf ?? item.id);
       const background = isBackgroundLine(item) ? ` ${t('outline.background')}` : '';
@@ -495,7 +495,7 @@ expanded: (visible.expanded !== false && (<div ref={scrollRef} className={styles
     })}
     </div></div>)),
 gap: (visible.gap && line && row('gaps', gaps.map(({ leftTarget: left, rightTarget: right, beginMs, endMs, overlap }) => <button data-role="secondary" disabled={locked} key={`${targetId(left)}:${targetId(right)}`} className={`${styles.gapBar} ${overlap ? styles.overlap : ''}`} style={{ left: pct(beginMs), width: `${Math.max(1, (endMs - beginMs) / spanMs * 100)}%` }} title={overlap ? t('timeline.removeOverlap') : t('timeline.closeGap')} onClick={() => closeGap(left, right)}>{overlap ? t('timeline.overlap') : t('timeline.gap')}</button>),[],1,t('timeline.gap'))),
-staging: (visible.staging !== false && <TimelineStaging clearPreview={drag?.clear} onDragTarget={setStagingTarget} document={document} startMs={startMs} endMs={endMs} durationMs={durationMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapToleranceMs={snapToleranceMs} anchors={externalAnchors} locked={locked} visible={visible} host={tracksRef} apply={apply} onLocate={onLocate} onError={onError}/>)
+staging: (visible.staging !== false && <TimelineStaging clearPreview={drag?.clear} onDragTarget={setStagingTarget} document={document} startMs={startMs} endMs={endMs} durationMs={durationMs} snap={snap} beatGrid={beatGrid} snapBeat={snapBeat} snapTolerancePx={snapTolerancePx} anchors={externalAnchors} locked={locked} visible={visible} host={tracksRef} apply={apply} onLocate={onLocate} onError={onError}/>)
   };
   return <div ref={tracksRef} className={renderTracks ? styles.plotArea : styles.tracks} data-timeline-plot-area={renderTracks ? true : undefined} data-editable-timeline aria-label={t('timeline.editable')} tabIndex={-1} onFocusCapture={event => { if (isLyricTimelineTarget(event.target)) area.current = 'timeline'; }}
     onKeyDown={event => { if (isLyricTimelineTarget(event.target) && !event.defaultPrevented && !event.repeat && !event.nativeEvent.isComposing && !shortcutInput(event.target,event.code) && !locked && !dragRef.current) { const action = (['merge', 'split', 'remove'] as const).find(action => matchesBinding(event.nativeEvent, keys[action])); if (action) { event.preventDefault(); event.stopPropagation(); commands.current?.[action](); } } }}

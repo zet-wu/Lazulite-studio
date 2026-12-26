@@ -17,7 +17,7 @@ import { beatSnapAnchors } from '../domain/beat-grid';
 import type { BeatGrid } from '../domain/project-document';
 import styles from './karaoke.module.css';
 type Drag = { viewStartMs:number; cue: KaraokeCue; side:'move'|'beginMs'|'endMs'; x:number; width:number; beginMs:number; endMs:number; error:string | Message; pointer:number; element:HTMLElement };
-export function KaraokeTrack({startMs,endMs,snap,beatGrid,snapBeat=true,snapToleranceMs,anchors,onError,durationMs=null}:{durationMs?:number|null;startMs:number;endMs:number;snap:boolean;beatGrid?:BeatGrid;snapBeat?:boolean;snapToleranceMs?:number;anchors:number[];onError:(message:string | Message)=>void}) {
+export function KaraokeTrack({startMs,endMs,snap,beatGrid,snapBeat=true,snapTolerancePx,anchors,onError,durationMs=null}:{durationMs?:number|null;startMs:number;endMs:number;snap:boolean;beatGrid?:BeatGrid;snapBeat?:boolean;snapTolerancePx?:number;anchors:number[];onError:(message:string | Message)=>void}) {
   useTranslation();
  const keys = useShortcuts();
  const {paddingMs=0}=useContext(TimelineIndicatorContext);
@@ -45,8 +45,8 @@ export function KaraokeTrack({startMs,endMs,snap,beatGrid,snapBeat=true,snapTole
       const cue={...value.cue,beginMs:time+delta,endMs:time+length+delta};
       if(cueProblem(project.lyrics,project.karaoke,cue))return false;
       try{assertChangedTimes([{...value.cue,kind:'cue',lineId:value.cue.anchor.lineId}],[{...cue,kind:'cue',lineId:cue.anchor.lineId}],durationMs);return true;}catch{return false;}
-    },snapToleranceMs);
-  }else time=snapTimelineTime(time,options,span,value.width,snap,snapToleranceMs);
+    },snapTolerancePx);
+  }else time=snapTimelineTime(time,options,span,value.width,snap,snapTolerancePx);
   const beginMs=value.side==='endMs'?value.cue.beginMs:time,end=value.side==='move'?time+value.cue.endMs-value.cue.beginMs:value.side==='endMs'?time:value.cue.endMs;
   let error: string | Message=cueProblem(project.lyrics,project.karaoke,{...value.cue,beginMs,endMs:end}) ? message(cueProblem(project.lyrics,project.karaoke,{...value.cue,beginMs,endMs:end})!) : '';
   try { assertChangedTimes([{...value.cue,kind:'cue',lineId:value.cue.anchor.lineId}],[{...value.cue,beginMs,endMs:end,kind:'cue',lineId:value.cue.anchor.lineId}],durationMs); } catch(cause) { error=errorMessage(cause); }

@@ -23,8 +23,8 @@ export const useTimelineSwapBoundaryDrag = () => usePreference('studio:timeline-
 export const useDefaultBeatSubdivision = () =>
   usePreference('studio:timeline-default-beat-subdivision', '1/8') as [BeatSubdivision, (value: BeatSubdivision) => void];
 
-export const DEFAULT_SNAP_TOLERANCE_MS = 40;
-export const useTimelineSnapTolerance = () => usePreference('studio:timeline-snap-tolerance-ms', DEFAULT_SNAP_TOLERANCE_MS);
+export const DEFAULT_SNAP_TOLERANCE_PX = 8;
+export const useTimelineSnapTolerance = () => usePreference('studio:timeline-snap-tolerance-px', DEFAULT_SNAP_TOLERANCE_PX);
 
 export type TimelineSnapAnchors = { beat: boolean; note: boolean };
 export const defaultSnapAnchors: TimelineSnapAnchors = { beat: true, note: false };
