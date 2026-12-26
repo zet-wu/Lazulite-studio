@@ -58,14 +58,15 @@ export function describeSelectedOutput(project:import('./lyric-output').OutputPr
   if((kind||index===4)&&!selected)return {...row,result:'format.omitted',status:'omitted',detail:message('format.notSelected')};
   if(multi&&index!==5){
    if(index===1&&!project.lyrics.lines.some(line=>projection.origins.get(line.id)?.kind==='body'&&line.words.some(word=>word.rubyUnits.length)))return {...row,result:'format.omitted',status:'omitted',detail:message('format.notSelected')};
-   const key=index===0?(format==='sug'?'format.sugTimingOutput':'format.nicoTimingOutput'):index===1?'format.multiReading':index===4?'format.multiBackground':format==='sug'?'format.sugAttachments':'format.nicoAttachments';
-   return {...row,result:index===0?(format==='sug'?'format.millisecondFiles':'format.centisecondFiles'):index===1?'format.multiReadingLabel':'format.multiFiles',status:'partial',detail:message(key)};
+   const key=index===0?(format==='sug'?'format.sugTimingOutput':'format.nicoTimingOutput'):index===1?'format.multiReading':index===4?(format==='sug'?'format.sugBackground':'format.multiBackground'):format==='sug'?'format.sugAttachments':'format.nicoAttachments';
+   const resultLabel=index===0?(format==='sug'?'format.millisecondFiles':'format.centisecondFiles'):index===1?'format.multiReadingLabel':format==='sug'?'format.sugTracks':'format.multiFiles';
+   return {...row,result:resultLabel,status:'partial',detail:message(key)};
   }
   if(index===5){
    const sourceOrdinals=new Map(project.lyrics.lines.filter(line=>!line.backgroundOf).map((line,index)=>[line.id,index+1]));
    const overlaps=overlappingMainLines(projection.document);
    const lines=[...new Set(overlaps.map(ordinal=>{const row=projection.document.lines.filter(line=>!line.backgroundOf)[ordinal-1],origin=projection.origins.get(row.id),source=project.lyrics.lines.find(line=>line.id===origin?.lineId);return sourceOrdinals.get(source?.backgroundOf??source?.id??'');}).filter((value):value is number=>value!==undefined))];
-   const base=multi?message('format.multiOverlap'):describeLyricFormat({...projection.document,lines:[]},format)[5].detail;
+   const base=multi?message(format==='sug'?'format.sugOverlap':'format.multiOverlap'):describeLyricFormat({...projection.document,lines:[]},format)[5].detail;
    return {...row,detail:messageList([base,...(lines.length?[message('format.knownOverlap',{lines:lines.join(', ')})]:[])])};
   }
   if(kind&&!multi)return {...row,result:format==='ass'?'format.trackEvents':'format.selectedRows',status:'partial',detail:message(format==='ass'?'format.assAttachments':'format.selectedRowsDetail')};

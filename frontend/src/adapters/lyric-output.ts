@@ -60,13 +60,13 @@ export function sourceOutputIssue(issue:OutputIssue,projection:LyricOutputProjec
  const unit=issue.kind==='word'&&!origin.plain;
  return {...issue,lineId:origin.lineId,kind:origin.plain&&(issue.kind==='line'||issue.code==='missing-time'||issue.code==='invalid-range')?'line':`${origin.kind}-${unit?'unit':'content'}`,trackId:origin.trackId,contentId:origin.contentId,unitId:unit?issue.wordId:undefined,wordId:undefined};
 }
-export function prepareLyricDownload(project:OutputProject,format:DownloadFormat,title:string){
+export function prepareLyricDownload(project:OutputProject,format:DownloadFormat,title:string,projectId?:string){
  const projection=projectLyricOutput(project,format);
  let files:{name:string;text:string}[]=[], issues:OutputIssue[]=[];
  let archiveFiles:({name:string;text:string}|{name:string;data:Uint8Array<ArrayBuffer>})[]=[];
  try{
   if(format==='nicokara'||format==='sug'){
-   if(format==='sug'){const result=prepareSug(project,title);files=result.files;issues=result.issues;archiveFiles=[...result.files,{name:'summary.txt',text:result.summary}];}
+   if(format==='sug'){const result=prepareSug(project,title,undefined,projectId);files=result.files;issues=result.issues;}
    else{const result=prepareNicokara(project,title);files=result.files;issues=result.issues;archiveFiles=nicokaraArchiveFiles(result);}
   }else if(!projection.document.lines.length){
    issues=[{kind:'line',lineId:'',karaokeSettings:true,code:'output-configuration',missing:[],detail:message('output.noSelectedContent'),message:'output.noSelectedContent'}];

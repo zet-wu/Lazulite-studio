@@ -72,3 +72,18 @@
 .packagingPage [role=tabpanel] { min-width: 0; }
 .packagingPage [role=tabpanel][hidden] { display: none; }
 .contentRow > label > input { flex-shrink: 0; }
+
+.sugTracks { display: flex; flex-direction: column; gap: 10px; overflow: auto; min-height: 100px; max-height: 38vh; }
+.sugTrack { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-panel); overflow: hidden; flex-shrink: 0; }
+.sugTrack[data-ignored="true"] { background: var(--surface-container); }
+.sugTrackHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; background: var(--surface-container); border-bottom: 1px solid var(--line); }
+.sugTrack[data-ignored="true"] .sugTrackHeader { border-bottom: 0; }
+.sugTrackMeta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; min-width: 0; flex: 1; }
+.sugTrackName { font-size: 13px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.sugTrackId { font-family: monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.sugTrackCount { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.sugTrackBody { padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.sugTrackBody p { margin: 0 0 8px; }
+.sugTrackBody p:last-child { margin-bottom: 0; }
+.sugWarning { margin: 0; font-size: 12px; color: var(--warning); }
+.sugBlocking { margin: 0; font-size: 12px; color: var(--danger); }

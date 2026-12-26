@@ -42,19 +42,19 @@ export function PackagingPanel(props:Props){
  const tab=props.validationTab??localTab;
  const choose=(value:ValidationTab)=>{setLocalTab(value);props.onValidationTab?.(value);};
  const [all,setAll]=useState(false),[allResults,setAllResults]=useState<{project:typeof project;issues:OutputIssue[]}|null>(null);
- const prepared=useMemo(()=>prepareLyricDownload(project,format,title),[project,format,title]);
+ const prepared=useMemo(()=>prepareLyricDownload(project,format,title,props.projectId),[project,format,title,props.projectId]);
  useEffect(()=>{
   if(!all||tab!=='lyrics')return;
   let cancelled=false;
   void(async()=>{
    const issues:OutputIssue[]=[];
-   for(const [target] of downloadFormats){await new Promise<void>(resolve=>setTimeout(resolve,0));if(cancelled)return;issues.push(...prepareLyricDownload(project,target,title).issues);}
+   for(const [target] of downloadFormats){await new Promise<void>(resolve=>setTimeout(resolve,0));if(cancelled)return;issues.push(...prepareLyricDownload(project,target,title,props.projectId).issues);}
    const combined=new Map<string,OutputIssue>();
    for(const issue of issues){const key=outputIssueKey(issue),previous=combined.get(key);combined.set(key,{...(previous??issue),formats:[...new Set([...(previous?.formats??[]),...(issue.formats??[])])]});}
    if(!cancelled)setAllResults({project,issues:[...combined.values()]});
   })();
   return()=>{cancelled=true;};
- },[all,tab,project,title]);
+ },[all,tab,project,title,props.projectId]);
  // AMLL examines the complete semantic document independently of file content selection.
  const {result:amll,current:amllCurrent}=useAutomaticValidation(props.document,props.projectId);
  const [attempted,setAttempted]=useState(false);
@@ -69,10 +69,10 @@ export function PackagingPanel(props:Props){
  };
  const download=()=>{
   const snapshot=selection.current?.commit()??(format==='ttml'||!props.project?project:null);if(!snapshot)return;
-  const final=prepareLyricDownload(snapshot,format,title);
+  const final=prepareLyricDownload(snapshot,format,title,props.projectId);
   if(final.issues.some(issue=>issue.severity!=='warning')){setAttempted(true);choose('lyrics');setAll(false);return;}
-  if(format==='nicokara'||format==='sug')downloadBlob(zipFiles(final.archiveFiles),`${safeFilename(title)}-${format}.zip`,'application/zip');
-  else if(final.files[0])downloadBlob(final.files[0].text,final.files[0].name,'text/plain;charset=utf-8');
+  if(format==='nicokara')downloadBlob(zipFiles(final.archiveFiles),`${safeFilename(title)}-nicokara.zip`,'application/zip');
+  else if(final.files[0])downloadBlob(final.files[0].text,final.files[0].name,format==='sug'?'application/json;charset=utf-8':'text/plain;charset=utf-8');
  };
  const issues=outputTab==='music'&&musicBlocking.length?musicBlocking:props.document.lines.length===0?[]:all?(allResults?.project===project?allResults.issues:[]):prepared.issues;
  const ready=!all||allResults?.project===project;
@@ -97,7 +97,7 @@ export function PackagingPanel(props:Props){
  {props.project&&props.applyProject&&<OutputSelection ref={selection} project={props.project} format={format} apply={apply} focusOutputId={props.focusOutputId}/>}
  {format==='ttml'&&<p className={styles.hint}>{t('packaging.ttmlAll')}</p>}
  {(format==='nicokara'||format==='sug')&&<button data-role="secondary" onClick={()=>setDialog(format==='sug'?'sug-singers':'singers')}>{t(format==='sug'?'karaoke.sugSingers':'karaoke.singerMarkers')}</button>}
- {(format==='nicokara'||format==='sug')&&prepared.files.length>0&&<p role="status">{t('packaging.multiFileSummary',{count:prepared.files.length})}</p>}
+ {format==='nicokara'&&prepared.files.length>0&&<p role="status">{t('packaging.multiFileSummary',{count:prepared.files.length})}</p>}
  {prepared.issues.some(issue=>issue.severity!=='warning')&&<p role="status">{t('packaging.blockingHint',{count:prepared.issues.filter(issue=>issue.severity!=='warning').length})}</p>}
  {message&&<p role="alert">{message}</p>}
  </div>

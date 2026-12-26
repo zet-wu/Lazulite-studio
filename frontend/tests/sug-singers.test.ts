@@ -39,7 +39,9 @@ it('merges solos, chorus, unspecified and guides by exact final name and can spl
   let data=JSON.parse(result.files[0].text);expect(data.singers).toHaveLength(1);expect(data.singers[0]).toMatchObject({name:'共同',is_default:true});
   expect(data.sentences.flatMap((s:any)=>[s.singer_id,...s.characters.map((c:any)=>c.singer_id)]).every((id:string)=>id===data.singers[0].id)).toBe(true);
   p.karaoke.sugSingerNames[1].name='B';data=JSON.parse(prepareSug(p,'曲').files[0].text);expect(data.singers.map((s:any)=>s.name)).toEqual(['共同','B']);
-  p.karaoke.outputs.push(outputId('main','translation','t'));data=JSON.parse(prepareSug(p,'曲').files[1].text);expect(data.singers[0].name).toBe('未指定.zh-CN');
+  p.karaoke.outputs.push(outputId('main','translation','t'));data=JSON.parse(prepareSug(p,'曲').files[0].text);
+  expect(data.version).toBe('0.4.0');expect(data.singers.map((s:any)=>s.name)).toEqual(['共同','B','未指定.zh-CN']);
+  expect(data.singers.find((s:any)=>s.id===data.tracks[1].sentences[0].singer_id).name).toBe('未指定.zh-CN');
 });
 it('merges identical default names without normalizing case or Unicode',()=>{
   const p=fixture(),line=p.lyrics.lines[0];p.lyrics.agents[1].name='A';line.words.push({...createWord('次'),agentRefs:['b'],beginMs:6000,endMs:7000});
@@ -74,7 +76,7 @@ it('keeps same-language tracks independent and uses custom group IDs for romaniz
 });
 
 it('preserves independent background sentence singers, word overrides and auxiliary roles through project roundtrip',()=>{
-  const lyrics=parseLyricTtml('<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><head><metadata><ttm:agent xml:id="a" type="person"><ttm:name>A</ttm:name></ttm:agent><ttm:agent xml:id="b" type="person"><ttm:name>B</ttm:name></ttm:agent></metadata></head><body><p xml:id="lead" ttm:agent="a" begin="4" end="8"><span begin="4" end="5">主</span><span ttm:role="x-bg" ttm:agent="b" begin="6" end="8"><span begin="6" end="7">背</span><span begin="7" end="8" ttm:agent="a">景</span><span ttm:role="x-translation" xml:lang="en">backing</span></span></p></body></tt>');
+  const lyrics=parseLyricTtml('<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><head><metadata><ttm:agent xml:id="a" type="person"><ttm:name>A</ttm:name></ttm:agent><ttm:agent xml:id="b" type="person"><ttm:name>B</ttm:name></ttm:agent></metadata></head><body><p xml:id="lead" ttm:agent="a" begin="4" end="8"><span begin="4" end="5">主</span><span ttm:role="x-bg" ttm:agent="b" begin="6" end="8"><span begin="6" end="7">背</span><span ttm:role="x-translation" xml:lang="en">backing</span><span begin="7" end="8" ttm:agent="a">景</span></span></p></body></tt>');
   let p=createProjectDocument(lyrics);p.amll.noWordAgents=false;
   p=parseProject(serializeProject(p));
   const bg=p.lyrics.lines.find(line=>line.backgroundOf)!;
@@ -82,17 +84,19 @@ it('preserves independent background sentence singers, word overrides and auxili
   p.karaoke.outputs=[outputId('main'),body,translation];
   p.karaoke.sugSingerNames=[{outputId:body,agentIds:['b'],name:'背景独唱'}];
   p.karaoke=autoInsertCues(p.lyrics,p.karaoke);
-  const result=prepareSug(p,'background');expect(result.issues).toEqual([]);
-  const files=result.files.map(file=>JSON.parse(file.text));
-  const role=(file:any,id:string)=>file.singers.find((s:any)=>s.id===id).name;
-  expect(files.map(file=>role(file,file.sentences[0].singer_id))).toEqual(['A','背景独唱','B.background.en']);
-  const background=files[1],characters=background.sentences[0].characters;
-  expect(characters.filter((c:any)=>!c.is_guide).map((c:any)=>role(background,c.singer_id))).toEqual(['背景独唱','A.background']);
-  expect(characters.filter((c:any)=>c.is_guide).map((c:any)=>role(background,c.singer_id))).toEqual(['背景独唱']);
+  const result=prepareSug(p,'background');expect(result.issues).toEqual([]);expect(result.files).toHaveLength(1);
+  const data=JSON.parse(result.files[0].text);expect(data.version).toBe('0.4.0');
+  const role=(id:string)=>data.singers.find((s:any)=>s.id===id).name;
+  expect(data.tracks.map((track:any)=>role(track.sentences[0].singer_id))).toEqual(['A','背景独唱','B.background.en']);
+  const background=data.tracks[1],characters=background.sentences[0].characters;
+  expect(characters.filter((c:any)=>!c.is_guide).map((c:any)=>role(c.singer_id))).toEqual(['背景独唱','A.background']);
+  expect(characters.filter((c:any)=>c.is_guide).map((c:any)=>role(c.singer_id))).toEqual(['背景独唱']);
+  expect(data.singers.filter((s:any)=>s.is_default)).toHaveLength(1);
   // Even when every word overrides the line, its own exported role remains configurable.
   bg.words.forEach(word=>word.agentRefs=['a']);
   expect(sugSingerOptions(p).find(item=>item.output.id===body)!.sets.map(set=>set.ids)).toContainEqual(['b']);
   bg.agentRefs=[];
-  const inherited=JSON.parse(prepareSug(p,'background').files.find(file=>file.output.id===body)!.text);
-  expect(role(inherited,inherited.sentences[0].singer_id)).toBe('A.background');
+  const inheritedData=JSON.parse(prepareSug(p,'background').files[0].text);
+  const inherited=inheritedData.tracks[1];
+  expect(inheritedData.singers.find((s:any)=>s.id===inherited.sentences[0].singer_id).name).toBe('A.background');
 });
